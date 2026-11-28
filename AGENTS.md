@@ -90,8 +90,16 @@ python -m ruff format --check --config scripts/pyproject.toml .
 - Squash 방침을 유지하고 검증 가능한 단위로 기간 중 PR을 제출한다. 실제 공동 작성에만 `Co-authored-by`를 사용하며 최종 squash 커밋의 작성자·공동 작성 정보를 확인한다. 형식적인 커밋이나 참여하지 않은 공동 작성자를 만들지 않는다.
 - 실행한 검사에는 명령·환경·결과를, 실행하지 못한 검사에는 이유를 기록한다. 린트·포맷 통과, Mock 통과, 기능 테스트, 실제 MCP·Skills 실행을 서로 구분한다. AI 오류와 수정 과정도 실제 근거로 남긴다.
 
+## 변경 이력 관리 (검토안)
+
+- PRD 또는 TodoList의 주요 변경은 각각 `docs/PRD-updates.md`, `docs/TODO-changes.md`에 변경일·분류·변경 전후·이유·관련 이슈 및 합의 근거를 기록한다.
+- 합의 상태와 실제 적용 상태를 구분한다. 이슈 본문 수정·문서 작성·기능 구현·검증·병합을 혼동하지 않는다.
+- 기존 담당·범위·마감·계약 변경의 사전 합의 규칙은 그대로 적용한다. 검토 중인 내용은 제안으로 표시하고 상대의 승인을 소급 기록하지 않는다.
+- 신규 이슈 작성 시 기능 개발·버그 수정·기획 및 설계 변경 제안 양식을 사용한다. 새 기능이나 범위 변경의 기존 사전 합의 규칙은 유지한다.
+
 ## 기록 위치
 
+- 변경 이력은 [PRD 변경 이력](docs/PRD-updates.md), [작업 변경 이력](docs/TODO-changes.md)에서 관리한다.
 - PR 본문은 [PR 템플릿](.github/pull_request_template.md)을 사용한다.
 - 회의록은 [회의록 양식](docs/meetings/TEMPLATE.md), 의사결정 기록은 [ADR 양식](docs/decisions/TEMPLATE.md)을 사용한다.
 - 이번 협업 개선의 채택 여부·외부 반영 대기 항목은 [ADR 0001](docs/decisions/0001-collaboration-boundaries.md)에서 확인한다.
