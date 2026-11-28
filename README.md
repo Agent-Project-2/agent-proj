@@ -6,6 +6,8 @@
 
 > 현재는 코드 폴더·저장소 검사 환경과 기획·협업 문서를 준비한 단계다. 게임·LLM·MCP·Skills 실행 기능은 아직 구현·검증하지 않았다. 역할·일정 등 협업 개선안은 팀 검토·최종 채택 전이다. 아래 명령은 저장소 검사이며 게임 실행 명령이 아니다.
 
+변경 전후 및 합의·반영 상태는 [PRD 변경 이력](docs/PRD-updates.md)과 [작업 변경 이력](docs/TODO-changes.md)에서 확인한다.
+
 ## 개발·협업 상태
 
 - A는 AI·NPC·Skills·MCP 클라이언트와 NPC 도구를, B는 게임·디자인·UI·게임 도구와 MCP 서버 기반을 담당하는 안이다. 공통 서버 등록·권한·연동 계약은 함께 검토한다.
@@ -17,13 +19,15 @@
 
 ```text
 ai-detective-game/
-├── .github/        # GitHub Actions와 PR 양식
+├── .github/        # GitHub Actions와 Issue·PR 양식
 ├── game/           # 팀원 B · 게임 시스템, UI, MCP 서버
 ├── agent/          # 팀원 A · NPC 에이전트, MCP 클라이언트, Agent Skills
 ├── shared/         # 공동 · 데이터와 API·MCP 계약
 ├── scripts/        # 공동 · 검사 스크립트와 개발 도구 설정
 ├── docs/           # 상세 요구사항·기여·협업 기록
 │   ├── technical-requirements.md
+│   ├── PRD-updates.md
+│   ├── TODO-changes.md
 │   ├── contributions.md
 │   ├── meetings/   # 회의록
 │   └── decisions/  # 의사결정 기록
