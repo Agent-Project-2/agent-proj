@@ -1,0 +1,52 @@
+name: 버그 수정
+description: 오류 재현 및 회귀 검증
+body:
+  - type: textarea
+    id: info
+    attributes:
+      label: 작업 정보
+      description: 담당 / 우선순위
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 문제 현상
+      description: 영향을 받는 기능
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 재현 방법
+      description: 재현 단계와 입력
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 예상 결과
+      description: 정상 동작
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제 결과
+      description: 오류 메시지와 실제 동작
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 발생 환경
+      description: 브랜치 / 커밋 / 실행 환경
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 기준
+      description: 원인 확인 및 수정과 회귀 테스트
+    validations:
+      required: true
