@@ -1,0 +1,45 @@
+name: 기능 개발
+description: 합의된 기능의 구현 및 검증 작업
+body:
+  - type: textarea
+    id: info
+    attributes:
+      label: 작업 정보
+      description: 담당 A 또는 B 또는 공동 / 우선순위 P0~P2 / 마감일
+    validations:
+      required: true
+  - type: textarea
+    id: purpose
+    attributes:
+      label: 작업 목적
+      description: 필요한 이유와 관련 PRD 항목
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: 선행 작업 및 연동 대상
+      description: 착수 조건과 실제 연동 완료 조건을 구분
+    validations:
+      required: false
+  - type: textarea
+    id: tasks
+    attributes:
+      label: 작업 내용
+      description: 구체적인 구현 범위와 담당별 책임
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 기준
+      description: 검증 가능한 체크리스트
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: 참고 사항
+      description: 관련 이슈 및 설계 문서
+    validations:
+      required: false
