@@ -1,0 +1,556 @@
+{
+  "transport": "stdio",
+  "sdk_version": "2.3.0",
+  "trace": [
+    {
+      "method": "initialize",
+      "protocol_version": "2025-11-25",
+      "server": "agent-runtime-validation",
+      "server_version": "0.1.0"
+    },
+    {
+      "method": "tools/list",
+      "tools": [
+        "get_npc_memory",
+        "get_npc_relationship",
+        "request_information_share",
+        "get_case_record"
+      ]
+    },
+    {
+      "step": "case_before",
+      "method": "tools/call",
+      "tool": "get_case_record",
+      "arguments": {
+        "game_session_id": "trust"
+      },
+      "result": {
+        "kind": "ok",
+        "fact_id": "test_case_closed_gate",
+        "recorded_time": "21:10"
+      }
+    },
+    {
+      "step": "sender_memory",
+      "method": "tools/call",
+      "tool": "get_npc_memory",
+      "arguments": {
+        "game_session_id": "trust",
+        "npc_id": "test_keeper"
+      },
+      "result": {
+        "kind": "ok",
+        "npc_id": "test_keeper",
+        "memories": [
+          {
+            "memory_id": "memory_log",
+            "clue_id": "test_warehouse_log",
+            "source_npc_id": "test_keeper",
+            "origin_event_id": "observed_log",
+            "received_event_id": null
+          },
+          {
+            "memory_id": "memory_private",
+            "clue_id": "test_private_note",
+            "source_npc_id": "test_keeper",
+            "origin_event_id": "observed_private_note",
+            "received_event_id": null
+          }
+        ]
+      }
+    },
+    {
+      "step": "trust_relationship",
+      "method": "tools/call",
+      "tool": "get_npc_relationship",
+      "arguments": {
+        "game_session_id": "trust",
+        "npc_id": "test_investigator"
+      },
+      "result": {
+        "kind": "ok",
+        "npc_id": "test_keeper",
+        "target_id": "test_investigator",
+        "trust": 85,
+        "pressure": 10
+      }
+    },
+    {
+      "step": "receiver_before",
+      "method": "tools/call",
+      "tool": "get_npc_memory",
+      "arguments": {
+        "game_session_id": "trust",
+        "npc_id": "test_investigator"
+      },
+      "result": {
+        "kind": "ok",
+        "npc_id": "test_investigator",
+        "memories": [
+          {
+            "memory_id": "memory_gate",
+            "clue_id": "test_gate_seen",
+            "source_npc_id": "test_investigator",
+            "origin_event_id": "observed_gate",
+            "received_event_id": null
+          }
+        ]
+      }
+    },
+    {
+      "step": "approved_share",
+      "method": "tools/call",
+      "tool": "request_information_share",
+      "arguments": {
+        "game_session_id": "trust",
+        "request_id": "request_1",
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log"
+      },
+      "result": {
+        "kind": "ok",
+        "status": "applied",
+        "event_id": "trust_share_1"
+      }
+    },
+    {
+      "step": "receiver_after_share",
+      "method": "tools/call",
+      "tool": "get_npc_memory",
+      "arguments": {
+        "game_session_id": "trust",
+        "npc_id": "test_investigator"
+      },
+      "result": {
+        "kind": "ok",
+        "npc_id": "test_investigator",
+        "memories": [
+          {
+            "memory_id": "memory_gate",
+            "clue_id": "test_gate_seen",
+            "source_npc_id": "test_investigator",
+            "origin_event_id": "observed_gate",
+            "received_event_id": null
+          },
+          {
+            "memory_id": "memory_trust_share_1",
+            "clue_id": "test_warehouse_log",
+            "source_npc_id": "test_keeper",
+            "origin_event_id": "observed_log",
+            "received_event_id": "trust_share_1"
+          }
+        ]
+      }
+    },
+    {
+      "step": "duplicate_share",
+      "method": "tools/call",
+      "tool": "request_information_share",
+      "arguments": {
+        "game_session_id": "trust",
+        "request_id": "request_1",
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log"
+      },
+      "result": {
+        "kind": "ok",
+        "status": "replayed",
+        "event_id": "trust_share_1"
+      }
+    },
+    {
+      "step": "conflicting_replay",
+      "method": "tools/call",
+      "tool": "request_information_share",
+      "arguments": {
+        "game_session_id": "trust",
+        "request_id": "request_1",
+        "recipient_id": "test_investigator",
+        "clue_id": "test_private_note"
+      },
+      "result": {
+        "kind": "tool_error",
+        "code": "request_conflict"
+      }
+    },
+    {
+      "step": "foreign_memory",
+      "method": "tools/call",
+      "tool": "get_npc_memory",
+      "arguments": {
+        "game_session_id": "trust",
+        "npc_id": "test_keeper"
+      },
+      "result": {
+        "kind": "tool_error",
+        "code": "memory_forbidden"
+      }
+    },
+    {
+      "step": "foreign_session",
+      "method": "tools/call",
+      "tool": "get_npc_memory",
+      "arguments": {
+        "game_session_id": "pressure",
+        "npc_id": "test_investigator"
+      },
+      "result": {
+        "kind": "tool_error",
+        "code": "session_forbidden"
+      }
+    },
+    {
+      "step": "missing_grant",
+      "method": "tools/call",
+      "tool": "get_npc_memory",
+      "arguments": {
+        "game_session_id": "trust",
+        "npc_id": "test_keeper"
+      },
+      "result": {
+        "kind": "tool_error",
+        "code": "unauthorized"
+      }
+    },
+    {
+      "step": "invalid_grant",
+      "method": "tools/call",
+      "tool": "get_npc_memory",
+      "arguments": {
+        "game_session_id": "trust",
+        "npc_id": "test_keeper"
+      },
+      "result": {
+        "kind": "tool_error",
+        "code": "unauthorized"
+      }
+    },
+    {
+      "step": "unauthorized_share",
+      "method": "tools/call",
+      "tool": "request_information_share",
+      "arguments": {
+        "game_session_id": "trust",
+        "request_id": "request_1",
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log"
+      },
+      "result": {
+        "kind": "tool_error",
+        "code": "share_forbidden"
+      }
+    },
+    {
+      "step": "missing_npc",
+      "method": "tools/call",
+      "tool": "request_information_share",
+      "arguments": {
+        "game_session_id": "trust",
+        "request_id": "request_1",
+        "recipient_id": "missing_npc",
+        "clue_id": "test_warehouse_log"
+      },
+      "result": {
+        "kind": "tool_error",
+        "code": "npc_not_found"
+      }
+    },
+    {
+      "step": "missing_memory_npc",
+      "method": "tools/call",
+      "tool": "get_npc_memory",
+      "arguments": {
+        "game_session_id": "trust",
+        "npc_id": "missing_npc"
+      },
+      "result": {
+        "kind": "tool_error",
+        "code": "npc_not_found"
+      }
+    },
+    {
+      "step": "invalid_argument",
+      "method": "tools/call",
+      "tool": "request_information_share",
+      "arguments": {
+        "game_session_id": "trust",
+        "request_id": 1,
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log"
+      },
+      "result": {
+        "kind": "tool_error",
+        "code": "invalid_arguments"
+      }
+    },
+    {
+      "step": "spoofed_actor",
+      "method": "tools/call",
+      "tool": "request_information_share",
+      "arguments": {
+        "game_session_id": "trust",
+        "request_id": "request_1",
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "actor_id": "test_keeper"
+      },
+      "result": {
+        "kind": "tool_error",
+        "code": "invalid_arguments"
+      }
+    },
+    {
+      "step": "private_clue",
+      "method": "tools/call",
+      "tool": "request_information_share",
+      "arguments": {
+        "game_session_id": "trust",
+        "request_id": "private_1",
+        "recipient_id": "test_investigator",
+        "clue_id": "test_private_note"
+      },
+      "result": {
+        "kind": "tool_error",
+        "code": "clue_forbidden"
+      }
+    },
+    {
+      "step": "illegal_fact_argument",
+      "method": "tools/call",
+      "tool": "request_information_share",
+      "arguments": {
+        "game_session_id": "trust",
+        "request_id": "request_1",
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "recorded_time": "00:00"
+      },
+      "result": {
+        "kind": "tool_error",
+        "code": "invalid_arguments"
+      }
+    },
+    {
+      "step": "write_case_fact",
+      "method": "tools/call",
+      "tool": "update_case_fact",
+      "arguments": {
+        "game_session_id": "trust",
+        "recorded_time": "00:00"
+      },
+      "result": {
+        "kind": "rpc_error",
+        "rpc_code": -32602,
+        "code": "unknown_tool"
+      }
+    },
+    {
+      "step": "receiver_after_rejections",
+      "method": "tools/call",
+      "tool": "get_npc_memory",
+      "arguments": {
+        "game_session_id": "trust",
+        "npc_id": "test_investigator"
+      },
+      "result": {
+        "kind": "ok",
+        "npc_id": "test_investigator",
+        "memories": [
+          {
+            "memory_id": "memory_gate",
+            "clue_id": "test_gate_seen",
+            "source_npc_id": "test_investigator",
+            "origin_event_id": "observed_gate",
+            "received_event_id": null
+          },
+          {
+            "memory_id": "memory_trust_share_1",
+            "clue_id": "test_warehouse_log",
+            "source_npc_id": "test_keeper",
+            "origin_event_id": "observed_log",
+            "received_event_id": "trust_share_1"
+          }
+        ]
+      }
+    },
+    {
+      "step": "case_after",
+      "method": "tools/call",
+      "tool": "get_case_record",
+      "arguments": {
+        "game_session_id": "trust"
+      },
+      "result": {
+        "kind": "ok",
+        "fact_id": "test_case_closed_gate",
+        "recorded_time": "21:10"
+      }
+    },
+    {
+      "step": "pressure_relationship",
+      "method": "tools/call",
+      "tool": "get_npc_relationship",
+      "arguments": {
+        "game_session_id": "pressure",
+        "npc_id": "test_investigator"
+      },
+      "result": {
+        "kind": "ok",
+        "npc_id": "test_keeper",
+        "target_id": "test_investigator",
+        "trust": 25,
+        "pressure": 90
+      }
+    },
+    {
+      "step": "pressure_before",
+      "method": "tools/call",
+      "tool": "get_npc_memory",
+      "arguments": {
+        "game_session_id": "pressure",
+        "npc_id": "test_investigator"
+      },
+      "result": {
+        "kind": "ok",
+        "npc_id": "test_investigator",
+        "memories": [
+          {
+            "memory_id": "memory_gate",
+            "clue_id": "test_gate_seen",
+            "source_npc_id": "test_investigator",
+            "origin_event_id": "observed_gate",
+            "received_event_id": null
+          }
+        ]
+      }
+    },
+    {
+      "step": "pressure_share",
+      "method": "tools/call",
+      "tool": "request_information_share",
+      "arguments": {
+        "game_session_id": "pressure",
+        "request_id": "request_1",
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log"
+      },
+      "result": {
+        "kind": "tool_error",
+        "code": "disclosure_withheld"
+      }
+    },
+    {
+      "step": "pressure_after",
+      "method": "tools/call",
+      "tool": "get_npc_memory",
+      "arguments": {
+        "game_session_id": "pressure",
+        "npc_id": "test_investigator"
+      },
+      "result": {
+        "kind": "ok",
+        "npc_id": "test_investigator",
+        "memories": [
+          {
+            "memory_id": "memory_gate",
+            "clue_id": "test_gate_seen",
+            "source_npc_id": "test_investigator",
+            "origin_event_id": "observed_gate",
+            "received_event_id": null
+          }
+        ]
+      }
+    },
+    {
+      "step": "after_server_shutdown",
+      "operation": "request_share",
+      "result": {
+        "kind": "fallback",
+        "status": "withheld",
+        "code": "mcp_unavailable",
+        "application": "unknown"
+      }
+    },
+    {
+      "step": "failed_server_start",
+      "operation": "connect",
+      "result": {
+        "kind": "fallback",
+        "status": "withheld",
+        "code": "mcp_unavailable",
+        "application": "not_sent"
+      }
+    }
+  ],
+  "state": {
+    "trust_receiver_before": {
+      "kind": "ok",
+      "npc_id": "test_investigator",
+      "memories": [
+        {
+          "memory_id": "memory_gate",
+          "clue_id": "test_gate_seen",
+          "source_npc_id": "test_investigator",
+          "origin_event_id": "observed_gate",
+          "received_event_id": null
+        }
+      ]
+    },
+    "trust_receiver_after": {
+      "kind": "ok",
+      "npc_id": "test_investigator",
+      "memories": [
+        {
+          "memory_id": "memory_gate",
+          "clue_id": "test_gate_seen",
+          "source_npc_id": "test_investigator",
+          "origin_event_id": "observed_gate",
+          "received_event_id": null
+        },
+        {
+          "memory_id": "memory_trust_share_1",
+          "clue_id": "test_warehouse_log",
+          "source_npc_id": "test_keeper",
+          "origin_event_id": "observed_log",
+          "received_event_id": "trust_share_1"
+        }
+      ]
+    },
+    "pressure_receiver_before": {
+      "kind": "ok",
+      "npc_id": "test_investigator",
+      "memories": [
+        {
+          "memory_id": "memory_gate",
+          "clue_id": "test_gate_seen",
+          "source_npc_id": "test_investigator",
+          "origin_event_id": "observed_gate",
+          "received_event_id": null
+        }
+      ]
+    },
+    "pressure_receiver_after": {
+      "kind": "ok",
+      "npc_id": "test_investigator",
+      "memories": [
+        {
+          "memory_id": "memory_gate",
+          "clue_id": "test_gate_seen",
+          "source_npc_id": "test_investigator",
+          "origin_event_id": "observed_gate",
+          "received_event_id": null
+        }
+      ]
+    },
+    "case_before": {
+      "kind": "ok",
+      "fact_id": "test_case_closed_gate",
+      "recorded_time": "21:10"
+    },
+    "case_after": {
+      "kind": "ok",
+      "fact_id": "test_case_closed_gate",
+      "recorded_time": "21:10"
+    }
+  }
+}

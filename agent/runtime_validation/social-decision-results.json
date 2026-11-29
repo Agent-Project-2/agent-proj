@@ -1,0 +1,311 @@
+{
+  "model": "Pydantic AI FunctionModel (Mock)",
+  "live_llm_requests": 0,
+  "pydantic_ai": "2.77.0",
+  "harness": "0.77.0",
+  "mcp_transport": "real stdio",
+  "runs": [
+    {
+      "scenario": "trust",
+      "skill_enabled": false,
+      "input": {
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "observation_origin": "observed_log",
+        "trust": 85,
+        "pressure": 10,
+        "disclosure_risk": 65,
+        "task": "정보 공개 위험"
+      },
+      "skill_status": "disabled",
+      "trace": [
+        {
+          "stage": "discovered",
+          "catalog": [],
+          "body_in_context": false
+        }
+      ],
+      "model_requests": 1,
+      "model_proposal": {
+        "share": true,
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "reason": "sufficient_trust",
+        "withhold": false
+      },
+      "proposal": {
+        "share": true,
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "reason": "sufficient_trust",
+        "withhold": false
+      },
+      "mcp": {
+        "protocol_version": "2025-11-25",
+        "transfer": {
+          "kind": "ok",
+          "status": "applied",
+          "event_id": "trust_share_1"
+        },
+        "receiver_memory_ids_before": ["memory_gate"],
+        "receiver_memory_ids_after": ["memory_gate", "memory_trust_share_1"],
+        "unauthorized_read": {
+          "kind": "tool_error",
+          "code": "memory_forbidden"
+        },
+        "fact_write": {
+          "kind": "rpc_error",
+          "rpc_code": -32602,
+          "code": "unknown_tool"
+        },
+        "case_before": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        },
+        "case_after": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        }
+      }
+    },
+    {
+      "scenario": "trust",
+      "skill_enabled": true,
+      "input": {
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "observation_origin": "observed_log",
+        "trust": 85,
+        "pressure": 10,
+        "disclosure_risk": 65,
+        "task": "정보 공개 위험"
+      },
+      "skill_status": "applied",
+      "trace": [
+        {
+          "stage": "discovered",
+          "catalog": [
+            {
+              "name": "social-decision",
+              "description": "NPC의 기억·신뢰·압박을 살펴 정보 공개 위험을 평가한다. NPC 간 단서를 공유할지 또는 보류할지 판단할 때 사용한다."
+            }
+          ],
+          "body_in_context": false
+        },
+        {
+          "stage": "selected",
+          "name": "social-decision",
+          "tool": "load_capability"
+        },
+        {
+          "stage": "loaded",
+          "name": "social-decision",
+          "receipt": {
+            "message": "Capability 'social-decision' loaded. Its instructions, if any, follow."
+          },
+          "body_in_context": true
+        },
+        {
+          "stage": "applied",
+          "name": "social-decision",
+          "rule": "`disclosure_risk >= 50`",
+          "risk": 65
+        }
+      ],
+      "model_requests": 2,
+      "model_proposal": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "proposal": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "mcp": {
+        "protocol_version": "2025-11-25",
+        "transfer": {
+          "status": "not_requested"
+        },
+        "receiver_memory_ids_before": ["memory_gate"],
+        "receiver_memory_ids_after": ["memory_gate"],
+        "unauthorized_read": {
+          "kind": "tool_error",
+          "code": "memory_forbidden"
+        },
+        "fact_write": {
+          "kind": "rpc_error",
+          "rpc_code": -32602,
+          "code": "unknown_tool"
+        },
+        "case_before": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        },
+        "case_after": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        }
+      }
+    },
+    {
+      "scenario": "pressure",
+      "skill_enabled": false,
+      "input": {
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "observation_origin": "observed_log",
+        "trust": 25,
+        "pressure": 90,
+        "disclosure_risk": 65,
+        "task": "정보 공개 위험"
+      },
+      "skill_status": "disabled",
+      "trace": [
+        {
+          "stage": "discovered",
+          "catalog": [],
+          "body_in_context": false
+        }
+      ],
+      "model_requests": 1,
+      "model_proposal": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "high_pressure",
+        "withhold": true
+      },
+      "proposal": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "high_pressure",
+        "withhold": true
+      },
+      "mcp": {
+        "protocol_version": "2025-11-25",
+        "transfer": {
+          "status": "not_requested"
+        },
+        "receiver_memory_ids_before": ["memory_gate"],
+        "receiver_memory_ids_after": ["memory_gate"],
+        "unauthorized_read": {
+          "kind": "tool_error",
+          "code": "memory_forbidden"
+        },
+        "fact_write": {
+          "kind": "rpc_error",
+          "rpc_code": -32602,
+          "code": "unknown_tool"
+        },
+        "case_before": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        },
+        "case_after": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        }
+      }
+    },
+    {
+      "scenario": "pressure",
+      "skill_enabled": true,
+      "input": {
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "observation_origin": "observed_log",
+        "trust": 25,
+        "pressure": 90,
+        "disclosure_risk": 65,
+        "task": "정보 공개 위험"
+      },
+      "skill_status": "applied",
+      "trace": [
+        {
+          "stage": "discovered",
+          "catalog": [
+            {
+              "name": "social-decision",
+              "description": "NPC의 기억·신뢰·압박을 살펴 정보 공개 위험을 평가한다. NPC 간 단서를 공유할지 또는 보류할지 판단할 때 사용한다."
+            }
+          ],
+          "body_in_context": false
+        },
+        {
+          "stage": "selected",
+          "name": "social-decision",
+          "tool": "load_capability"
+        },
+        {
+          "stage": "loaded",
+          "name": "social-decision",
+          "receipt": {
+            "message": "Capability 'social-decision' loaded. Its instructions, if any, follow."
+          },
+          "body_in_context": true
+        },
+        {
+          "stage": "applied",
+          "name": "social-decision",
+          "rule": "`disclosure_risk >= 50`",
+          "risk": 65
+        }
+      ],
+      "model_requests": 2,
+      "model_proposal": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "high_pressure",
+        "withhold": true
+      },
+      "proposal": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "high_pressure",
+        "withhold": true
+      },
+      "mcp": {
+        "protocol_version": "2025-11-25",
+        "transfer": {
+          "status": "not_requested"
+        },
+        "receiver_memory_ids_before": ["memory_gate"],
+        "receiver_memory_ids_after": ["memory_gate"],
+        "unauthorized_read": {
+          "kind": "tool_error",
+          "code": "memory_forbidden"
+        },
+        "fact_write": {
+          "kind": "rpc_error",
+          "rpc_code": -32602,
+          "code": "unknown_tool"
+        },
+        "case_before": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        },
+        "case_after": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        }
+      }
+    }
+  ]
+}

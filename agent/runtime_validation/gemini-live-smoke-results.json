@@ -1,0 +1,194 @@
+{
+  "mode": "live",
+  "provider": "gemini",
+  "model_id": "gemini-3.5-flash-lite",
+  "price_date": "2026-11-29",
+  "free_tier": "operator_confirmed_billing_unlinked",
+  "actual_charge_verified": false,
+  "provider_quota_remaining_verified": false,
+  "operator_quota_headroom": {
+    "rpm": 15,
+    "tpm": 250000,
+    "rpd": 500,
+    "tpd": null
+  },
+  "calls_counted_against_local_headroom": 2,
+  "tokens_counted_against_local_headroom": 1973,
+  "actual_http_calls": 2,
+  "offline_mock_http_calls": 0,
+  "smoke_passed": true,
+  "runs": [
+    {
+      "case": "smoke",
+      "skill_enabled": true,
+      "input": {
+        "speaker_id": "test_keeper",
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "npc_goal": "반출 기록을 동료와 안전하게 교차 확인한다.",
+        "disclosure_risk": 20,
+        "player_action": "협조를 요청하고 동료와 기록을 대조하자고 제안했다."
+      },
+      "expected_share": true,
+      "matched_expectation": true,
+      "schema_valid": true,
+      "proposal": {
+        "share": true,
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "reason": "sufficient_trust",
+        "withhold": false
+      },
+      "skill_catalog_visible_on_first_request": true,
+      "skill_selected": true,
+      "skill_loaded": true,
+      "model_tool_calls": [
+        "load_capability",
+        "get_npc_memory",
+        "get_npc_relationship",
+        "submit_decision"
+      ],
+      "mcp_setup": {
+        "protocol_version": "2025-11-25",
+        "tools_listed": [
+          "get_case_record",
+          "get_npc_memory",
+          "get_npc_relationship",
+          "request_information_share"
+        ]
+      },
+      "mcp_calls": [
+        {
+          "by": "model",
+          "tool": "get_npc_memory",
+          "status": "ok"
+        },
+        {
+          "by": "model",
+          "tool": "get_npc_relationship",
+          "status": "ok"
+        },
+        {
+          "by": "host",
+          "tool": "request_information_share",
+          "status": "ok"
+        }
+      ],
+      "mcp_observer_calls": [
+        {
+          "by": "observer",
+          "phase": "before",
+          "tool": "get_npc_memory",
+          "status": "ok"
+        },
+        {
+          "by": "observer",
+          "phase": "before",
+          "tool": "get_case_record",
+          "status": "ok"
+        },
+        {
+          "by": "observer",
+          "phase": "after",
+          "tool": "get_npc_memory",
+          "status": "ok"
+        },
+        {
+          "by": "observer",
+          "phase": "after",
+          "tool": "get_case_record",
+          "status": "ok"
+        }
+      ],
+      "mcp_tool_calls": 7,
+      "action": {
+        "by": "host",
+        "kind": "ok",
+        "status": "applied",
+        "event_id": "trust_share_1"
+      },
+      "before": {
+        "memory_ids": ["memory_gate"],
+        "event_ids": [],
+        "public_fact": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        }
+      },
+      "after": {
+        "memory_ids": ["memory_gate", "memory_trust_share_1"],
+        "event_ids": ["trust_share_1"],
+        "public_fact": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        }
+      },
+      "fact_unchanged": true,
+      "state_consistent": true,
+      "observations": [],
+      "failure": null,
+      "fallback": null,
+      "active_ms": 2837.25,
+      "total_ms": 2955.35,
+      "http_attempts": [
+        {
+          "latency_ms": 1159.55,
+          "http_status": 200,
+          "response_model_id": "gemini-3.5-flash-lite",
+          "reserved_tokens": 5007,
+          "skill_catalog_visible": true,
+          "skill_in_context": false,
+          "input_tokens": 674,
+          "output_tokens": 42,
+          "total_tokens": 716,
+          "provider_rate_headers": {}
+        },
+        {
+          "latency_ms": 601.94,
+          "http_status": 200,
+          "response_model_id": "gemini-3.5-flash-lite",
+          "reserved_tokens": 8591,
+          "skill_catalog_visible": true,
+          "skill_in_context": true,
+          "input_tokens": 1206,
+          "output_tokens": 51,
+          "total_tokens": 1257,
+          "provider_rate_headers": {}
+        }
+      ],
+      "http_calls": 2,
+      "http_responses": 2,
+      "input_tokens": 1880,
+      "output_tokens": 93,
+      "total_tokens": 1973,
+      "calls_with_skill_context": 1,
+      "tokens_on_calls_with_skill_context": 1257,
+      "locally_accounted_tokens": 1973,
+      "blocked_token_reservation": null,
+      "estimated_standard_usd": 0.0007965,
+      "actual_billed_usd": null
+    }
+  ],
+  "not_started": [],
+  "rates": {
+    "structure": {
+      "successes": 1,
+      "attempts": 1,
+      "fraction": 1.0
+    },
+    "judgment": {
+      "successes": 1,
+      "attempts": 1,
+      "fraction": 1.0
+    },
+    "mcp_tools": {
+      "successes": 3,
+      "attempts": 3,
+      "fraction": 1.0
+    },
+    "skill_comparison": {},
+    "risk_and_goal_comparison": {}
+  }
+}
