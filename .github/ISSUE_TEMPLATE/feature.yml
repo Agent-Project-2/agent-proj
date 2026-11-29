@@ -18,8 +18,15 @@ body:
   - type: textarea
     id: dependencies
     attributes:
-      label: 선행 작업 및 연동 대상
-      description: 착수 조건과 실제 연동 완료 조건을 구분
+      label: 선행 작업
+      description: 착수에 필요한 계약 또는 작업 (없으면 없음)
+    validations:
+      required: false
+  - type: textarea
+    id: integrations
+    attributes:
+      label: 연동 대상
+      description: 병렬 개발 및 실제 연동 검증 대상
     validations:
       required: false
   - type: textarea
@@ -27,6 +34,7 @@ body:
     attributes:
       label: 작업 내용
       description: 구체적인 구현 범위와 담당별 책임
+      placeholder: '- [ ] 세부 작업'
     validations:
       required: true
   - type: textarea
@@ -34,6 +42,7 @@ body:
     attributes:
       label: 완료 기준
       description: 검증 가능한 체크리스트
+      placeholder: '- [ ] 검증 기준'
     validations:
       required: true
   - type: textarea
