@@ -29,6 +29,7 @@ jobs:
           python-version: "3.12"
       - run: npm --prefix scripts ci
       - run: npm --prefix scripts run check
+      - run: node --test game/client/tests/*.test.mjs
       - run: python -m pip install -r scripts/requirements-dev.txt
       - run: python -m ruff check --config scripts/pyproject.toml .
       - run: python -m ruff format --check --config scripts/pyproject.toml .
