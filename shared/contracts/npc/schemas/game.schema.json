@@ -1,0 +1,1419 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/game.schema.json",
+  "title": "Issue #5 game definitions",
+  "$defs": {
+    "InterviewAction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": ["question", "persuade", "promise"]
+            },
+            "npcId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240,
+              "pattern": "\\S"
+            }
+          },
+          "required": ["type", "npcId", "text"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "present_evidence"
+            },
+            "npcId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "evidenceId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            }
+          },
+          "required": ["type", "npcId", "evidenceId"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "EvidenceView": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "eventTime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        }
+      },
+      "required": ["id", "title", "source", "eventTime", "detail"],
+      "additionalProperties": false
+    },
+    "InterviewTurn": {
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "sourceId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "gameMinute": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "const": "testimony"
+        },
+        "intent": {
+          "enum": ["question", "persuade", "promise", "present_evidence"]
+        },
+        "question": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "presentedEvidenceId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "eventId",
+        "sourceId",
+        "gameMinute",
+        "kind",
+        "intent",
+        "question",
+        "presentedEvidenceId",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "PlayerAction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "travel"
+            },
+            "locationId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            }
+          },
+          "required": ["type", "locationId"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "inspect"
+            },
+            "objectId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            }
+          },
+          "required": ["type", "objectId"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": ["question", "persuade", "promise"]
+            },
+            "npcId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240,
+              "pattern": "\\S"
+            }
+          },
+          "required": ["type", "npcId", "text"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "present_evidence"
+            },
+            "npcId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "evidenceId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            }
+          },
+          "required": ["type", "npcId", "evidenceId"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "end_interview"
+            },
+            "npcId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            }
+          },
+          "required": ["type", "npcId"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "submit_deduction"
+            },
+            "claims": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "claimType": {
+                    "enum": [
+                      "culprit",
+                      "method",
+                      "motive",
+                      "victim",
+                      "pastIncident",
+                      "actualIdentity",
+                      "protectionMotive"
+                    ]
+                  },
+                  "valueId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                  },
+                  "basisRefs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "enum": ["evidence", "statement"]
+                        },
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                        }
+                      },
+                      "required": ["type", "id"],
+                      "additionalProperties": false
+                    },
+                    "uniqueItems": true
+                  }
+                },
+                "required": ["claimType", "valueId", "basisRefs"],
+                "additionalProperties": false
+              },
+              "maxItems": 7
+            }
+          },
+          "required": ["type", "claims"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ActionRequest": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "action": {
+          "$ref": "#/$defs/PlayerAction"
+        },
+        "expectedStateVersion": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["sessionId", "requestId", "action"],
+      "additionalProperties": false
+    },
+    "ActionResult": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "accepted"
+            },
+            "requestId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "eventId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "pattern": "\\S"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "pattern": "\\S"
+            },
+            "evidenceId": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "replayed": {
+              "type": "boolean"
+            },
+            "verdict": {
+              "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/game.schema.json#/$defs/Verdict"
+            }
+          },
+          "required": ["status"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "rejected"
+            },
+            "requestId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "error": {
+              "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/Error"
+            },
+            "replayed": {
+              "type": "boolean"
+            }
+          },
+          "required": ["status", "error"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "failed"
+            },
+            "requestId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "error": {
+              "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/Error"
+            },
+            "application": {
+              "enum": ["not_sent", "unknown"]
+            }
+          },
+          "required": ["status", "error"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "WorldState": {
+      "type": "object",
+      "properties": {
+        "caseId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "locationId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "locationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "gameMinute": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "residentIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+          }
+        },
+        "stateVersion": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["caseId", "locationId", "locationName", "gameMinute", "residentIds"],
+      "additionalProperties": false
+    },
+    "CaseHeader": {
+      "type": "object",
+      "properties": {
+        "caseId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "caseVersion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "startLocationId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "startMinute": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "initialEvidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+          },
+          "uniqueItems": true
+        },
+        "locationIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "npcIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "caseId",
+        "caseVersion",
+        "startLocationId",
+        "startMinute",
+        "initialEvidence",
+        "locationIds",
+        "npcIds"
+      ],
+      "additionalProperties": false
+    },
+    "EvidenceAcquisition": {
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "sourceId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "locationId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "gameMinute": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "method": {
+          "enum": ["dispatch", "inspection", "voluntary_disclosure", "official_record"]
+        }
+      },
+      "required": ["eventId", "sourceId", "locationId", "gameMinute", "method"],
+      "additionalProperties": false
+    },
+    "NotebookRecord": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "kind": {
+          "enum": ["evidence", "statement", "transmission", "inference", "link", "contradiction"]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "basisRefs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": ["evidence", "statement"]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+              }
+            },
+            "required": ["type", "id"],
+            "additionalProperties": false
+          },
+          "uniqueItems": true
+        },
+        "gameMinute": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["id", "kind", "summary", "basisRefs", "gameMinute"],
+      "additionalProperties": false
+    },
+    "EvidenceRecord": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "$ref": "#/$defs/EvidenceView"
+        },
+        "eventTime": {
+          "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/TimePoint"
+        },
+        "recordedTime": {
+          "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/TimePoint"
+        },
+        "acquired": {
+          "$ref": "#/$defs/EvidenceAcquisition"
+        }
+      },
+      "required": ["view", "acquired"],
+      "additionalProperties": false
+    },
+    "StatementRecord": {
+      "type": "object",
+      "properties": {
+        "statementId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "speakerNpcId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "eventId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "basisRefs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": ["evidence", "statement"]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+              }
+            },
+            "required": ["type", "id"],
+            "additionalProperties": false
+          },
+          "uniqueItems": true
+        },
+        "visibility": {
+          "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/Visibility"
+        },
+        "gameMinute": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "correctsStatementId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "statementId",
+        "speakerNpcId",
+        "eventId",
+        "text",
+        "basisRefs",
+        "visibility",
+        "gameMinute",
+        "correctsStatementId"
+      ],
+      "additionalProperties": false
+    },
+    "SharedInformationEvent": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/EventEnvelope"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "information_shared"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "senderNpcId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "recipientNpcId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "fragmentId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "originSourceRef": {
+                  "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/SourceRef"
+                },
+                "visibility": {
+                  "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/Visibility"
+                },
+                "summary": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 600,
+                  "pattern": "\\S"
+                }
+              },
+              "required": [
+                "senderNpcId",
+                "recipientNpcId",
+                "fragmentId",
+                "originSourceRef",
+                "visibility",
+                "summary"
+              ],
+              "additionalProperties": false
+            },
+            "requestId": {
+              "$ref": "./core.schema.json#/$defs/Id"
+            },
+            "causationEventId": {
+              "$ref": "./core.schema.json#/$defs/Id"
+            }
+          },
+          "required": ["type", "payload"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "GameEvent": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SharedInformationEvent"
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/EventEnvelope"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "player_action_applied"
+                },
+                "payload": {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "$ref": "#/$defs/PlayerAction"
+                    }
+                  },
+                  "required": ["action"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["type", "payload"]
+            }
+          ],
+          "unevaluatedProperties": false
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/EventEnvelope"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "npc_action_applied"
+                },
+                "payload": {
+                  "type": "object",
+                  "properties": {
+                    "npcId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                    },
+                    "action": {
+                      "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/mcp.schema.json#/$defs/NpcAction"
+                    }
+                  },
+                  "required": ["npcId", "action"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["type", "payload"]
+            }
+          ],
+          "unevaluatedProperties": false
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/EventEnvelope"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "evidence_acquired"
+                },
+                "payload": {
+                  "type": "object",
+                  "properties": {
+                    "evidenceId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                    },
+                    "acquisition": {
+                      "$ref": "#/$defs/EvidenceAcquisition"
+                    }
+                  },
+                  "required": ["evidenceId", "acquisition"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["type", "payload"]
+            }
+          ],
+          "unevaluatedProperties": false
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/EventEnvelope"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "statement_published"
+                },
+                "payload": {
+                  "$ref": "#/$defs/StatementRecord"
+                }
+              },
+              "required": ["type", "payload"]
+            }
+          ],
+          "unevaluatedProperties": false
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/EventEnvelope"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "deduction_decided"
+                },
+                "payload": {
+                  "type": "object",
+                  "properties": {
+                    "verdictId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                    }
+                  },
+                  "required": ["verdictId"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["type", "payload"]
+            }
+          ],
+          "unevaluatedProperties": false
+        }
+      ]
+    },
+    "Deduction": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "submit_deduction"
+        },
+        "claims": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "claimType": {
+                "enum": [
+                  "culprit",
+                  "method",
+                  "motive",
+                  "victim",
+                  "pastIncident",
+                  "actualIdentity",
+                  "protectionMotive"
+                ]
+              },
+              "valueId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+              },
+              "basisRefs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "enum": ["evidence", "statement"]
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                    }
+                  },
+                  "required": ["type", "id"],
+                  "additionalProperties": false
+                },
+                "uniqueItems": true
+              }
+            },
+            "required": ["claimType", "valueId", "basisRefs"],
+            "additionalProperties": false
+          },
+          "maxItems": 7
+        }
+      },
+      "required": ["type", "claims"],
+      "additionalProperties": false
+    },
+    "Verdict": {
+      "type": "object",
+      "properties": {
+        "verdictId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "ending": {
+          "enum": ["true", "normal", "bad", "incomplete"]
+        },
+        "caseSolved": {
+          "type": "boolean"
+        },
+        "reactionStatus": {
+          "enum": ["pending", "generated", "fallback"]
+        },
+        "claims": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "claimType": {
+                "enum": [
+                  "culprit",
+                  "method",
+                  "motive",
+                  "victim",
+                  "pastIncident",
+                  "actualIdentity",
+                  "protectionMotive"
+                ]
+              },
+              "status": {
+                "enum": ["missing", "unproven", "proven"]
+              },
+              "basisRefs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "enum": ["evidence", "statement"]
+                    },
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                    }
+                  },
+                  "required": ["type", "id"],
+                  "additionalProperties": false
+                },
+                "uniqueItems": true
+              }
+            },
+            "required": ["claimType", "status", "basisRefs"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["verdictId", "ending", "caseSolved", "reactionStatus", "claims"],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "ending": {
+            "enum": ["true", "normal"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "caseSolved": {
+            "const": true
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "caseSolved": {
+            "const": false
+          }
+        }
+      }
+    },
+    "EndingContext": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "caseVersion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "verdictId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "npcId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "ending": {
+          "enum": ["true", "normal", "bad", "incomplete"]
+        },
+        "visibleStatements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StatementRecord"
+          }
+        },
+        "memoryRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+          }
+        },
+        "relationships": {
+          "type": "array",
+          "items": {
+            "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/agent.schema.json#/$defs/Relationship"
+          }
+        },
+        "investigationSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "sessionId",
+        "caseVersion",
+        "verdictId",
+        "npcId",
+        "ending",
+        "visibleStatements",
+        "memoryRefs",
+        "relationships",
+        "investigationSummary"
+      ],
+      "additionalProperties": false
+    },
+    "EndingReaction": {
+      "type": "object",
+      "properties": {
+        "verdictId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "npcId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "status": {
+          "enum": ["generated", "fallback"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "basisRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/SourceRef"
+          }
+        }
+      },
+      "required": ["verdictId", "npcId", "status", "text", "basisRefs"],
+      "additionalProperties": false
+    },
+    "PublicSession": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "$ref": "./core.schema.json#/$defs/Id"
+        },
+        "caseId": {
+          "$ref": "./core.schema.json#/$defs/Id"
+        },
+        "caseTitle": {
+          "type": "string"
+        },
+        "locationId": {
+          "$ref": "./core.schema.json#/$defs/Id"
+        },
+        "gameMinute": {
+          "$ref": "./core.schema.json#/$defs/GameMinute"
+        },
+        "caseVersion": {
+          "$ref": "./core.schema.json#/$defs/Id"
+        },
+        "stateVersion": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "places": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "./core.schema.json#/$defs/Id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "short": {
+                "type": "string"
+              },
+              "art": {
+                "type": "string"
+              },
+              "summary": {
+                "type": "string"
+              },
+              "activity": {
+                "type": "string"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "residentX": {
+                "type": "number"
+              },
+              "residentY": {
+                "type": "number"
+              },
+              "residents": {
+                "type": "array",
+                "items": {
+                  "$ref": "./core.schema.json#/$defs/Id"
+                }
+              },
+              "objects": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "$ref": "./core.schema.json#/$defs/Id"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "inspected": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["id", "label", "x", "y", "inspected"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "short",
+              "art",
+              "summary",
+              "activity",
+              "x",
+              "y",
+              "residents",
+              "objects"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "residents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "./core.schema.json#/$defs/Id"
+              },
+              "locationId": {
+                "$ref": "./core.schema.json#/$defs/Id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "occupation": {
+                "type": "string"
+              },
+              "activity": {
+                "type": "string"
+              },
+              "attitude": {
+                "type": "string"
+              },
+              "portrait": {
+                "type": "string"
+              },
+              "opening": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "locationId",
+              "name",
+              "occupation",
+              "activity",
+              "attitude",
+              "portrait",
+              "opening"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "pattern": "\\S"
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "pattern": "\\S"
+              },
+              "eventTime": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "pattern": "\\S"
+              },
+              "detail": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "pattern": "\\S"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "acquired": {
+                "$ref": "#/$defs/EvidenceAcquisition"
+              }
+            },
+            "required": ["id", "title", "source", "eventTime", "detail", "kind", "acquired"],
+            "additionalProperties": false
+          }
+        },
+        "interviews": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "./core.schema.json#/$defs/Id"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/InterviewTurn"
+            }
+          }
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "eventId": {
+                "$ref": "./core.schema.json#/$defs/Id"
+              },
+              "requestId": {
+                "oneOf": [
+                  {
+                    "$ref": "./core.schema.json#/$defs/Id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "enum": ["arrival", "travel", "inspect", "statement", "end_interview"]
+              },
+              "locationId": {
+                "$ref": "./core.schema.json#/$defs/Id"
+              },
+              "gameMinute": {
+                "$ref": "./core.schema.json#/$defs/GameMinute"
+              },
+              "sourceId": {
+                "$ref": "./core.schema.json#/$defs/Id"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "eventId",
+              "requestId",
+              "type",
+              "locationId",
+              "gameMinute",
+              "sourceId",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "sessionId",
+        "caseId",
+        "caseTitle",
+        "locationId",
+        "gameMinute",
+        "places",
+        "residents",
+        "evidence",
+        "interviews",
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "ActionResponse": {
+      "type": "object",
+      "properties": {
+        "result": {
+          "$ref": "#/$defs/ActionResult"
+        },
+        "state": {
+          "$ref": "#/$defs/PublicSession"
+        }
+      },
+      "required": ["result"],
+      "additionalProperties": false
+    },
+    "EventEnvelope": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "eventId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "requestId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "causationEventId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "gameMinute": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "recordedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        }
+      },
+      "required": [
+        "sessionId",
+        "eventId",
+        "requestId",
+        "causationEventId",
+        "sequence",
+        "gameMinute",
+        "recordedAt"
+      ]
+    }
+  }
+}

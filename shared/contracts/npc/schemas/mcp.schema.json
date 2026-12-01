@@ -1,0 +1,853 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/mcp.schema.json",
+  "title": "Issue #5 mcp definitions",
+  "$defs": {
+    "NpcAction": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "move"
+            },
+            "locationId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            }
+          },
+          "required": ["type", "locationId"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "request_meeting"
+            },
+            "targetNpcId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            }
+          },
+          "required": ["type", "targetNpcId"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "offer_evidence"
+            },
+            "evidenceId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            }
+          },
+          "required": ["type", "evidenceId"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "publish_statement"
+            },
+            "statementCandidateId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            }
+          },
+          "required": ["type", "statementCandidateId"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "correct_statement"
+            },
+            "statementId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "statementCandidateId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            }
+          },
+          "required": ["type", "statementId", "statementCandidateId"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "WriteReceipt": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "accepted"
+            },
+            "requestId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "eventId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "replayed": {
+              "type": "boolean"
+            }
+          },
+          "required": ["status", "requestId", "eventId", "replayed"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "rejected"
+            },
+            "requestId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "error": {
+              "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/Error"
+            }
+          },
+          "required": ["status", "requestId", "error"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "failed"
+            },
+            "requestId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "error": {
+              "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/Error"
+            },
+            "application": {
+              "enum": ["not_sent", "unknown"]
+            }
+          },
+          "required": ["status", "requestId", "error", "application"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Call": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "get_world_state"
+            },
+            "arguments": {
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                }
+              },
+              "required": ["sessionId"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["name", "arguments"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "get_accessible_evidence"
+            },
+            "arguments": {
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "evidenceId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                }
+              },
+              "required": ["sessionId"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["name", "arguments"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "get_investigation_records"
+            },
+            "arguments": {
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                }
+              },
+              "required": ["sessionId"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["name", "arguments"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "add_investigation_record"
+            },
+            "arguments": {
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "requestId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "expectedStateVersion": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "causationEventId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "record": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "enum": ["inference", "link", "contradiction"]
+                    },
+                    "summary": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000,
+                      "pattern": "\\S"
+                    },
+                    "basisRefs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "enum": ["evidence", "statement"]
+                          },
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                          }
+                        },
+                        "required": ["type", "id"],
+                        "additionalProperties": false
+                      },
+                      "uniqueItems": true
+                    }
+                  },
+                  "required": ["kind", "summary", "basisRefs"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["sessionId", "requestId", "causationEventId", "record"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["name", "arguments"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "present_evidence"
+            },
+            "arguments": {
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "requestId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "npcId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "evidenceId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                }
+              },
+              "required": ["sessionId", "requestId", "npcId", "evidenceId"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["name", "arguments"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "get_npc_memory"
+            },
+            "arguments": {
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "npcId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                }
+              },
+              "required": ["sessionId", "npcId"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["name", "arguments"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "get_relationship"
+            },
+            "arguments": {
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "targetActorId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                }
+              },
+              "required": ["sessionId", "targetActorId"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["name", "arguments"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "send_message"
+            },
+            "arguments": {
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "requestId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "expectedStateVersion": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "causationEventId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "candidate": {
+                  "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/agent.schema.json#/$defs/ShareCandidate"
+                }
+              },
+              "required": ["sessionId", "requestId", "causationEventId", "candidate"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["name", "arguments"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "request_npc_action"
+            },
+            "arguments": {
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "requestId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "expectedStateVersion": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "causationEventId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "action": {
+                  "$ref": "#/$defs/NpcAction"
+                }
+              },
+              "required": ["sessionId", "requestId", "causationEventId", "action"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["name", "arguments"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "get_action_result"
+            },
+            "arguments": {
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "requestId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                }
+              },
+              "required": ["sessionId", "requestId"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["name", "arguments"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Result": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "get_world_state"
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "ok"
+                    },
+                    "value": {
+                      "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/game.schema.json#/$defs/WorldState"
+                    }
+                  },
+                  "required": ["kind", "value"],
+                  "additionalProperties": false
+                },
+                {
+                  "$ref": "#/$defs/ToolError"
+                }
+              ]
+            }
+          },
+          "required": ["name", "outcome"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "get_accessible_evidence"
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "ok"
+                    },
+                    "value": {
+                      "type": "object",
+                      "properties": {
+                        "evidence": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/game.schema.json#/$defs/EvidenceView"
+                          }
+                        }
+                      },
+                      "required": ["evidence"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["kind", "value"],
+                  "additionalProperties": false
+                },
+                {
+                  "$ref": "#/$defs/ToolError"
+                }
+              ]
+            }
+          },
+          "required": ["name", "outcome"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "get_investigation_records"
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "ok"
+                    },
+                    "value": {
+                      "type": "object",
+                      "properties": {
+                        "records": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/game.schema.json#/$defs/NotebookRecord"
+                          }
+                        }
+                      },
+                      "required": ["records"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["kind", "value"],
+                  "additionalProperties": false
+                },
+                {
+                  "$ref": "#/$defs/ToolError"
+                }
+              ]
+            }
+          },
+          "required": ["name", "outcome"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "add_investigation_record"
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "ok"
+                    },
+                    "value": {
+                      "$ref": "#/$defs/WriteReceipt"
+                    }
+                  },
+                  "required": ["kind", "value"],
+                  "additionalProperties": false
+                },
+                {
+                  "$ref": "#/$defs/ToolError"
+                }
+              ]
+            }
+          },
+          "required": ["name", "outcome"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "present_evidence"
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "ok"
+                    },
+                    "value": {
+                      "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/game.schema.json#/$defs/ActionResult"
+                    }
+                  },
+                  "required": ["kind", "value"],
+                  "additionalProperties": false
+                },
+                {
+                  "$ref": "#/$defs/ToolError"
+                }
+              ]
+            }
+          },
+          "required": ["name", "outcome"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "get_npc_memory"
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "ok"
+                    },
+                    "value": {
+                      "type": "object",
+                      "properties": {
+                        "memories": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/agent.schema.json#/$defs/Memory"
+                          }
+                        }
+                      },
+                      "required": ["memories"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["kind", "value"],
+                  "additionalProperties": false
+                },
+                {
+                  "$ref": "#/$defs/ToolError"
+                }
+              ]
+            }
+          },
+          "required": ["name", "outcome"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "get_relationship"
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "ok"
+                    },
+                    "value": {
+                      "type": "object",
+                      "properties": {
+                        "relationship": {
+                          "oneOf": [
+                            {
+                              "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/agent.schema.json#/$defs/Relationship"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": ["relationship"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["kind", "value"],
+                  "additionalProperties": false
+                },
+                {
+                  "$ref": "#/$defs/ToolError"
+                }
+              ]
+            }
+          },
+          "required": ["name", "outcome"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "send_message"
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "ok"
+                    },
+                    "value": {
+                      "$ref": "#/$defs/WriteReceipt"
+                    }
+                  },
+                  "required": ["kind", "value"],
+                  "additionalProperties": false
+                },
+                {
+                  "$ref": "#/$defs/ToolError"
+                }
+              ]
+            }
+          },
+          "required": ["name", "outcome"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "request_npc_action"
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "ok"
+                    },
+                    "value": {
+                      "$ref": "#/$defs/WriteReceipt"
+                    }
+                  },
+                  "required": ["kind", "value"],
+                  "additionalProperties": false
+                },
+                {
+                  "$ref": "#/$defs/ToolError"
+                }
+              ]
+            }
+          },
+          "required": ["name", "outcome"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "get_action_result"
+            },
+            "outcome": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "ok"
+                    },
+                    "value": {
+                      "$ref": "#/$defs/ReceiptLookup"
+                    }
+                  },
+                  "required": ["kind", "value"],
+                  "additionalProperties": false
+                },
+                {
+                  "$ref": "#/$defs/ToolError"
+                }
+              ]
+            }
+          },
+          "required": ["name", "outcome"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ToolError": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "error": {
+          "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/Error"
+        }
+      },
+      "required": ["kind", "error"],
+      "additionalProperties": false
+    },
+    "ReceiptLookup": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "found"
+            },
+            "receipt": {
+              "$ref": "#/$defs/WriteReceipt"
+            }
+          },
+          "required": ["status", "receipt"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "enum": ["pending", "unconfirmed", "not_applied"]
+            }
+          },
+          "required": ["status"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

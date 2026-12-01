@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json",
+  "title": "Issue #5 core definitions",
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+    },
+    "SourceRef": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": ["evidence", "statement", "memory", "case_record", "event"]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        }
+      },
+      "required": ["type", "id"],
+      "additionalProperties": false
+    },
+    "Error": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "enum": [
+            "INVALID_REQUEST",
+            "SESSION_MISMATCH",
+            "FORBIDDEN",
+            "NOT_HERE",
+            "UNAVAILABLE",
+            "EVIDENCE_NOT_ACQUIRED",
+            "REQUEST_CONFLICT",
+            "STALE_STATE",
+            "RESPONSE_UNAVAILABLE",
+            "MCP_UNAVAILABLE"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "\\S"
+        }
+      },
+      "required": ["code", "message"],
+      "additionalProperties": false
+    },
+    "Visibility": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "investigator"
+            }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "npc"
+            },
+            "npcIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "required": ["kind", "npcIds"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "public"
+            }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "server"
+            }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "GameMinute": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ContractVersion": {
+      "const": 1
+    },
+    "TimePoint": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "label"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "\\S"
+            }
+          },
+          "required": ["kind", "label"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "day"
+            },
+            "dayOffset": {
+              "type": "integer"
+            },
+            "minute": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1439
+            }
+          },
+          "required": ["kind", "dayOffset", "minute"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "range"
+            },
+            "dayOffset": {
+              "type": "integer"
+            },
+            "fromMinute": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1439
+            },
+            "toMinute": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1439
+            }
+          },
+          "required": ["kind", "dayOffset", "fromMinute", "toMinute"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}
