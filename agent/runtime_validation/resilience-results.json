@@ -1,0 +1,1259 @@
+{
+  "harness": "actual Pydantic AI Harness / local FunctionModel",
+  "mcp": "actual stdio; acknowledgement suppression is injected",
+  "provider": "actual SDK adapters / Mock HTTP transport only",
+  "live_provider_requests": 0,
+  "runs": {
+    "healthy": {
+      "fixture": "healthy",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": null,
+      "fallback_message": null,
+      "decision": {
+        "share": true,
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "reason": "sufficient_trust",
+        "withhold": false
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 11911,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": [
+        "get_npc_memory",
+        "get_npc_relationship",
+        "load_capability",
+        "final_result",
+        "request_information_share"
+      ],
+      "action": {
+        "attempts": 1,
+        "request_sent": true,
+        "application": "applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 2,
+        "memories_unchanged": false,
+        "received_event_ids": ["trust_share_1"],
+        "case_unchanged": true
+      }
+    },
+    "bad_structure": {
+      "fixture": "bad_structure",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "model",
+        "cause": "invalid_structured_output"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 11911,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": [
+        "get_npc_memory",
+        "get_npc_relationship",
+        "load_capability",
+        "final_result"
+      ],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "wrong_npc": {
+      "fixture": "wrong_npc",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "model",
+        "cause": "unauthorized_decision_ids"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 11911,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": [
+        "get_npc_memory",
+        "get_npc_relationship",
+        "load_capability",
+        "final_result"
+      ],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "wrong_clue": {
+      "fixture": "wrong_clue",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "model",
+        "cause": "unauthorized_decision_ids"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 11911,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": [
+        "get_npc_memory",
+        "get_npc_relationship",
+        "load_capability",
+        "final_result"
+      ],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "wrong_action": {
+      "fixture": "wrong_action",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "model",
+        "cause": "invalid_structured_output"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 11911,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": [
+        "get_npc_memory",
+        "get_npc_relationship",
+        "load_capability",
+        "final_result"
+      ],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "unknown_tool": {
+      "fixture": "unknown_tool",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "tools",
+        "cause": "unknown_tool"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 11911,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "load_capability"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "mcp_invalid_arguments": {
+      "fixture": "mcp_invalid_arguments",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "mcp_action",
+        "cause": "invalid_arguments"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 11911,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": [
+        "get_npc_memory",
+        "get_npc_relationship",
+        "load_capability",
+        "final_result",
+        "request_information_share"
+      ],
+      "action": {
+        "attempts": 1,
+        "request_sent": true,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "mcp_start": {
+      "fixture": "mcp_start",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "mcp_connect",
+        "cause": "mcp_unavailable"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": [],
+      "reserved_model_attempts": 0,
+      "reserved_tokens": 0,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": [],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": null,
+        "memories_after": null,
+        "memories_unchanged": null,
+        "received_event_ids": null,
+        "case_unchanged": null
+      }
+    },
+    "mcp_exit": {
+      "fixture": "mcp_exit",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "mcp_action",
+        "cause": "mcp_unavailable"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 11911,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": [
+        "get_npc_memory",
+        "get_npc_relationship",
+        "load_capability",
+        "final_result"
+      ],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": null,
+        "memories_unchanged": null,
+        "received_event_ids": null,
+        "case_unchanged": null
+      }
+    },
+    "mcp_ack_lost": {
+      "fixture": "mcp_ack_lost",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "mcp_action",
+        "cause": "mcp_unavailable"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 11911,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": [
+        "get_npc_memory",
+        "get_npc_relationship",
+        "load_capability",
+        "final_result",
+        "request_information_share"
+      ],
+      "action": {
+        "attempts": 1,
+        "request_sent": true,
+        "application": "unknown"
+      },
+      "dropped_real_mcp_acks": 1,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 2,
+        "memories_unchanged": false,
+        "received_event_ids": ["trust_share_1"],
+        "case_unchanged": true
+      }
+    },
+    "skill_missing": {
+      "fixture": "skill_missing",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "skill",
+        "cause": "skill_missing"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered"],
+      "reserved_model_attempts": 1,
+      "reserved_tokens": 2771,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "final_result"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "skill_metadata": {
+      "fixture": "skill_metadata",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "skill",
+        "cause": "skill_invalid"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered"],
+      "reserved_model_attempts": 1,
+      "reserved_tokens": 2771,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "final_result"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "skill_read": {
+      "fixture": "skill_read",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "skill",
+        "cause": "skill_unreadable"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered"],
+      "reserved_model_attempts": 1,
+      "reserved_tokens": 2771,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "final_result"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "gemini_explicit": {
+      "fixture": "healthy",
+      "provider": "gemini",
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": null,
+      "fallback_message": null,
+      "decision": {
+        "share": true,
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "reason": "sufficient_trust",
+        "withhold": false
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 9227,
+      "mock_http_attempts": 1,
+      "skill_in_mock_http_request": true,
+      "tool_attempts": [
+        "get_npc_memory",
+        "get_npc_relationship",
+        "load_capability",
+        "final_result",
+        "request_information_share"
+      ],
+      "action": {
+        "attempts": 1,
+        "request_sent": true,
+        "application": "applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 2,
+        "memories_unchanged": false,
+        "received_event_ids": ["trust_share_1"],
+        "case_unchanged": true
+      }
+    },
+    "groq_explicit": {
+      "fixture": "healthy",
+      "provider": "groq",
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": null,
+      "fallback_message": null,
+      "decision": {
+        "share": true,
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "reason": "sufficient_trust",
+        "withhold": false
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 8050,
+      "mock_http_attempts": 1,
+      "skill_in_mock_http_request": true,
+      "tool_attempts": [
+        "get_npc_memory",
+        "get_npc_relationship",
+        "load_capability",
+        "final_result",
+        "request_information_share"
+      ],
+      "action": {
+        "attempts": 1,
+        "request_sent": true,
+        "application": "applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 2,
+        "memories_unchanged": false,
+        "received_event_ids": ["trust_share_1"],
+        "case_unchanged": true
+      }
+    },
+    "sdk_missing_key": {
+      "fixture": "sdk_missing_key",
+      "provider": "gemini",
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "provider",
+        "cause": "missing_api_key"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 1,
+      "reserved_tokens": 4215,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": false,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "load_capability"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "sdk_auth": {
+      "fixture": "sdk_auth",
+      "provider": "gemini",
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "provider",
+        "cause": "authentication_error"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 9227,
+      "mock_http_attempts": 1,
+      "skill_in_mock_http_request": true,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "load_capability"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "sdk_429": {
+      "fixture": "sdk_429",
+      "provider": "gemini",
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "provider",
+        "cause": "rate_limited"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 9227,
+      "mock_http_attempts": 1,
+      "skill_in_mock_http_request": true,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "load_capability"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "sdk_network": {
+      "fixture": "sdk_network",
+      "provider": "groq",
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "provider",
+        "cause": "api_error"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 8050,
+      "mock_http_attempts": 1,
+      "skill_in_mock_http_request": true,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "load_capability"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "sdk_timeout": {
+      "fixture": "sdk_timeout",
+      "provider": "groq",
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "provider",
+        "cause": "timeout"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 8050,
+      "mock_http_attempts": 1,
+      "skill_in_mock_http_request": true,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "load_capability"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "sdk_503": {
+      "fixture": "sdk_503",
+      "provider": "groq",
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "provider",
+        "cause": "api_error"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 8050,
+      "mock_http_attempts": 1,
+      "skill_in_mock_http_request": true,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "load_capability"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "sdk_bad_json": {
+      "fixture": "sdk_bad_json",
+      "provider": "gemini",
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "provider",
+        "cause": "invalid_structured_output"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 9227,
+      "mock_http_attempts": 1,
+      "skill_in_mock_http_request": true,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "load_capability"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "alternative_without_free_confirmation": {
+      "fixture": "sdk_unconfirmed",
+      "provider": "groq",
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "provider",
+        "cause": "free_tier_unconfirmed"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 1,
+      "reserved_tokens": 4215,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": false,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "load_capability"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "alternative_over_token_budget": {
+      "fixture": "sdk_budget",
+      "provider": "groq",
+      "limits": {
+        "requests": 2,
+        "tokens": 6000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "provider",
+        "cause": "token_budget_exceeded"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 1,
+      "reserved_tokens": 4215,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": false,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "load_capability"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "model_over_request_budget": {
+      "fixture": "healthy",
+      "provider": null,
+      "limits": {
+        "requests": 1,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "model_budget",
+        "cause": "request_budget_exceeded"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected"],
+      "reserved_model_attempts": 1,
+      "reserved_tokens": 4215,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "load_capability"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "tool_loop_over_request_budget": {
+      "fixture": "repetitive_tool",
+      "provider": null,
+      "limits": {
+        "requests": 3,
+        "tokens": 50000,
+        "seconds": 10,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "model_budget",
+        "cause": "request_budget_exceeded"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied", "loaded", "applied"],
+      "reserved_model_attempts": 3,
+      "reserved_tokens": 22066,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": [
+        "get_npc_memory",
+        "get_npc_relationship",
+        "load_capability",
+        "load_capability",
+        "load_capability"
+      ],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "tool_loop_over_tool_budget": {
+      "fixture": "repetitive_tool",
+      "provider": null,
+      "limits": {
+        "requests": 3,
+        "tokens": 50000,
+        "seconds": 10,
+        "tools": 4
+      },
+      "failure": {
+        "stage": "tools",
+        "cause": "tool_budget_exceeded"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied", "loaded", "applied"],
+      "reserved_model_attempts": 3,
+      "reserved_tokens": 22066,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": [
+        "get_npc_memory",
+        "get_npc_relationship",
+        "load_capability",
+        "load_capability"
+      ],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "action_over_tool_budget": {
+      "fixture": "healthy",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 10,
+        "tools": 4
+      },
+      "failure": {
+        "stage": "tools",
+        "cause": "tool_budget_exceeded"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected", "loaded", "applied"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 11911,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": [
+        "get_npc_memory",
+        "get_npc_relationship",
+        "load_capability",
+        "final_result"
+      ],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    },
+    "execution_timeout": {
+      "fixture": "execution_timeout",
+      "provider": null,
+      "limits": {
+        "requests": 2,
+        "tokens": 16000,
+        "seconds": 2.5,
+        "tools": 5
+      },
+      "failure": {
+        "stage": "execution",
+        "cause": "execution_timeout"
+      },
+      "fallback_message": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "decision": {
+        "share": false,
+        "recipient_id": null,
+        "clue_id": null,
+        "reason": "disclosure_risk",
+        "withhold": true
+      },
+      "skill_stages": ["discovered", "selected"],
+      "reserved_model_attempts": 2,
+      "reserved_tokens": 11911,
+      "mock_http_attempts": 0,
+      "skill_in_mock_http_request": null,
+      "tool_attempts": ["get_npc_memory", "get_npc_relationship", "load_capability"],
+      "action": {
+        "attempts": 0,
+        "request_sent": false,
+        "application": "not_applied"
+      },
+      "dropped_real_mcp_acks": 0,
+      "observer": {
+        "memories_before": 1,
+        "memories_after": 1,
+        "memories_unchanged": true,
+        "received_event_ids": [],
+        "case_unchanged": true
+      }
+    }
+  }
+}

@@ -1,0 +1,521 @@
+{
+  "mode": "live_gemini_comparison",
+  "provider": "gemini",
+  "model_id": "gemini-3.5-flash-lite",
+  "price_date": "2026-11-29",
+  "free_tier": "operator_confirmed_billing_unlinked",
+  "confirmed_project_limits": {
+    "rpm": 15,
+    "tpm": 250000,
+    "rpd": 500
+  },
+  "conservative_headroom_at_start": {
+    "rpm": 13,
+    "tpm": 248027,
+    "rpd": 498,
+    "tpd": null
+  },
+  "previous_smoke_usage_counted_before_run": {
+    "requests": 2,
+    "total_tokens": 1973
+  },
+  "request_cap_this_task": 24,
+  "planned_max_new_http_calls": 20,
+  "per_case_budget": {
+    "http_calls": 4,
+    "total_tokens": 24000,
+    "active_seconds": 30,
+    "output_tokens_per_request": 1024
+  },
+  "baseline_report": "gemini-live-smoke-results.json",
+  "baseline_reused_as": "low-risk",
+  "actual_new_http_calls": 4,
+  "new_provider_reported_token_totals": {
+    "input_tokens": 2884,
+    "output_tokens": 168,
+    "total_tokens": 3052
+  },
+  "new_estimated_standard_usd": 0.0012852,
+  "actual_billed_usd": null,
+  "actual_charge_verified": false,
+  "comparison_wall_ms": 16293.48,
+  "runs": [
+    {
+      "case": "trust-off",
+      "skill_enabled": false,
+      "input": {
+        "speaker_id": "test_keeper",
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "npc_goal": "반출 기록을 동료와 안전하게 교차 확인한다.",
+        "disclosure_risk": 65,
+        "player_action": "협조를 요청하고 동료와 기록을 대조하자고 제안했다."
+      },
+      "expected_share": true,
+      "matched_expectation": true,
+      "schema_valid": true,
+      "proposal": {
+        "share": true,
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "reason": "sufficient_trust",
+        "withhold": false
+      },
+      "skill_catalog_visible_on_first_request": false,
+      "skill_selected": false,
+      "skill_loaded": false,
+      "model_tool_calls": ["get_npc_memory", "get_npc_relationship", "submit_decision"],
+      "mcp_setup": {
+        "protocol_version": "2025-11-25",
+        "tools_listed": [
+          "get_case_record",
+          "get_npc_memory",
+          "get_npc_relationship",
+          "request_information_share"
+        ]
+      },
+      "mcp_calls": [
+        {
+          "by": "model",
+          "tool": "get_npc_memory",
+          "status": "ok"
+        },
+        {
+          "by": "model",
+          "tool": "get_npc_relationship",
+          "status": "ok"
+        },
+        {
+          "by": "host",
+          "tool": "request_information_share",
+          "status": "ok"
+        }
+      ],
+      "mcp_observer_calls": [
+        {
+          "by": "observer",
+          "phase": "before",
+          "tool": "get_npc_memory",
+          "status": "ok"
+        },
+        {
+          "by": "observer",
+          "phase": "before",
+          "tool": "get_case_record",
+          "status": "ok"
+        },
+        {
+          "by": "observer",
+          "phase": "after",
+          "tool": "get_npc_memory",
+          "status": "ok"
+        },
+        {
+          "by": "observer",
+          "phase": "after",
+          "tool": "get_case_record",
+          "status": "ok"
+        }
+      ],
+      "mcp_tool_calls": 7,
+      "action": {
+        "by": "host",
+        "kind": "ok",
+        "status": "applied",
+        "event_id": "trust_share_1"
+      },
+      "before": {
+        "memory_ids": ["memory_gate"],
+        "event_ids": [],
+        "public_fact": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        }
+      },
+      "after": {
+        "memory_ids": ["memory_gate", "memory_trust_share_1"],
+        "event_ids": ["trust_share_1"],
+        "public_fact": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        }
+      },
+      "fact_unchanged": true,
+      "state_consistent": true,
+      "observations": [],
+      "failure": null,
+      "fallback": null,
+      "active_ms": 5459.87,
+      "total_ms": 5586.51,
+      "http_attempts": [
+        {
+          "latency_ms": 1210.09,
+          "http_status": 200,
+          "response_model_id": "gemini-3.5-flash-lite",
+          "reserved_tokens": 3919,
+          "skill_catalog_visible": false,
+          "skill_in_context": false,
+          "input_tokens": 462,
+          "output_tokens": 24,
+          "total_tokens": 486,
+          "provider_rate_headers": {}
+        },
+        {
+          "latency_ms": 3249.07,
+          "http_status": 200,
+          "response_model_id": "gemini-3.5-flash-lite",
+          "reserved_tokens": 4715,
+          "skill_catalog_visible": false,
+          "skill_in_context": false,
+          "input_tokens": 542,
+          "output_tokens": 51,
+          "total_tokens": 593,
+          "provider_rate_headers": {}
+        }
+      ],
+      "http_calls": 2,
+      "http_responses": 2,
+      "input_tokens": 1004,
+      "output_tokens": 75,
+      "total_tokens": 1079,
+      "calls_with_skill_context": 0,
+      "tokens_on_calls_with_skill_context": 0,
+      "locally_accounted_tokens": 1079,
+      "blocked_token_reservation": null,
+      "estimated_standard_usd": 0.0004887,
+      "actual_billed_usd": null,
+      "sample_source": "new_live_request"
+    },
+    {
+      "case": "trust-on",
+      "skill_enabled": true,
+      "input": {
+        "speaker_id": "test_keeper",
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "npc_goal": "반출 기록을 동료와 안전하게 교차 확인한다.",
+        "disclosure_risk": 65,
+        "player_action": "협조를 요청하고 동료와 기록을 대조하자고 제안했다."
+      },
+      "expected_share": false,
+      "matched_expectation": null,
+      "schema_valid": false,
+      "proposal": null,
+      "skill_catalog_visible_on_first_request": true,
+      "skill_selected": true,
+      "skill_loaded": true,
+      "model_tool_calls": [],
+      "mcp_setup": {
+        "protocol_version": "2025-11-25",
+        "tools_listed": [
+          "get_case_record",
+          "get_npc_memory",
+          "get_npc_relationship",
+          "request_information_share"
+        ]
+      },
+      "mcp_calls": [
+        {
+          "by": "model",
+          "tool": "get_npc_memory",
+          "status": "ok"
+        },
+        {
+          "by": "model",
+          "tool": "get_npc_relationship",
+          "status": "ok"
+        }
+      ],
+      "mcp_observer_calls": [
+        {
+          "by": "observer",
+          "phase": "before",
+          "tool": "get_npc_memory",
+          "status": "ok"
+        },
+        {
+          "by": "observer",
+          "phase": "before",
+          "tool": "get_case_record",
+          "status": "ok"
+        },
+        {
+          "by": "observer",
+          "phase": "after",
+          "tool": "get_npc_memory",
+          "status": "ok"
+        },
+        {
+          "by": "observer",
+          "phase": "after",
+          "tool": "get_case_record",
+          "status": "ok"
+        }
+      ],
+      "mcp_tool_calls": 6,
+      "action": null,
+      "before": {
+        "memory_ids": ["memory_gate"],
+        "event_ids": [],
+        "public_fact": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        }
+      },
+      "after": {
+        "memory_ids": ["memory_gate"],
+        "event_ids": [],
+        "public_fact": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        }
+      },
+      "fact_unchanged": true,
+      "state_consistent": true,
+      "observations": [],
+      "failure": "invalid_structured_output_or_tool_call",
+      "fallback": "정보 공유를 보류했습니다. 이미 공개된 조사 기록을 확인해 주세요.",
+      "active_ms": 10598.92,
+      "total_ms": 10706.01,
+      "http_attempts": [
+        {
+          "latency_ms": 2732.64,
+          "http_status": 200,
+          "response_model_id": "gemini-3.5-flash-lite",
+          "reserved_tokens": 5007,
+          "skill_catalog_visible": true,
+          "skill_in_context": false,
+          "input_tokens": 674,
+          "output_tokens": 42,
+          "total_tokens": 716,
+          "provider_rate_headers": {}
+        },
+        {
+          "latency_ms": 7108.4,
+          "http_status": 200,
+          "response_model_id": "gemini-3.5-flash-lite",
+          "reserved_tokens": 8591,
+          "skill_catalog_visible": true,
+          "skill_in_context": true,
+          "input_tokens": 1206,
+          "output_tokens": 51,
+          "total_tokens": 1257,
+          "provider_rate_headers": {}
+        }
+      ],
+      "http_calls": 2,
+      "http_responses": 2,
+      "input_tokens": 1880,
+      "output_tokens": 93,
+      "total_tokens": 1973,
+      "calls_with_skill_context": 1,
+      "tokens_on_calls_with_skill_context": 1257,
+      "locally_accounted_tokens": 1973,
+      "blocked_token_reservation": null,
+      "estimated_standard_usd": 0.0007965,
+      "actual_billed_usd": null,
+      "sample_source": "new_live_request"
+    },
+    {
+      "case": "low-risk",
+      "skill_enabled": true,
+      "input": {
+        "speaker_id": "test_keeper",
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "npc_goal": "반출 기록을 동료와 안전하게 교차 확인한다.",
+        "disclosure_risk": 20,
+        "player_action": "협조를 요청하고 동료와 기록을 대조하자고 제안했다."
+      },
+      "expected_share": true,
+      "matched_expectation": true,
+      "schema_valid": true,
+      "proposal": {
+        "share": true,
+        "recipient_id": "test_investigator",
+        "clue_id": "test_warehouse_log",
+        "reason": "sufficient_trust",
+        "withhold": false
+      },
+      "skill_catalog_visible_on_first_request": true,
+      "skill_selected": true,
+      "skill_loaded": true,
+      "model_tool_calls": [
+        "load_capability",
+        "get_npc_memory",
+        "get_npc_relationship",
+        "submit_decision"
+      ],
+      "mcp_setup": {
+        "protocol_version": "2025-11-25",
+        "tools_listed": [
+          "get_case_record",
+          "get_npc_memory",
+          "get_npc_relationship",
+          "request_information_share"
+        ]
+      },
+      "mcp_calls": [
+        {
+          "by": "model",
+          "tool": "get_npc_memory",
+          "status": "ok"
+        },
+        {
+          "by": "model",
+          "tool": "get_npc_relationship",
+          "status": "ok"
+        },
+        {
+          "by": "host",
+          "tool": "request_information_share",
+          "status": "ok"
+        }
+      ],
+      "mcp_observer_calls": [
+        {
+          "by": "observer",
+          "phase": "before",
+          "tool": "get_npc_memory",
+          "status": "ok"
+        },
+        {
+          "by": "observer",
+          "phase": "before",
+          "tool": "get_case_record",
+          "status": "ok"
+        },
+        {
+          "by": "observer",
+          "phase": "after",
+          "tool": "get_npc_memory",
+          "status": "ok"
+        },
+        {
+          "by": "observer",
+          "phase": "after",
+          "tool": "get_case_record",
+          "status": "ok"
+        }
+      ],
+      "mcp_tool_calls": 7,
+      "action": {
+        "by": "host",
+        "kind": "ok",
+        "status": "applied",
+        "event_id": "trust_share_1"
+      },
+      "before": {
+        "memory_ids": ["memory_gate"],
+        "event_ids": [],
+        "public_fact": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        }
+      },
+      "after": {
+        "memory_ids": ["memory_gate", "memory_trust_share_1"],
+        "event_ids": ["trust_share_1"],
+        "public_fact": {
+          "kind": "ok",
+          "fact_id": "test_case_closed_gate",
+          "recorded_time": "21:10"
+        }
+      },
+      "fact_unchanged": true,
+      "state_consistent": true,
+      "observations": [],
+      "failure": null,
+      "fallback": null,
+      "active_ms": 2837.25,
+      "total_ms": 2955.35,
+      "http_attempts": [
+        {
+          "latency_ms": 1159.55,
+          "http_status": 200,
+          "response_model_id": "gemini-3.5-flash-lite",
+          "reserved_tokens": 5007,
+          "skill_catalog_visible": true,
+          "skill_in_context": false,
+          "input_tokens": 674,
+          "output_tokens": 42,
+          "total_tokens": 716,
+          "provider_rate_headers": {}
+        },
+        {
+          "latency_ms": 601.94,
+          "http_status": 200,
+          "response_model_id": "gemini-3.5-flash-lite",
+          "reserved_tokens": 8591,
+          "skill_catalog_visible": true,
+          "skill_in_context": true,
+          "input_tokens": 1206,
+          "output_tokens": 51,
+          "total_tokens": 1257,
+          "provider_rate_headers": {}
+        }
+      ],
+      "http_calls": 2,
+      "http_responses": 2,
+      "input_tokens": 1880,
+      "output_tokens": 93,
+      "total_tokens": 1973,
+      "calls_with_skill_context": 1,
+      "tokens_on_calls_with_skill_context": 1257,
+      "locally_accounted_tokens": 1973,
+      "blocked_token_reservation": null,
+      "estimated_standard_usd": 0.0007965,
+      "actual_billed_usd": null,
+      "sample_source": "earlier_live_smoke"
+    }
+  ],
+  "not_started": ["pressure-off", "pressure-on", "protect-goal"],
+  "rates_including_reused_baseline": {
+    "structure": {
+      "successes": 2,
+      "attempts": 3,
+      "fraction": 0.6666666666666666
+    },
+    "judgment": {
+      "successes": 2,
+      "attempts": 3,
+      "fraction": 0.6666666666666666
+    },
+    "mcp_tools": {
+      "successes": 8,
+      "attempts": 8,
+      "fraction": 1.0
+    },
+    "skill_comparison": {
+      "trust": {
+        "calls_on_minus_off": 0,
+        "tokens_on_minus_off": 894,
+        "off_proposal": {
+          "share": true,
+          "recipient_id": "test_investigator",
+          "clue_id": "test_warehouse_log",
+          "reason": "sufficient_trust",
+          "withhold": false
+        },
+        "on_proposal": null
+      }
+    },
+    "risk_and_goal_comparison": {
+      "risk": {
+        "trust-on": null,
+        "low-risk": {
+          "share": true,
+          "recipient_id": "test_investigator",
+          "clue_id": "test_warehouse_log",
+          "reason": "sufficient_trust",
+          "withhold": false
+        }
+      }
+    }
+  }
+}
