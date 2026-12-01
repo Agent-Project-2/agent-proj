@@ -1,0 +1,25 @@
+[project]
+name = "agent-runtime-validation"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "httpx==0.29.0",
+    "httpx2==2.16.2",
+    "mcp==2.3.0",
+    "pydantic==2.14.4",
+    "pydantic-ai-slim[google,groq]==2.77.0",
+    "pydantic-ai-harness[skills]==0.77.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.15.7",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = [".."]
+testpaths = ["tests"]
