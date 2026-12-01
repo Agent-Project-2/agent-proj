@@ -16,17 +16,22 @@
 - [ ] 1-10. A: 공동 검토 결과를 반영해 사건·인물 설계 문서를 확정한다. (PRD #2, #4-2, #4-4, #7-3, #9-1) · GitHub #3 · 12/03 목표 · 팀 합의 대기
   - [ ] A: 합의된 사건 범위·초기 상태·증거 예시를 #5에 먼저 전달하고 미확정 항목을 표시한다. · 12/01 목표 · 팀 합의 대기
   - [ ] A: 확정된 설계와 남은 제약을 #5 및 후속 구현 이슈에 인계한다.
-- [ ] 1-11. A: 검증용 서버에서 실제 LLM 호출을 실행한다. (PRD #7-1, #7-2, #7-5, #9-2) · GitHub #4 · P0 · 11/30
-- [ ] 1-12. A: 실제 MCP 조회와 상태 변경을 실행한다. (PRD #7-1, #7-2, #7-5, #9-2) · GitHub #4
-- [ ] 1-13. A: 실제 Skills 로딩 및 적용을 실행한다. (PRD #7-1, #7-2, #7-5, #9-2) · GitHub #4
-- [ ] 1-14. A: 호출 실패·비정상 출력·예산 한도의 대체 동작을 검증한다. (PRD #7-1, #7-2, #7-5, #9-2) · GitHub #4
-- [ ] 1-15. A: 비용·지연 측정 결과를 기록한다. (PRD #7-1, #7-2, #7-5, #9-2) · GitHub #4
+- [x] 1-11. A: 실제 Gemini 3.5 Flash-Lite로 구조화 v2 판단을 실행했다. 동일 초기 입력 재시험에서 공유 ID 두 개가 유효했고, Skill을 켠 경우의 구조화 보류도 기록했다. (PRD #7-1, #7-2, #7-5, #9-2) · GitHub #4 · P0 · 11/30 · [재시험 JSON](https://github.com/Agent-Project-2/agent-proj/blob/6b0b5bd2238cd3549fb0ec863def721eb8c992ef/agent/runtime_validation/gemini-v2-live-trust-off-recheck-results.json)
+- [x] 1-12. A: 검증 서버의 실제 stdio MCP에서 도구 목록, 기억·관계 조회와 승인된 단서 공유를 실행했다. 수신 기억은 1→2, 사건 확정 사실은 불변이었다. (PRD #7-1, #7-2, #7-5, #9-2) · GitHub #4 · [stdio 실행 JSON](https://github.com/Agent-Project-2/agent-proj/blob/6b0b5bd2238cd3549fb0ec863def721eb8c992ef/agent/runtime_validation/mcp-stdio-results.json)
+- [x] 1-13. A: Harness의 검증용 social-decision Skill을 발견·선택·로딩·문맥 적용했다. 실제 Gemini 요청에도 로딩 이후 Skill 문맥이 기록됐다. (PRD #7-1, #7-2, #7-5, #9-2) · GitHub #4 · [Skill 활성 실호출 JSON](https://github.com/Agent-Project-2/agent-proj/blob/6b0b5bd2238cd3549fb0ec863def721eb8c992ef/agent/runtime_validation/gemini-v2-live-trust-on-results.json)
+- [x] 1-14. A: 비정상 출력·호출 실패·시간과 요청 예산 초과에서 안전 보류를 확인했다. MCP 응답 유실 시 적용 불명으로 처리하고 자동 재전송을 막았다. (PRD #7-1, #7-2, #7-5, #9-2) · GitHub #4 · [장애 검증 JSON](https://github.com/Agent-Project-2/agent-proj/blob/6b0b5bd2238cd3549fb0ec863def721eb8c992ef/agent/runtime_validation/resilience-results.json)
+- [x] 1-15. A: 실제 Gemini 요청 15회·12,573토큰과 표준 단가 추정 US$0.0049797을 기록했다. 단일 재시험의 유효 판단은 2,387 ms, 전체는 2,526.20 ms였다. (PRD #7-1, #7-2, #7-5, #9-2) · GitHub #4 · [비용·지연 ADR 0002](https://github.com/Agent-Project-2/agent-proj/blob/6b0b5bd2238cd3549fb0ec863def721eb8c992ef/docs/decisions/0002-npc-runtime-validation.md)
 - [ ] 1-16. A: NPC 문맥·대화·기억·관계·판단·NPC 도구의 계약 예시를 작성한다. (PRD #7-1~#7-6, #9-3) · GitHub #5 · P0 · 12/01
+  - [x] A: AI를 활용해 기존 계약·#3 선행 자료 및 B의 Mock·예시를 분석했다. #36·#40·#42·#43 고정 자료에 대해 재구성 보고서의 정적 대조 10건을 확인했다.
+  - [x] A: 공통 요구사항과 기술 대안을 비교하고 데이터·API·MCP·권한·이벤트·엔딩의 12항목 설계 초안을 작성했다. 기술 선택은 공동 검토용 제안이다.
+  - [ ] A: 실제 전달 시 대상·채널·버전·미확정 항목을 기록한다. 전달을 확인할 별도 근거가 필요하다.
 - [ ] 1-17. A: NPC 계약에 맞춘 Mock을 작성한다. (PRD #7-1~#7-6, #9-3) · GitHub #5
 - [ ] 1-18. B: 세션·시간·증거·판정·게임 도구·화면 계약 예시를 작성한다. (PRD #7-1~#7-6, #9-3) · GitHub #5
 - [ ] 1-19. B: 게임 계약에 맞춘 Mock을 작성한다. (PRD #7-1~#7-6, #9-3) · GitHub #5
 - [ ] 1-20. 공동: 원본 데이터 담당·배치·등록·권한·ID·오류·이벤트·중복 처리 및 실행 방식을 검토한다. (PRD #7-1~#7-6, #9-3) · GitHub #5
 - [ ] 1-21. B: 11/27 중간 목표로 시작·마을·조사·대화 진입 화면을 Mock으로 연결해 브라우저에서 보여 준다. 기본 도형으로 먼저 확인하고 확정 아트는 2단계에서 보완한다. (PRD #4-1~#4-3, #6, #7-6) · GitHub #24 · P1
+
+[#43](https://github.com/Agent-Project-2/agent-proj/pull/43)의 검증용 실행·회귀 결과로 1-11~1-15를 확인했다. 공급자 장애는 HTTP Mock, MCP 장애는 로컬 stdio에서 검증했다. #4 종료와 실제 게임 서버 상호운용은 별도다. #5의 A 분석·설계는 재구성 보고서와 고정 커밋 대조에 근거하며 실제 자료 전달·공동 검토·계약 확정은 확인되지 않았다.
 
 확인 방법: 브라우저에서 시작→마을→조사·대화 화면으로 이동한다. 별도로 실제 LLM 응답·MCP 호출 전후 상태·Skills 적용 로그를 확인한다. 사건·계약 초안과 보호 설정 증빙을 검토한다.
 
