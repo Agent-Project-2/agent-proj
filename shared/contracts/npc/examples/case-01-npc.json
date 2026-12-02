@@ -1,0 +1,150 @@
+{
+  "seed": {
+    "sessionId": "joint-demo",
+    "caseId": "case-01",
+    "caseVersion": "case-01-draft-1",
+    "npcs": {
+      "harin": {
+        "profile": {
+          "npcId": "harin",
+          "traits": ["신중함"],
+          "goals": ["약속과 공개 범위를 지킨다."]
+        },
+        "memories": [],
+        "beliefs": [],
+        "relationships": [
+          {
+            "fromNpcId": "harin",
+            "toActorId": "jaehyeon",
+            "trust": 84,
+            "conflict": 20,
+            "protectiveness": 70
+          }
+        ],
+        "shareCandidates": [
+          {
+            "recipientNpcId": "jaehyeon",
+            "fragmentId": "e04-time-contradiction",
+            "sourceRef": {
+              "type": "evidence",
+              "id": "E04"
+            }
+          }
+        ],
+        "pressure": 10,
+        "disclosureRisk": 20
+      },
+      "jaehyeon": {
+        "profile": {
+          "npcId": "jaehyeon",
+          "traits": ["조심스러움"],
+          "goals": ["도현이 누명을 쓰지 않도록 돕는다."]
+        },
+        "memories": [],
+        "beliefs": [],
+        "relationships": [
+          {
+            "fromNpcId": "jaehyeon",
+            "toActorId": "harin",
+            "trust": 61,
+            "conflict": 10,
+            "protectiveness": 23
+          }
+        ],
+        "shareCandidates": [],
+        "pressure": 10,
+        "disclosureRisk": 20
+      },
+      "dohyeon": {
+        "profile": {
+          "npcId": "dohyeon",
+          "traits": ["보호하려 함"],
+          "goals": ["공개된 시각을 검토한다."]
+        },
+        "memories": [],
+        "beliefs": [],
+        "relationships": [],
+        "shareCandidates": [],
+        "pressure": 10,
+        "disclosureRisk": 20
+      },
+      "seoyun": {
+        "profile": {
+          "npcId": "seoyun",
+          "traits": ["신중하게 출처를 확인함"],
+          "goals": ["공식 기록과 개인 기억을 구분한다."]
+        },
+        "memories": [],
+        "beliefs": [],
+        "relationships": [],
+        "shareCandidates": [],
+        "pressure": 10,
+        "disclosureRisk": 20
+      }
+    }
+  },
+  "interview": {
+    "sessionId": "joint-demo",
+    "caseId": "case-01",
+    "caseVersion": "case-01-draft-1",
+    "requestId": "r-harin-1",
+    "locationId": "cafe",
+    "gameMinute": 860,
+    "stateVersion": 9,
+    "npcId": "harin",
+    "action": {
+      "type": "present_evidence",
+      "npcId": "harin",
+      "evidenceId": "E04"
+    },
+    "previousTurns": [],
+    "presentedEvidence": {
+      "id": "E04",
+      "title": "19시 통화 기록",
+      "source": "공개 수사 자료 · 통화 내역과 상대 진술",
+      "eventTime": "전날 19:00",
+      "detail": "도현의 자백 시각 이후에도 통화했다는 기록이 있다."
+    }
+  },
+  "expectedShare": {
+    "name": "send_message",
+    "arguments": {
+      "sessionId": "joint-demo",
+      "requestId": "r-share-e04",
+      "causationEventId": "ev-player-e04",
+      "candidate": {
+        "recipientNpcId": "jaehyeon",
+        "fragmentId": "e04-time-contradiction",
+        "sourceRef": {
+          "type": "evidence",
+          "id": "E04"
+        }
+      },
+      "expectedStateVersion": 9
+    }
+  },
+  "approvedEvent": {
+    "sessionId": "joint-demo",
+    "eventId": "ev-share-e04",
+    "type": "information_shared",
+    "requestId": "r-share-e04",
+    "causationEventId": "ev-player-e04",
+    "sequence": 10,
+    "gameMinute": 861,
+    "recordedAt": "2026-12-01T00:00:00Z",
+    "payload": {
+      "senderNpcId": "harin",
+      "recipientNpcId": "jaehyeon",
+      "fragmentId": "e04-time-contradiction",
+      "originSourceRef": {
+        "type": "evidence",
+        "id": "E04"
+      },
+      "visibility": {
+        "kind": "npc",
+        "npcIds": ["jaehyeon"]
+      },
+      "summary": "도현의 자백 시각과 통화 기록의 시각이 맞지 않는다."
+    }
+  }
+}

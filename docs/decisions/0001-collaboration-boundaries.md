@@ -81,10 +81,16 @@ Projects는 저장소 관리자 권한과 별개로 보드 접근 권한·조직
 
 - A는 NPC 기억·관계 조회와 정보 공유 도구 모듈을, B는 공통 MCP 서버 연결과 게임 상태·행동 검증을 맡는다. 호출 규격과 실제 통합 검증은 공동으로 맡고 실제 에이전트 호출은 A가 #16에서 구현한다. [#14](https://github.com/Agent-Project-2/agent-proj/issues/14) · [#16](https://github.com/Agent-Project-2/agent-proj/issues/16)
 - #15의 서버 확정 판정을 토대로 A가 허용된 NPC 문맥에서 마지막 대사와 실패 대체를 제공하고 B가 기존 대사 출력과 종료 흐름을 연결한다. [#15](https://github.com/Agent-Project-2/agent-proj/issues/15) · [#39](https://github.com/Agent-Project-2/agent-proj/issues/39)
-- 당시 논의와 이슈에 기록된 장소 5곳은 [11월 29일 협의 기록](../meetings/2026-11-29.md)에 남긴다. 이슈의 개별 마감 배치, 상세 계약과 Projects 값은 각 근거에서 확인한다. 이 후속 기록은 초기 검토 전체의 채택 또는 구현 완료를 의미하지 않는다.
+- 당시 논의와 이슈에 기록된 장소 5곳은 [11월 29일 협의 기록](https://github.com/Agent-Project-2/agent-proj/blob/9177bec0b330fa99871c443daddbebebac691316/docs/meetings/2026-11-29.md)에 남긴다. 이슈의 개별 마감 배치, 상세 계약과 Projects 값은 각 근거에서 확인한다. 이 후속 기록은 초기 검토 전체의 채택 또는 구현 완료를 의미하지 않는다.
 
 ## 상세 요구사항 참조
 
 제품의 상태·권한·연동 요구사항은 [상세 기능·기술 요구사항](../technical-requirements.md)에서 관리한다. 이 ADR은 협업 구조의 선택 근거와 채택 상태를 기록한다.
 
 교수님 Todo 프롬프트를 반영한 작업 번호는 로컬 확인 단위이며 GitHub 이슈 분할이 아니다. 사용자 승인 전 구현을 시작하지 않고 단계별 결과 확인을 받되, 이미 승인된 병렬 작업을 다른 담당자의 전체 단계 완료 때문에 중단하지 않는다. 이슈 22개 정리안·원격 미반영 상태와 기존 기여 구분은 유지한다.
+
+## 2026-12-02 후속 확인
+
+- 앞의 이슈 22개·Assignees 미지정 설명은 당시 점검 기록이다. 현재 이슈 담당 표기는 A(김민경), B(윤청우), 공동(A·B)를 사용한다. #3의 설계 담당과 개인별 기여는 [이슈 #3](https://github.com/Agent-Project-2/agent-proj/issues/3)과 [기여 기록](../contributions.md)에 근거한다.
+- CASE 01의 장소 5곳과 설계 병합은 [PR #42](https://github.com/Agent-Project-2/agent-proj/pull/42), 독립 기술 검증은 [PR #43](https://github.com/Agent-Project-2/agent-proj/pull/43)과 [ADR 0002](0002-npc-runtime-validation.md)에서 확인했다. [PR #45](https://github.com/Agent-Project-2/agent-proj/pull/45)의 계약·Mock 및 그 브랜치에 병합된 [PR #46](https://github.com/Agent-Project-2/agent-proj/pull/46)의 모듈 검증은 별도 기록이다. 실제 게임 통합은 이들 증빙과 별도로 추적한다.
+- #3·#4·#9의 완료 기준과 종료, #18·#21의 우선순위 정비는 팀 합의 대기다.

@@ -1,0 +1,459 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/agent.schema.json",
+  "title": "Issue #5 agent definitions",
+  "$defs": {
+    "InterviewContext": {
+      "type": "object",
+      "properties": {
+        "caseId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "locationId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "npcId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "gameMinute": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "action": {
+          "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/game.schema.json#/$defs/InterviewAction"
+        },
+        "previousTurns": {
+          "type": "array",
+          "items": {
+            "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/game.schema.json#/$defs/InterviewTurn"
+          }
+        },
+        "presentedEvidence": {
+          "oneOf": [
+            {
+              "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/game.schema.json#/$defs/EvidenceView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "caseVersion": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "stateVersion": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "caseId",
+        "sessionId",
+        "requestId",
+        "locationId",
+        "npcId",
+        "gameMinute",
+        "action",
+        "previousTurns",
+        "presentedEvidence"
+      ],
+      "additionalProperties": false
+    },
+    "Profile": {
+      "type": "object",
+      "properties": {
+        "npcId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "traits": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "\\S"
+          }
+        },
+        "goals": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240,
+            "pattern": "\\S"
+          }
+        }
+      },
+      "required": ["npcId", "traits", "goals"],
+      "additionalProperties": false
+    },
+    "Memory": {
+      "type": "object",
+      "properties": {
+        "memoryId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "ownerNpcId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "caseId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "sourceActorId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "kind": {
+          "enum": [
+            "direct",
+            "transmitted",
+            "inference",
+            "official_record",
+            "conversation",
+            "action_result"
+          ]
+        },
+        "direct": {
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "pattern": "\\S"
+        },
+        "originSourceRef": {
+          "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/SourceRef"
+        },
+        "gameMinute": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "receivedEventId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "visibility": {
+          "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/Visibility"
+        }
+      },
+      "required": [
+        "memoryId",
+        "ownerNpcId",
+        "caseId",
+        "sourceActorId",
+        "kind",
+        "direct",
+        "summary",
+        "originSourceRef",
+        "gameMinute",
+        "receivedEventId",
+        "visibility"
+      ],
+      "additionalProperties": false
+    },
+    "Belief": {
+      "type": "object",
+      "properties": {
+        "beliefId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "ownerNpcId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "pattern": "\\S"
+        },
+        "status": {
+          "enum": ["held", "revised", "withheld"]
+        },
+        "basisRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/SourceRef"
+          }
+        }
+      },
+      "required": ["beliefId", "ownerNpcId", "summary", "status", "basisRefs"],
+      "additionalProperties": false
+    },
+    "Relationship": {
+      "type": "object",
+      "properties": {
+        "fromNpcId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "toActorId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "trust": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "conflict": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "protectiveness": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": ["fromNpcId", "toActorId", "trust", "conflict", "protectiveness"],
+      "additionalProperties": false
+    },
+    "ShareCandidate": {
+      "type": "object",
+      "properties": {
+        "recipientNpcId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "fragmentId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "sourceRef": {
+          "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/SourceRef"
+        }
+      },
+      "required": ["recipientNpcId", "fragmentId", "sourceRef"],
+      "additionalProperties": false
+    },
+    "NpcContext": {
+      "type": "object",
+      "properties": {
+        "interview": {
+          "$ref": "#/$defs/InterviewContext"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "memories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Memory"
+          }
+        },
+        "beliefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Belief"
+          }
+        },
+        "relationships": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Relationship"
+          }
+        },
+        "shareCandidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShareCandidate"
+          },
+          "uniqueItems": true
+        },
+        "pressure": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "disclosureRisk": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "interview",
+        "profile",
+        "memories",
+        "beliefs",
+        "relationships",
+        "shareCandidates",
+        "pressure",
+        "disclosureRisk"
+      ],
+      "additionalProperties": false
+    },
+    "Decision": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "decision": {
+              "const": "share"
+            },
+            "candidate": {
+              "$ref": "#/$defs/ShareCandidate"
+            },
+            "reason": {
+              "const": "sufficient_trust"
+            }
+          },
+          "required": ["decision", "candidate", "reason"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "decision": {
+              "const": "withhold"
+            },
+            "reason": {
+              "enum": ["no_candidate", "low_trust", "pressure", "disclosure_risk", "unavailable"]
+            }
+          },
+          "required": ["decision", "reason"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "SkillInput": {
+      "type": "object",
+      "properties": {
+        "skill": {
+          "const": "social-decision"
+        },
+        "contractVersion": {
+          "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/ContractVersion"
+        },
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "npcId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "shareCandidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShareCandidate"
+          },
+          "uniqueItems": true
+        },
+        "relationships": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Relationship"
+          }
+        },
+        "pressure": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "disclosureRisk": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "skill",
+        "contractVersion",
+        "sessionId",
+        "npcId",
+        "shareCandidates",
+        "relationships",
+        "pressure",
+        "disclosureRisk"
+      ],
+      "additionalProperties": false
+    },
+    "SkillOutput": {
+      "type": "object",
+      "properties": {
+        "skill": {
+          "const": "social-decision"
+        },
+        "decision": {
+          "$ref": "#/$defs/Decision"
+        }
+      },
+      "required": ["skill", "decision"],
+      "additionalProperties": false
+    },
+    "InterviewResponse": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "npcId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+        },
+        "status": {
+          "enum": ["proposed", "fallback"]
+        },
+        "utterance": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "basisRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/SourceRef"
+          },
+          "uniqueItems": true
+        },
+        "decision": {
+          "$ref": "#/$defs/Decision"
+        }
+      },
+      "required": [
+        "sessionId",
+        "requestId",
+        "npcId",
+        "status",
+        "utterance",
+        "basisRefs",
+        "decision"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
