@@ -1,0 +1,31 @@
+# 이슈 #5 게임 측 계약 예시 (B)
+
+B(윤청우)가 작성하는 게임 세션·시간·증거·행동·게임 도구·화면 계약 예시다. 형식은 A(김민경)가 작성한 [공통 계약 초안](../npc/README.md)의 JSON Schema를 그대로 사용하고, 이 폴더는 게임 서버가 실제로 주고받는 값을 보여 준다. 공동 계약 확정(TodoList 1-20)은 별도로 기록한다.
+
+| 파일                                             | 내용                                                                     | 검증할 형식                                 |
+| ------------------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------- |
+| [session-new.json](examples/session-new.json)    | 새 세션의 공개 상태. 시작·마을·조사·대화 화면(#24·#8)이 읽는 기준        | `game#/$defs/PublicSession`                 |
+| [http-actions.json](examples/http-actions.json)  | `POST /api/actions`의 요청·HTTP 상태·결과와 단계별 시각·상태 버전·이벤트 | `game#/$defs/ActionRequest`, `ActionResult` |
+| [game-tools.json](examples/game-tools.json)      | 게임 MCP 도구의 호출 주체별 호출·결과와 권한 거절                        | `mcp#/$defs/Call`, `mcp#/$defs/Result`      |
+| [최종 추리·엔딩](../npc/examples/deduction.json) | A가 작성한 네 엔딩과 미획득 근거 거절. 게임 측 판정 예시로 함께 사용한다 | `game#/$defs/ActionRequest`, `Verdict`      |
+
+## 출처와 기존 작업
+
+- 장소 5곳·주민 4명·E01과 행동 종류, `requestId` 재전송·`REQUEST_CONFLICT`·`EVIDENCE_NOT_ACQUIRED` 예시는 B의 [PR #36](https://github.com/Agent-Project-2/agent-proj/pull/36)(병합 없이 종료, `a23b874`)과 [PR #40](https://github.com/Agent-Project-2/agent-proj/pull/40)의 `shared/contracts/case-01.json`·`action-examples.json`·`mcp-examples.json`에서 이어 쓴다. 그때의 예시를 현재 스키마의 `sessionId`·`stateVersion`·`replayed`·`STALE_STATE`에 맞춰 다시 만들었다.
+- `session-new.json`과 `http-actions.json`은 [PR #53](https://github.com/Agent-Project-2/agent-proj/pull/53)(#7) 게임 서버를 실제로 실행해 얻은 값이다. 예시용으로 세션 ID만 `demo-session`으로 고정했다. 면담 응답 문장은 A의 #10 응답기가 아닌 시험용 고정 문장이다.
+- NPC 이름·ID 전환 전이므로 `case-01-draft-1`의 기존 ID(`dohyeon`·`seoyun`·`harin`·`jaehyeon`)를 사용한다.
+
+## 게임 측 규칙 요약
+
+- **시간.** `gameMinute`는 수사 첫날 자정부터 누적한 분이다. 시작은 840(14:00)이다. 처음 반영되는 이동은 5분, 조사는 3분, 면담 발화·증거 제시는 2분, 면담 종료는 1분을 진행한다. 이미 있는 장소로의 이동과 같은 대상 재조사는 시간과 이벤트를 늘리지 않는다. 시간량은 공동 검토 대상 초안이다.
+- **상태 버전.** 이벤트가 기록될 때마다 `stateVersion`이 1 오른다. 새 세션은 도착 이벤트 하나로 1에서 시작한다. `expectedStateVersion`이 다르면 `STALE_STATE`로 거절하고 결과를 저장하지 않는다.
+- **재전송.** 같은 `(sessionId, requestId)`와 같은 행동은 처음 결과에 `replayed: true`를 붙여 돌려준다. 승인과 규칙상 거절이 모두 대상이다. 같은 ID의 다른 행동은 `REQUEST_CONFLICT`다. 응답기 장애(`failed`)는 저장하지 않으므로 같은 ID로 재시도할 수 있다.
+- **HTTP 상태.** 승인 200, `INVALID_REQUEST` 400, `SESSION_MISMATCH`·`REQUEST_CONFLICT`·`STALE_STATE` 409, `RESPONSE_UNAVAILABLE` 503, 그 밖의 규칙상 거절(`NOT_HERE`·`UNAVAILABLE`·`EVIDENCE_NOT_ACQUIRED`) 403. 형식 오류·세션 불일치는 요청 ID를 신뢰할 수 없으므로 결과에 `requestId`를 넣지 않는다.
+- **NPC 위치.** 주민의 위치·활동은 게임 시각만으로 계산하는 규칙 일정에서 나온다. 일상 이동은 LLM을 호출하지 않는다. 현재 CASE 01 일정은 시작 배치를 유지한다.
+- **도구 권한.** `get_world_state`·`get_accessible_evidence`는 조사관과 NPC가 각자 허용된 범위만 조회한다. `present_evidence`는 조사관 전용이다. 호출 주체는 도구 인자가 아니라 인증된 전송 문맥에서 정한다. 조회 불가 증거와 존재하지 않는 증거는 같은 코드로 거절한다.
+
+## 남은 작업
+
+- TodoList 1-19: 게임 도구 Mock과 예시 회귀 검사는 #53 병합 후 `game/server`에 추가한다. 현재 예시는 `shared/contracts/npc/schemas`로 한 로컬 스키마 검증 43건을 통과했다.
+- TodoList 1-20(공동): E01 외 증거 9종↔16종 매핑, 보호 자료 공개 범위, 도구 결과의 MCP 전송 형식, 운영 버전 필드를 A와 함께 확정한다.
+- 실제 MCP 서버 등록·전송은 #12, NPC 도구 연동은 #14에서 검증한다. 이 폴더의 MCP 예시는 계약 예시이며 실제 MCP 호출 결과가 아니다.
