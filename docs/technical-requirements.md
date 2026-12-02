@@ -20,3 +20,9 @@
 비교 시연은 같은 초기 상태에서 비밀 보호·약속 이행으로 첫 주민의 신뢰를 얻는 경로와, 근거 없는 반복 추궁으로 경계를 높이는 경로를 비교한다. 전달받은 주민이 목표·위험을 다시 판단해 자발적 증언 또는 공개 보류·행동 변화를 보이고, 두 경우 모두 증언이나 물증·기록으로 해결해야 한다. 박물관 보석 도난은 확정 사건이 아닌 예시다.
 
 이전 PRD의 선행 사례 목록(Generative Agents·Wanderfolk·Vaudeville·The Guest·Isla Verde)은 기억·관계·소문·심문·고정 진실을 비교하는 조사 대상으로 유지한다. 검증된 비교 결과나 세계 최초 주장으로 기록하지 않는다. 독창성은 PRD §2의 수사 방식에 따른 정보 전달·행동·단서 경로 변화가 실제 시연과 일치하는지로 확인한다.
+
+## 사건 설계와 런타임 근거
+
+- [CASE 01 설계](game-design/cases/case-01/README.md)와 [#5 인계 자료](game-design/cases/case-01/contract-handoff.md)에 사건·장소·증거 ID, NPC 초기 상태, 공개·입증 조건이 기록돼 있다. 실제 필드·이벤트·오류 규격과 계약 확정은 [#5](https://github.com/Agent-Project-2/agent-proj/issues/5)에서 공동 검토한다.
+- [#15](https://github.com/Agent-Project-2/agent-proj/issues/15)는 네 가지 기본 엔딩의 서버 판정을 맡고 [#39](https://github.com/Agent-Project-2/agent-proj/issues/39)는 확정 판정 이후 허용된 NPC 문맥에 맞춰 마지막 대사와 실패 대체를 제공한다.
+- [#43](https://github.com/Agent-Project-2/agent-proj/pull/43)의 실모델 호출, 검증용 MCP stdio 조회·상태 변경, Harness Skill 적용은 [ADR 0002](decisions/0002-npc-runtime-validation.md)에 기록돼 있다. 실제 게임 서버 상호운용과 제품의 Skill 적용은 별도 검증 범위다.

@@ -1,6 +1,6 @@
 # 개발·검증·문서화 안내
 
-팀원 A가 작성한 공동 검토안이다. 제품 범위와 완료 기준은 PRD, 상태와 권한은 상세 기술 요구사항, 담당과 일정은 TodoList 및 관련 이슈, 승인과 저장소 작업 규칙은 AGENTS를 기준으로 확인한다. 문서 간 차이는 근거와 함께 공유하고, 합의된 변경만 관련 문서에 반영한다. [PRD](../PRD.md) · [상세 기술 요구사항](technical-requirements.md) · [TodoList](../TodoList.md) · [AGENTS](../AGENTS.md)
+A(김민경)가 작성한 공동 검토안이다. 제품 범위와 완료 기준은 PRD, 상태와 권한은 상세 기술 요구사항, 담당과 일정은 TodoList 및 관련 이슈, 승인과 저장소 작업 규칙은 AGENTS를 기준으로 확인한다. 문서 간 차이는 근거와 함께 공유하고, 합의된 변경만 관련 문서에 반영한다. [PRD](../PRD.md) · [상세 기술 요구사항](technical-requirements.md) · [TodoList](../TodoList.md) · [AGENTS](../AGENTS.md)
 
 ## 기술 선정
 
