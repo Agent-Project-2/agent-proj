@@ -2,15 +2,35 @@
 
 from collections.abc import Sequence
 from copy import deepcopy
+from dataclasses import asdict
 from threading import RLock
 from typing import NotRequired, TypedDict
 from uuid import NAMESPACE_URL, uuid5
 
 from .case_01 import BELIEF_REVISIONS, CASE_ID, FINDING_SOURCES, PROFILES, START_MINUTE
+from .case_01_relationships import CASE_01_RELATIONSHIPS_V1
 from .contracts import ContractError, Contracts, NpcPrincipal, Record, can_read
+from .relationships import (
+    RELATIONSHIP_POLICY_VERSION,
+    RelationshipScores,
+    RelationshipSignalKind,
+    RelationshipState,
+    VerifiedRelationshipSignal,
+)
 
-SNAPSHOT_VERSION = 1
+SNAPSHOT_VERSION = 2
+RELATIONSHIP_SEED_VERSION = 1
+_RELATIONSHIP_SEEDS = {1: CASE_01_RELATIONSHIPS_V1}
 DIRECT_KINDS = {"direct", "conversation", "action_result"}
+type DeliveryKey = tuple[str, str, str, str]
+
+
+def _delivery_key(npc_id: str, source: Record, fragment: str) -> DeliveryKey:
+    return (npc_id, source["type"], source["id"], fragment)
+
+
+def _relationship_record(npc_id: str, target_id: str, scores: RelationshipScores) -> Record:
+    return {"fromNpcId": npc_id, "toActorId": target_id, **asdict(scores)}
 
 
 class Observation(TypedDict):
@@ -34,7 +54,15 @@ class NpcSession:
     the exact permitted fragments. Event and observation arguments stay on the server.
     """
 
-    def __init__(self, session_id: str, case_version: str, *, contracts: Contracts | None = None):
+    def __init__(
+        self,
+        session_id: str,
+        case_version: str,
+        *,
+        contracts: Contracts | None = None,
+        relationship_seed_version: int = RELATIONSHIP_SEED_VERSION,
+        relationship_policy_version: int = RELATIONSHIP_POLICY_VERSION,
+    ):
         self._contracts = contracts or Contracts()
         self._contracts.validate("core", "Id", session_id)
         self._contracts.validate("core", "Id", case_version)
@@ -47,8 +75,24 @@ class NpcSession:
         self._private_ids: set[str] = set()
         self._findings: dict[str, dict[str, str]] = {}
         self._journal: dict[str, Record] = {}
-        self._deliveries: set[tuple[str, str, str, str]] = set()
+        self._deliveries: set[DeliveryKey] = set()
+        self._share_senders: set[DeliveryKey] = set()
+        self._received_shares: dict[DeliveryKey, str] = {}
         self._sequence = 0
+        self._legacy_through_sequence = 0
+        if (
+            type(relationship_seed_version) is not int
+            or relationship_seed_version not in _RELATIONSHIP_SEEDS
+        ):
+            raise ContractError("INVALID_REQUEST", "지원되는 초기 관계 버전이 필요합니다.")
+        self._relationship_seed_version = relationship_seed_version
+        try:
+            self._relationships = RelationshipState(
+                _RELATIONSHIP_SEEDS[relationship_seed_version],
+                policy_version=relationship_policy_version,
+            )
+        except ValueError as exc:
+            raise ContractError("INVALID_REQUEST", "지원되는 관계 정책 버전이 필요합니다.") from exc
         for npc_id, profile in PROFILES.items():
             self._seed_npc(npc_id, profile)
 
@@ -190,6 +234,18 @@ class NpcSession:
                 raise ContractError("FORBIDDEN", "이 기억을 읽을 권한이 없습니다.")
             return deepcopy(row)
 
+    def get_relationship(
+        self, principal: NpcPrincipal, *, session_id: str, npc_id: str, target_actor_id: str
+    ) -> Record:
+        """Read one outgoing relationship for the authenticated NPC."""
+        self._check_owner(principal, session_id, npc_id)
+        self._contracts.validate("core", "Id", target_actor_id)
+        with self._lock:
+            scores = self._relationships.get(npc_id, target_actor_id)
+            if scores is None:
+                raise ContractError("FORBIDDEN", "해당 방향의 관계를 읽을 수 없습니다.")
+            return _relationship_record(npc_id, target_actor_id, scores)
+
     def context(
         self,
         principal: NpcPrincipal,
@@ -216,6 +272,14 @@ class NpcSession:
             raise ContractError("FORBIDDEN", "현재 면담에 허용된 자료만 사용할 수 있습니다.")
         with self._lock:
             profile = self._profiles[npc_id]
+            current = [
+                _relationship_record(npc_id, target_id, scores)
+                for target_id, scores in self._relationships.for_npc(npc_id).items()
+            ]
+            for row in relationships:
+                self._contracts.validate("agent", "Relationship", row)
+                if row not in current:
+                    raise ContractError("FORBIDDEN", "현재 세션의 관계만 사용할 수 있습니다.")
             value = {
                 "interview": deepcopy(interview),
                 "profile": {
@@ -223,16 +287,30 @@ class NpcSession:
                 },
                 "memories": self.query_memories(principal, session_id=session_id, npc_id=npc_id),
                 "beliefs": deepcopy(list(self._beliefs[npc_id].values())),
-                "relationships": deepcopy(list(relationships)),
+                "relationships": current,
                 "shareCandidates": deepcopy(list(share_candidates)),
                 "pressure": pressure,
                 "disclosureRisk": disclosure_risk,
             }
             self._contracts.validate("agent", "NpcContext", value)
-            if any(row["fromNpcId"] != npc_id for row in value["relationships"]):
-                raise ContractError("FORBIDDEN", "이 NPC의 관계만 사용할 수 있습니다.")
+            eligible = []
             for candidate in value["shareCandidates"]:
-                self._check_transfer(npc_id, candidate["recipientNpcId"], candidate["sourceRef"])
+                recipient = candidate["recipientNpcId"]
+                source, fragment = candidate["sourceRef"], candidate["fragmentId"]
+                self._check_transfer(npc_id, recipient, source)
+                self._check_share_origin(source)
+                target = _delivery_key(recipient, source, fragment)
+                if self._already_shared(target):
+                    continue
+                incoming = self._received_shares.get(_delivery_key(npc_id, source, fragment))
+                if incoming is not None:
+                    scope = self._journal[incoming]["event"]["payload"]["visibility"]
+                    if not can_read(scope, recipient):
+                        continue
+                elif not self._can_originate_share(npc_id, source, fragment):
+                    continue
+                eligible.append(candidate)
+            value["shareCandidates"] = eligible
             return value
 
     @staticmethod
@@ -249,6 +327,80 @@ class NpcSession:
         self._check_source(source)
         if sender == recipient or sender not in self._profiles or recipient not in self._profiles:
             raise ContractError("FORBIDDEN", "허용된 NPC 간 전달만 처리할 수 있습니다.")
+
+    def _check_share_origin(self, source: Record) -> None:
+        """A receipt cannot replace the canonical origin of the information it carried."""
+        source_id = source["id"]
+        if source["type"] == "event":
+            entry = self._journal.get(source_id)
+            if entry is not None and entry["event"]["type"] == "information_shared":
+                raise ContractError("FORBIDDEN", "전달 사건을 새 원출처로 사용할 수 없습니다.")
+        if source["type"] == "memory":
+            for memories in self._memories.values():
+                if source_id in memories and memories[source_id]["memory"]["kind"] == "transmitted":
+                    raise ContractError("FORBIDDEN", "전달 기억을 새 원출처로 사용할 수 없습니다.")
+
+    def _share_knowledge(self, sender: str, source: Record, fragment: str) -> tuple[bool, bool]:
+        indirect = independent = False
+        for row in self._memories[sender].values():
+            memory = row["memory"]
+            if memory["originSourceRef"] != source:
+                continue
+            if memory["kind"] == "transmitted":
+                indirect = True
+            elif row["fragmentId"] == fragment and (
+                memory["direct"] or memory["kind"] == "official_record"
+            ):
+                independent = True
+        return indirect, independent
+
+    def _can_originate_share(self, sender: str, source: Record, fragment: str) -> bool:
+        if _delivery_key(sender, source, fragment) in self._deliveries:
+            return False
+        if source["type"] == "memory":
+            row = self._memories[sender].get(source["id"])
+            if row is None or not can_read(row["memory"]["visibility"], sender):
+                return False
+        indirect, independent = self._share_knowledge(sender, source, fragment)
+        return not indirect or independent
+
+    def _already_shared(self, delivery: DeliveryKey) -> bool:
+        return delivery in self._deliveries or delivery in self._share_senders
+
+    def _check_relay(self, event: Record) -> None:
+        payload = event["payload"]
+        sender = payload["senderNpcId"]
+        source, fragment = payload["originSourceRef"], payload["fragmentId"]
+        self._check_share_origin(source)
+        cause = event.get("causationEventId")
+        if cause == event["eventId"]:
+            raise ContractError("FORBIDDEN", "전달 사건은 자기 자신을 원인으로 참조할 수 없습니다.")
+        parent = self._journal.get(cause)
+        incoming = self._received_shares.get(_delivery_key(sender, source, fragment))
+        if parent is None or parent["event"]["type"] != "information_shared":
+            if not self._can_originate_share(sender, source, fragment):
+                raise ContractError("FORBIDDEN", "재전달에는 승인된 수신 사건이 필요합니다.")
+            return
+
+        original = parent["event"]["payload"]
+        parent_delivery = _delivery_key(sender, original["originSourceRef"], original["fragmentId"])
+        if self._received_shares.get(parent_delivery) != cause:
+            raise ContractError(
+                "FORBIDDEN", "발신자가 받은 승인 전달 사건만 원인으로 사용할 수 있습니다."
+            )
+        if incoming is None and (
+            source != original["originSourceRef"] or fragment != original["fragmentId"]
+        ):
+            # A received message may trigger sharing a separately observed fragment.
+            _, independent = self._share_knowledge(sender, source, fragment)
+            if independent and self._can_originate_share(sender, source, fragment):
+                return
+        if (
+            incoming != cause
+            or payload["summary"] != original["summary"]
+            or not set(payload["visibility"]["npcIds"]) <= set(original["visibility"]["npcIds"])
+        ):
+            raise ContractError("FORBIDDEN", "재전달은 원출처·발췌·공개 범위를 유지해야 합니다.")
 
     def _shared_observation(self, event: Record) -> Observation:
         payload = event["payload"]
@@ -344,29 +496,78 @@ class NpcSession:
         ):
             raise ContractError("FORBIDDEN", "해당 NPC에게 제시가 승인된 공식 반증이 필요합니다.")
 
-    def _record_finding(self, npc_id: str, finding: str, memory_id: str) -> None:
-        known = self._findings[npc_id]
+    @staticmethod
+    def _record_finding(
+        npc_id: str,
+        finding: str,
+        memory_id: str,
+        findings: dict[str, dict[str, str]],
+        beliefs: dict[str, dict[str, Record]],
+    ) -> None:
+        known = findings[npc_id]
         known.setdefault(finding, memory_id)
         for (owner, belief_id), (required, summary) in BELIEF_REVISIONS.items():
             if owner != npc_id or not all(item in known for item in required):
                 continue
-            belief = self._beliefs[npc_id][belief_id]
+            belief = beliefs[npc_id][belief_id]
             if belief["status"] == "held":
-                self._beliefs[npc_id][belief_id] = {
+                beliefs[npc_id][belief_id] = {
                     **belief,
                     "summary": summary,
                     "status": "revised",
                     "basisRefs": [{"type": "memory", "id": known[item]} for item in required],
                 }
 
+    def _check_relationship_signal(self, event: Record, signal: VerifiedRelationshipSignal) -> None:
+        kind = signal.kind
+        if event["type"] == "information_shared":
+            payload = event["payload"]
+            origin = _delivery_key(
+                payload["recipientNpcId"], payload["originSourceRef"], payload["fragmentId"]
+            )
+            if (
+                kind is RelationshipSignalKind.HELPFUL_SHARE
+                and signal.from_npc_id == payload["recipientNpcId"]
+                and signal.to_actor_id == payload["senderNpcId"]
+                and signal.occurrence_id == "/".join(origin[1:])
+            ):
+                return
+        elif kind is RelationshipSignalKind.OBSERVED_THREAT:
+            if event["type"] in {"player_action_applied", "npc_action_applied"}:
+                if signal.to_actor_id in self._profiles:
+                    return
+        elif event["type"] == "player_action_applied" and kind in {
+            RelationshipSignalKind.PROMISE_KEPT,
+            RelationshipSignalKind.PROMISE_BROKEN,
+            RelationshipSignalKind.REPEATED_PRESSURE,
+        }:
+            action = event["payload"]["action"]
+            allowed_actions = (
+                {"question", "persuade"}
+                if kind is RelationshipSignalKind.REPEATED_PRESSURE
+                else {"question", "persuade", "present_evidence", "end_interview"}
+            )
+            if (
+                action["type"] in allowed_actions
+                and action.get("npcId") == signal.from_npc_id
+                and signal.to_actor_id == "investigator"
+            ):
+                return
+        raise ContractError("FORBIDDEN", "승인 사건의 대상과 일치하는 관계 신호가 필요합니다.")
+
     def apply_game_event(
-        self, event: Record, observations: list[Observation] | None = None
+        self,
+        event: Record,
+        observations: list[Observation] | None = None,
+        *,
+        relationship_signals: Sequence[VerifiedRelationshipSignal] = (),
     ) -> bool:
-        """Apply a trusted #5 GameEvent and its permitted observations atomically.
+        """Apply an approved event and server-verified projections atomically.
 
         New events must arrive in server sequence order. Sequences may have gaps because
         the host can omit events without NPC effects. The return value indicates whether
         a memory was added. A processed duplicate transfer still advances the checkpoint.
+        Helpful-share signals use the occurrence ID "{sourceType}/{sourceId}/{fragmentId}".
         """
         event = deepcopy(event)
         observations = deepcopy([] if observations is None else observations)
@@ -374,7 +575,28 @@ class NpcSession:
         self._check_session(event["sessionId"])
         if not isinstance(observations, list):
             raise ContractError("INVALID_REQUEST", "기억 관찰은 목록으로 제공해야 합니다.")
+        if not isinstance(relationship_signals, Sequence) or isinstance(
+            relationship_signals, (str, bytes, bytearray)
+        ):
+            raise ContractError(
+                "INVALID_REQUEST", "관계 신호는 순서가 있는 목록으로 제공해야 합니다."
+            )
+        signals = tuple(relationship_signals)
+        signal_rows = []
+        for signal in signals:
+            if not isinstance(signal, VerifiedRelationshipSignal) or not isinstance(
+                signal.kind, RelationshipSignalKind
+            ):
+                raise ContractError("INVALID_REQUEST", "검증된 관계 신호가 필요합니다.")
+            self._contracts.validate("core", "Id", signal.from_npc_id)
+            self._contracts.validate("core", "Id", signal.to_actor_id)
+            if not isinstance(signal.occurrence_id, str) or not signal.occurrence_id.strip():
+                raise ContractError("INVALID_REQUEST", "관계 신호의 발생 식별자가 필요합니다.")
+            signal_rows.append({**asdict(signal), "kind": signal.kind.value})
+
         entry = {"event": event, "observations": observations}
+        if signal_rows:
+            entry["relationshipSignals"] = signal_rows
         with self._lock:
             event_id = event["eventId"]
             existing = self._journal.get(event_id)
@@ -386,12 +608,29 @@ class NpcSession:
                 return False
             if event["sequence"] <= self._sequence:
                 raise ContractError("STALE_STATE", "이벤트 순번이 이미 처리한 지점보다 앞섭니다.")
-            if event["type"] == "information_shared":
+            legacy = event["sequence"] <= self._legacy_through_sequence
+            if legacy and signals:
+                raise ContractError(
+                    "INVALID_REQUEST", "이전 저장 사건에는 관계 효과를 추가할 수 없습니다."
+                )
+            for signal in signals:
+                self._check_relationship_signal(event, signal)
+
+            sharing = event["type"] == "information_shared"
+            relay_authorized = True
+            if sharing:
                 if observations:
                     raise ContractError(
                         "INVALID_REQUEST", "전달 이벤트는 승인된 발췌만 기록합니다."
                     )
                 observations = [self._shared_observation(event)]
+                try:
+                    self._check_relay(event)
+                except ContractError:
+                    if not legacy:
+                        raise
+                    # V1 retained the memory even when the chain cannot authorize another relay.
+                    relay_authorized = False
             elif event["type"] == "player_action_applied":
                 action = event["payload"]["action"]
                 if action["type"] in {"question", "persuade", "promise"}:
@@ -415,22 +654,60 @@ class NpcSession:
                     "REQUEST_CONFLICT", "같은 대상과 발췌가 한 이벤트에 중복됩니다."
                 )
 
-            added = False
+            accepted = []
+            deliveries: set[DeliveryKey] = set()
             for observation, row in zip(observations, rows, strict=True):
                 memory = row["memory"]
                 npc_id, source = memory["ownerNpcId"], memory["originSourceRef"]
                 if memory["kind"] == "transmitted":
-                    delivery = (npc_id, source["type"], source["id"], row["fragmentId"])
-                    if delivery in self._deliveries:
+                    delivery = _delivery_key(npc_id, source, row["fragmentId"])
+                    if delivery in self._deliveries or (
+                        sharing and not legacy and delivery in self._share_senders
+                    ):
                         continue
-                    self._deliveries.add(delivery)
+                    deliveries.add(delivery)
+                accepted.append((observation, row))
+
+            relationships = self._relationships
+            if signals and (not sharing or accepted):
+                try:
+                    relationships = relationships.with_verified_signals(signals)
+                except ValueError as exc:
+                    raise ContractError(
+                        "INVALID_REQUEST", "관계 신호를 적용할 수 없습니다."
+                    ) from exc
+
+            findings, beliefs = self._findings, self._beliefs
+            if any("finding" in observation for observation, _ in accepted):
+                findings, beliefs = deepcopy(findings), deepcopy(beliefs)
+                for observation, row in accepted:
+                    if "finding" in observation:
+                        memory = row["memory"]
+                        self._record_finding(
+                            memory["ownerNpcId"],
+                            observation["finding"],
+                            memory["memoryId"],
+                            findings,
+                            beliefs,
+                        )
+
+            for _, row in accepted:
+                memory = row["memory"]
+                npc_id = memory["ownerNpcId"]
                 self._memories[npc_id][memory["memoryId"]] = row
-                if "finding" in observation:
-                    self._record_finding(npc_id, observation["finding"], memory["memoryId"])
-                added = True
+            if sharing and accepted:
+                payload = event["payload"]
+                source, fragment = payload["originSourceRef"], payload["fragmentId"]
+                delivery = _delivery_key(payload["recipientNpcId"], source, fragment)
+                self._share_senders.add(_delivery_key(payload["senderNpcId"], source, fragment))
+                if relay_authorized:
+                    self._received_shares[delivery] = event_id
+            self._deliveries.update(deliveries)
+            self._findings, self._beliefs = findings, beliefs
+            self._relationships = relationships
             self._journal[event_id] = entry
             self._sequence = event["sequence"]
-            return added
+            return bool(accepted)
 
     def snapshot(self) -> Record:
         """Private JSON payload for #7 to save atomically with its session cursor."""
@@ -440,6 +717,9 @@ class NpcSession:
                 "sessionId": self._session_id,
                 "caseId": CASE_ID,
                 "caseVersion": self._case_version,
+                "relationshipPolicyVersion": self._relationships.policy_version,
+                "relationshipSeedVersion": self._relationship_seed_version,
+                "legacyThroughSequence": self._legacy_through_sequence,
                 "lastSequence": self._sequence,
                 "entries": deepcopy(list(self._journal.values())),
             }
@@ -462,12 +742,20 @@ class NpcSession:
             "lastSequence",
             "entries",
         }
+        version = snapshot.get("snapshotVersion") if isinstance(snapshot, dict) else None
+        if version == SNAPSHOT_VERSION:
+            fields |= {
+                "relationshipPolicyVersion",
+                "relationshipSeedVersion",
+                "legacyThroughSequence",
+            }
         if (
             not isinstance(snapshot, dict)
             or snapshot.keys() != fields
-            or type(snapshot["snapshotVersion"]) is not int
-            or snapshot["snapshotVersion"] != SNAPSHOT_VERSION
+            or type(version) is not int
+            or version not in {1, SNAPSHOT_VERSION}
             or type(snapshot["lastSequence"]) is not int
+            or snapshot["lastSequence"] < 0
             or not isinstance(snapshot["entries"], list)
         ):
             raise ContractError("INVALID_REQUEST", "지원되는 NPC 세션 저장 형식이 필요합니다.")
@@ -475,18 +763,60 @@ class NpcSession:
             raise ContractError("SESSION_MISMATCH", "현재 조사 세션의 저장 데이터가 필요합니다.")
         if snapshot["caseId"] != CASE_ID or snapshot["caseVersion"] != case_version:
             raise ContractError("STALE_STATE", "사건 버전과 일치하는 저장 데이터가 필요합니다.")
-        session = cls(session_id, case_version, contracts=contracts)
+        legacy = snapshot.get("legacyThroughSequence", snapshot["lastSequence"])
+        if type(legacy) is not int or not 0 <= legacy <= snapshot["lastSequence"]:
+            raise ContractError(
+                "INVALID_REQUEST", "저장된 이전 사건의 처리 위치가 올바르지 않습니다."
+            )
+        session = cls(
+            session_id,
+            case_version,
+            contracts=contracts,
+            relationship_seed_version=snapshot.get("relationshipSeedVersion", 1),
+            relationship_policy_version=snapshot.get("relationshipPolicyVersion", 1),
+        )
+        session._legacy_through_sequence = legacy
         for entry in snapshot["entries"]:
             if (
                 not isinstance(entry, dict)
-                or entry.keys() != {"event", "observations"}
+                or not (
+                    entry.keys() == {"event", "observations"}
+                    or (
+                        version == SNAPSHOT_VERSION
+                        and entry.keys() == {"event", "observations", "relationshipSignals"}
+                    )
+                )
                 or not isinstance(entry["observations"], list)
             ):
                 raise ContractError(
                     "INVALID_REQUEST", "저장된 NPC 이벤트 입력이 올바르지 않습니다."
                 )
-            session.apply_game_event(entry["event"], entry["observations"])
-        if session.snapshot() != snapshot:
+            raw_signals = entry.get("relationshipSignals", [])
+            if not isinstance(raw_signals, list):
+                raise ContractError(
+                    "INVALID_REQUEST", "저장된 관계 신호의 형식이 올바르지 않습니다."
+                )
+            try:
+                signals = [
+                    VerifiedRelationshipSignal(
+                        **{**row, "kind": RelationshipSignalKind(row["kind"])}
+                    )
+                    for row in raw_signals
+                ]
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ContractError(
+                    "INVALID_REQUEST", "저장된 관계 신호가 올바르지 않습니다."
+                ) from exc
+            session.apply_game_event(
+                entry["event"], entry["observations"], relationship_signals=signals
+            )
+        restored = session.snapshot()
+        if version == 1:
+            restored = {field: restored[field] for field in fields}
+        restored["snapshotVersion"] = version
+        if restored != snapshot or (
+            legacy and all(row["event"]["sequence"] != legacy for row in session._journal.values())
+        ):
             raise ContractError(
                 "INVALID_REQUEST", "저장된 NPC 이벤트와 처리 위치가 일치하지 않습니다."
             )
