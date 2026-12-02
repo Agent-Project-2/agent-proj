@@ -40,6 +40,8 @@ def respond_to_interview(
     The game host authenticates the actor and verifies evidence ownership, location
     and exact disclosure fragments before calling. The actor or judge cannot supply
     the grants. NPC-readable memories and player-visible utterances have separate grants.
+    Optional relationship rows assert values already held by the session. The judge
+    receives the full outgoing projection from the same authenticated context read.
     """
     contracts = contracts or Contracts()
     npc_context = session.context(

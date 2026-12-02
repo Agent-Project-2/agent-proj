@@ -217,6 +217,8 @@ def test_trust_pressure_and_npc_scope_reach_judge_and_share_needs_approval(
     harin = interview["npcId"]
     seed = example["seed"]["npcs"][harin]
     grant = seed["shareCandidates"][0]
+    principal = contract_module.NpcPrincipal(SESSION_ID, harin)
+    expected_relationships = session.context(principal, interview)["relationships"]
     kept = ObservedAction(SESSION_ID, harin, "kept", "promise_kept", "prior-promise")
     same_question = _repeat_turn(harin)
     seen = []
@@ -271,7 +273,14 @@ def test_trust_pressure_and_npc_scope_reach_judge_and_share_needs_approval(
     assert hold["basisRefs"] == []
     calm_view, pressured_view = seen
     assert calm_view.signals.trust_support_events == ("kept",)
-    assert calm_view.relationships == tuple(seed["relationships"])
+    assert calm_view.relationships == tuple(expected_relationships)
+    assert {row["toActorId"] for row in calm_view.relationships} == {
+        "dohyeon",
+        "jaehyeon",
+        "seoyun",
+        "investigator",
+    }
+    assert calm_view.relationship_to(recipient) == seed["relationships"][0]
     assert pressured_view.interview["previousTurns"] == [same_question]
     assert pressured_view.signals.question == "그 시간에 정확히 어디 있었습니까?"
     assert pressured_view.signals.pressure_events == ("breach",)
@@ -317,12 +326,24 @@ def test_trust_pressure_and_npc_scope_reach_judge_and_share_needs_approval(
 
 
 def test_trust_and_pressure_independently_reach_judge_and_assemble_contract(
-    session, contracts, example
+    session, contracts, example, monkeypatch
 ):
     npc_id = example["interview"]["npcId"]
     seed = example["seed"]["npcs"][npc_id]
-    (relationship,) = seed["relationships"]
     (grant,) = seed["shareCandidates"]
+    target_id = grant["recipientNpcId"]
+    principal = contract_module.NpcPrincipal(SESSION_ID, npc_id)
+    relationship = session.get_relationship(
+        principal, session_id=SESSION_ID, npc_id=npc_id, target_actor_id=target_id
+    )
+    seed_id = 2
+    low_trust_seed = dict(state_module.CASE_01_RELATIONSHIPS_V1)
+    direction = (npc_id, target_id)
+    low_trust_seed[direction] = replace(low_trust_seed[direction], trust=35)
+    monkeypatch.setitem(state_module._RELATIONSHIP_SEEDS, seed_id, low_trust_seed)
+    low_trust_session = state_module.NpcSession(
+        SESSION_ID, CASE_VERSION, contracts=contracts, relationship_seed_version=seed_id
+    )
     prior_evidence = _repeat_turn(npc_id) | {
         "intent": "present_evidence",
         "question": None,
@@ -337,41 +358,44 @@ def test_trust_and_pressure_independently_reach_judge_and_assemble_contract(
         "previousTurns": [prior_evidence],
         "presentedEvidence": None,
     }
-    state = session.decision_state(
-        contract_module.NpcPrincipal(SESSION_ID, npc_id), session_id=SESSION_ID, npc_id=npc_id
-    )
+    state = session.decision_state(principal, session_id=SESSION_ID, npc_id=npc_id)
     belief = next(row for row in state["beliefs"] if row["beliefId"] == "confession-time-doubt")
     memory_ids = frozenset(ref["id"] for ref in belief["basisRefs"] if ref["type"] == "memory")
-    before = session.snapshot()
     seen = []
 
     def scripted_judge(view):
         seen.append(view)
         if view.pressure >= 50:
             return Judgment(HOLD.id, withhold_reason="pressure")
-        if view.relationships[0]["trust"] < 60:
+        candidate = view.share_options[0]
+        directed = view.relationship_to(candidate.recipient_npc_id)
+        if directed is None or directed["trust"] < 60:
             return Judgment(HOLD.id, withhold_reason="low_trust")
-        return Judgment(PUBLIC_REPLY.id, view.share_options[0])
+        return Judgment(PUBLIC_REPLY.id, candidate)
 
-    low_trust = relationship | {"trust": 35}
     high_pressure = 80
     cases = [
         (
-            relationship,
+            session,
             seed["pressure"],
             PUBLIC_REPLY,
             {"decision": "share", "reason": "sufficient_trust", "candidate": grant},
         ),
-        (low_trust, seed["pressure"], HOLD, {"decision": "withhold", "reason": "low_trust"}),
-        (relationship, high_pressure, HOLD, {"decision": "withhold", "reason": "pressure"}),
+        (
+            low_trust_session,
+            seed["pressure"],
+            HOLD,
+            {"decision": "withhold", "reason": "low_trust"},
+        ),
+        (session, high_pressure, HOLD, {"decision": "withhold", "reason": "pressure"}),
     ]
-    for relation, pressure, expected_reply, expected_decision in cases:
+    for case_session, pressure, expected_reply, expected_decision in cases:
+        before = case_session.snapshot()
         response = answer(
-            session,
+            case_session,
             contracts,
             interview,
             scripted_judge,
-            relationships=[relation],
             pressure=pressure,
             disclosure_risk=seed["disclosureRisk"],
             share_candidates=[grant],
@@ -388,7 +412,7 @@ def test_trust_and_pressure_independently_reach_judge_and_assemble_contract(
             "basisRefs": [ref.record() for ref in expected_reply.basis_refs],
             "decision": expected_decision,
         }
-        assert session.snapshot() == before
+        assert case_session.snapshot() == before
 
     baseline, lower_trust, higher_pressure = seen
     assert baseline.interview == interview
@@ -399,11 +423,67 @@ def test_trust_and_pressure_independently_reach_judge_and_assemble_contract(
     assert baseline.public_basis_refs == (E04,)
     assert baseline.replies == (PUBLIC_REPLY, HOLD)
     assert [option.record() for option in baseline.share_options] == [grant]
-    assert baseline.relationships == (relationship,)
+    assert baseline.relationships == tuple(session.context(principal, interview)["relationships"])
+    assert baseline.relationship_to(target_id) == relationship
+    reverse = session.get_relationship(
+        contract_module.NpcPrincipal(SESSION_ID, target_id),
+        session_id=SESSION_ID,
+        npc_id=target_id,
+        target_actor_id=npc_id,
+    )
+    reordered = replace(baseline, relationships=(reverse, *reversed(baseline.relationships)))
+    assert reordered.relationship_to(target_id) == relationship
+    assert reordered.relationship_to(npc_id) is None
+    assert baseline.relationship_to("investigator")["trust"] == 50
+    assert baseline.relationship_to("missing-npc") is None
     assert baseline.pressure == seed["pressure"]
     assert baseline.disclosure_risk == seed["disclosureRisk"]
-    assert lower_trust == replace(baseline, relationships=(low_trust,))
+    assert lower_trust == replace(
+        baseline,
+        relationships=tuple(
+            row | {"trust": 35} if row["toActorId"] == target_id else row
+            for row in baseline.relationships
+        ),
+    )
     assert higher_pressure == replace(baseline, pressure=high_pressure)
+
+
+@pytest.mark.parametrize("wrong_scope", ["forged_score", "reverse_direction", "other_session"])
+def test_untrusted_relationship_context_never_reaches_judge(
+    session, contracts, example, wrong_scope
+):
+    interview = example["interview"]
+    npc_id = interview["npcId"]
+    (relationship,) = example["seed"]["npcs"][npc_id]["relationships"]
+    principal = contract_module.NpcPrincipal(SESSION_ID, npc_id)
+    if wrong_scope == "forged_score":
+        relationship = relationship | {"trust": 35}
+    elif wrong_scope == "reverse_direction":
+        recipient = relationship["toActorId"]
+        relationship = session.get_relationship(
+            contract_module.NpcPrincipal(SESSION_ID, recipient),
+            session_id=SESSION_ID,
+            npc_id=recipient,
+            target_actor_id=npc_id,
+        )
+    else:
+        principal = contract_module.NpcPrincipal("other-session", npc_id)
+
+    decisions = []
+    before = session.snapshot()
+    with pytest.raises(contract_module.ContractError) as exc:
+        respond_to_interview(
+            session,
+            principal,
+            interview,
+            judge=decisions.append,
+            replies=[HOLD],
+            contracts=contracts,
+            relationships=[relationship],
+        )
+    assert exc.value.code == ("SESSION_MISMATCH" if wrong_scope == "other_session" else "FORBIDDEN")
+    assert decisions == []
+    assert session.snapshot() == before
 
 
 def present(session, interview, sequence, evidence_id, finding=None):

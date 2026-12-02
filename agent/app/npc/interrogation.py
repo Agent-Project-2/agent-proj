@@ -135,6 +135,18 @@ class JudgmentContext:
     replies: tuple[ReplyOption, ...]
     share_options: tuple[ShareOption, ...]
 
+    def relationship_to(self, target_actor_id: str) -> Record | None:
+        """Read the interview NPC's outgoing relationship from this context snapshot."""
+        npc_id = self.interview["npcId"]
+        return next(
+            (
+                row
+                for row in self.relationships
+                if row["fromNpcId"] == npc_id and row["toActorId"] == target_actor_id
+            ),
+            None,
+        )
+
 
 @dataclass(frozen=True)
 class Judgment:
