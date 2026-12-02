@@ -1,0 +1,444 @@
+[
+  {
+    "request": {
+      "sessionId": "joint-demo",
+      "requestId": "r-verdict-true",
+      "action": {
+        "type": "submit_deduction",
+        "claims": [
+          {
+            "claimType": "culprit",
+            "valueId": "harin",
+            "basisRefs": [
+              {
+                "type": "evidence",
+                "id": "E11"
+              },
+              {
+                "type": "evidence",
+                "id": "E12"
+              },
+              {
+                "type": "evidence",
+                "id": "E05"
+              }
+            ]
+          },
+          {
+            "claimType": "method",
+            "valueId": "push-fall",
+            "basisRefs": [
+              {
+                "type": "evidence",
+                "id": "E11"
+              },
+              {
+                "type": "evidence",
+                "id": "E12"
+              },
+              {
+                "type": "evidence",
+                "id": "E05"
+              }
+            ]
+          },
+          {
+            "claimType": "motive",
+            "valueId": "prevent-disclosure",
+            "basisRefs": [
+              {
+                "type": "evidence",
+                "id": "E11"
+              }
+            ]
+          },
+          {
+            "claimType": "victim",
+            "valueId": "yoonjae",
+            "basisRefs": [
+              {
+                "type": "evidence",
+                "id": "E06"
+              }
+            ]
+          },
+          {
+            "claimType": "pastIncident",
+            "valueId": "jiwoo-survived",
+            "basisRefs": [
+              {
+                "type": "evidence",
+                "id": "E07"
+              },
+              {
+                "type": "evidence",
+                "id": "E09"
+              }
+            ]
+          },
+          {
+            "claimType": "actualIdentity",
+            "valueId": "jaehyeon",
+            "basisRefs": [
+              {
+                "type": "evidence",
+                "id": "E09"
+              }
+            ]
+          },
+          {
+            "claimType": "protectionMotive",
+            "valueId": "protect-jaehyeon",
+            "basisRefs": [
+              {
+                "type": "evidence",
+                "id": "E01"
+              },
+              {
+                "type": "evidence",
+                "id": "E03"
+              },
+              {
+                "type": "evidence",
+                "id": "E04"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "expected": {
+      "verdictId": "v-true",
+      "ending": "true",
+      "caseSolved": true,
+      "reactionStatus": "pending",
+      "claims": [
+        {
+          "claimType": "culprit",
+          "basisRefs": [
+            {
+              "type": "evidence",
+              "id": "E11"
+            },
+            {
+              "type": "evidence",
+              "id": "E12"
+            },
+            {
+              "type": "evidence",
+              "id": "E05"
+            }
+          ],
+          "status": "proven"
+        },
+        {
+          "claimType": "method",
+          "basisRefs": [
+            {
+              "type": "evidence",
+              "id": "E11"
+            },
+            {
+              "type": "evidence",
+              "id": "E12"
+            },
+            {
+              "type": "evidence",
+              "id": "E05"
+            }
+          ],
+          "status": "proven"
+        },
+        {
+          "claimType": "motive",
+          "basisRefs": [
+            {
+              "type": "evidence",
+              "id": "E11"
+            }
+          ],
+          "status": "proven"
+        },
+        {
+          "claimType": "victim",
+          "basisRefs": [
+            {
+              "type": "evidence",
+              "id": "E06"
+            }
+          ],
+          "status": "proven"
+        },
+        {
+          "claimType": "pastIncident",
+          "basisRefs": [
+            {
+              "type": "evidence",
+              "id": "E07"
+            },
+            {
+              "type": "evidence",
+              "id": "E09"
+            }
+          ],
+          "status": "proven"
+        },
+        {
+          "claimType": "actualIdentity",
+          "basisRefs": [
+            {
+              "type": "evidence",
+              "id": "E09"
+            }
+          ],
+          "status": "proven"
+        },
+        {
+          "claimType": "protectionMotive",
+          "basisRefs": [
+            {
+              "type": "evidence",
+              "id": "E01"
+            },
+            {
+              "type": "evidence",
+              "id": "E03"
+            },
+            {
+              "type": "evidence",
+              "id": "E04"
+            }
+          ],
+          "status": "proven"
+        }
+      ]
+    }
+  },
+  {
+    "request": {
+      "sessionId": "joint-demo",
+      "requestId": "r-verdict-normal",
+      "action": {
+        "type": "submit_deduction",
+        "claims": [
+          {
+            "claimType": "culprit",
+            "valueId": "harin",
+            "basisRefs": [
+              {
+                "type": "evidence",
+                "id": "E11"
+              },
+              {
+                "type": "evidence",
+                "id": "E12"
+              },
+              {
+                "type": "evidence",
+                "id": "E05"
+              }
+            ]
+          },
+          {
+            "claimType": "method",
+            "valueId": "push-fall",
+            "basisRefs": [
+              {
+                "type": "evidence",
+                "id": "E11"
+              },
+              {
+                "type": "evidence",
+                "id": "E12"
+              },
+              {
+                "type": "evidence",
+                "id": "E05"
+              }
+            ]
+          },
+          {
+            "claimType": "motive",
+            "valueId": "prevent-disclosure",
+            "basisRefs": [
+              {
+                "type": "evidence",
+                "id": "E11"
+              }
+            ]
+          },
+          {
+            "claimType": "victim",
+            "valueId": "yoonjae",
+            "basisRefs": [
+              {
+                "type": "evidence",
+                "id": "E06"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "expected": {
+      "verdictId": "v-normal",
+      "ending": "normal",
+      "caseSolved": true,
+      "reactionStatus": "pending",
+      "claims": [
+        {
+          "claimType": "culprit",
+          "basisRefs": [
+            {
+              "type": "evidence",
+              "id": "E11"
+            },
+            {
+              "type": "evidence",
+              "id": "E12"
+            },
+            {
+              "type": "evidence",
+              "id": "E05"
+            }
+          ],
+          "status": "proven"
+        },
+        {
+          "claimType": "method",
+          "basisRefs": [
+            {
+              "type": "evidence",
+              "id": "E11"
+            },
+            {
+              "type": "evidence",
+              "id": "E12"
+            },
+            {
+              "type": "evidence",
+              "id": "E05"
+            }
+          ],
+          "status": "proven"
+        },
+        {
+          "claimType": "motive",
+          "basisRefs": [
+            {
+              "type": "evidence",
+              "id": "E11"
+            }
+          ],
+          "status": "proven"
+        },
+        {
+          "claimType": "victim",
+          "basisRefs": [
+            {
+              "type": "evidence",
+              "id": "E06"
+            }
+          ],
+          "status": "proven"
+        }
+      ]
+    }
+  },
+  {
+    "request": {
+      "sessionId": "joint-demo",
+      "requestId": "r-verdict-bad",
+      "action": {
+        "type": "submit_deduction",
+        "claims": [
+          {
+            "claimType": "culprit",
+            "valueId": "dohyeon",
+            "basisRefs": [
+              {
+                "type": "evidence",
+                "id": "E01"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "expected": {
+      "verdictId": "v-bad",
+      "ending": "bad",
+      "caseSolved": false,
+      "reactionStatus": "pending",
+      "claims": [
+        {
+          "claimType": "culprit",
+          "basisRefs": [
+            {
+              "type": "evidence",
+              "id": "E01"
+            }
+          ],
+          "status": "unproven"
+        }
+      ]
+    }
+  },
+  {
+    "request": {
+      "sessionId": "joint-demo",
+      "requestId": "r-verdict-incomplete",
+      "action": {
+        "type": "submit_deduction",
+        "claims": [
+          {
+            "claimType": "culprit",
+            "valueId": "harin",
+            "basisRefs": []
+          }
+        ]
+      }
+    },
+    "expected": {
+      "verdictId": "v-incomplete",
+      "ending": "incomplete",
+      "caseSolved": false,
+      "reactionStatus": "pending",
+      "claims": [
+        {
+          "claimType": "culprit",
+          "basisRefs": [],
+          "status": "unproven"
+        }
+      ]
+    }
+  },
+  {
+    "request": {
+      "sessionId": "joint-demo",
+      "requestId": "r-verdict-unowned",
+      "action": {
+        "type": "submit_deduction",
+        "claims": [
+          {
+            "claimType": "actualIdentity",
+            "valueId": "jaehyeon",
+            "basisRefs": [
+              {
+                "type": "evidence",
+                "id": "E09"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "expected": {
+      "status": "rejected",
+      "error": {
+        "code": "EVIDENCE_NOT_ACQUIRED",
+        "message": "이 수사에서 확보한 근거만 제출할 수 있습니다."
+      }
+    }
+  }
+]
