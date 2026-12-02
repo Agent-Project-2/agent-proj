@@ -316,6 +316,96 @@ def test_trust_pressure_and_npc_scope_reach_judge_and_share_needs_approval(
     assert follow_view.interview["previousTurns"] == [_repeat_turn(recipient)]
 
 
+def test_trust_and_pressure_independently_reach_judge_and_assemble_contract(
+    session, contracts, example
+):
+    npc_id = example["interview"]["npcId"]
+    seed = example["seed"]["npcs"][npc_id]
+    (relationship,) = seed["relationships"]
+    (grant,) = seed["shareCandidates"]
+    prior_evidence = _repeat_turn(npc_id) | {
+        "intent": "present_evidence",
+        "question": None,
+        "presentedEvidenceId": E04.id,
+    }
+    interview = example["interview"] | {
+        "action": {
+            "type": "question",
+            "npcId": npc_id,
+            "text": "앞서 보여 드린 통화 기록에서 어떤 점이 중요합니까?",
+        },
+        "previousTurns": [prior_evidence],
+        "presentedEvidence": None,
+    }
+    state = session.decision_state(
+        contract_module.NpcPrincipal(SESSION_ID, npc_id), session_id=SESSION_ID, npc_id=npc_id
+    )
+    belief = next(row for row in state["beliefs"] if row["beliefId"] == "confession-time-doubt")
+    memory_ids = frozenset(ref["id"] for ref in belief["basisRefs"] if ref["type"] == "memory")
+    before = session.snapshot()
+    seen = []
+
+    def scripted_judge(view):
+        seen.append(view)
+        if view.pressure >= 50:
+            return Judgment(HOLD.id, withhold_reason="pressure")
+        if view.relationships[0]["trust"] < 60:
+            return Judgment(HOLD.id, withhold_reason="low_trust")
+        return Judgment(PUBLIC_REPLY.id, view.share_options[0])
+
+    low_trust = relationship | {"trust": 35}
+    high_pressure = 80
+    cases = [
+        (
+            relationship,
+            seed["pressure"],
+            PUBLIC_REPLY,
+            {"decision": "share", "reason": "sufficient_trust", "candidate": grant},
+        ),
+        (low_trust, seed["pressure"], HOLD, {"decision": "withhold", "reason": "low_trust"}),
+        (relationship, high_pressure, HOLD, {"decision": "withhold", "reason": "pressure"}),
+    ]
+    for relation, pressure, expected_reply, expected_decision in cases:
+        response = answer(
+            session,
+            contracts,
+            interview,
+            scripted_judge,
+            relationships=[relation],
+            pressure=pressure,
+            disclosure_risk=seed["disclosureRisk"],
+            share_candidates=[grant],
+            allowed_belief_ids=frozenset({belief["beliefId"]}),
+            allowed_memory_ids=memory_ids,
+        )
+        contracts.validate("agent", "InterviewResponse", response)
+        assert response == {
+            "sessionId": SESSION_ID,
+            "requestId": interview["requestId"],
+            "npcId": npc_id,
+            "status": "proposed",
+            "utterance": expected_reply.utterance,
+            "basisRefs": [ref.record() for ref in expected_reply.basis_refs],
+            "decision": expected_decision,
+        }
+        assert session.snapshot() == before
+
+    baseline, lower_trust, higher_pressure = seen
+    assert baseline.interview == interview
+    assert baseline.signals.question == interview["action"]["text"]
+    assert baseline.signals.previous_evidence_ids == (E04.id,)
+    assert baseline.beliefs == (belief,)
+    assert baseline.memories and {row["memoryId"] for row in baseline.memories} == memory_ids
+    assert baseline.public_basis_refs == (E04,)
+    assert baseline.replies == (PUBLIC_REPLY, HOLD)
+    assert [option.record() for option in baseline.share_options] == [grant]
+    assert baseline.relationships == (relationship,)
+    assert baseline.pressure == seed["pressure"]
+    assert baseline.disclosure_risk == seed["disclosureRisk"]
+    assert lower_trust == replace(baseline, relationships=(low_trust,))
+    assert higher_pressure == replace(baseline, pressure=high_pressure)
+
+
 def present(session, interview, sequence, evidence_id, finding=None):
     event = {
         "type": "player_action_applied",
