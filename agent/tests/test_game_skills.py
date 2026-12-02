@@ -1,6 +1,8 @@
 import asyncio
 import json
 from copy import deepcopy
+from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 
 import httpx2
@@ -10,10 +12,12 @@ from pydantic_ai.messages import ModelResponse, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.workspaces import LocalWorkspaceBackend
 
+from agent.app.npc import state as state_module
 from agent.app.npc.contracts import CONTRACTS, ContractError, Contracts, NpcPrincipal
+from agent.app.npc.relationships import RelationshipSignalKind, VerifiedRelationshipSignal
 from agent.app.npc.state import NpcSession
 from agent.app.skills.runtime import INTERVIEW_SKILL, SOCIAL_SKILL, GameSkills
-from agent.app.skills.validation import COMPARISON_BATCHES, cases
+from agent.app.skills.validation import cases
 from agent.runtime_validation.integration_transport import (
     MODELS,
     HttpMeter,
@@ -29,6 +33,35 @@ def contracts():
 @pytest.fixture
 def fixtures(contracts):
     return {case.name: case for case in cases(contracts)}
+
+
+@pytest.fixture
+def low_trust_case(fixtures, contracts, monkeypatch):
+    baseline = fixtures["share-trust"]
+    context = baseline.context
+    [candidate] = context["shareCandidates"]
+    direction = (baseline.principal.npc_id, candidate["recipientNpcId"])
+    seed_version = 2
+    seed = dict(state_module.CASE_01_RELATIONSHIPS_V1)
+    seed[direction] = replace(seed[direction], trust=35)
+    monkeypatch.setitem(state_module._RELATIONSHIP_SEEDS, seed_version, seed)
+    session = NpcSession(
+        baseline.principal.session_id,
+        context["interview"]["caseVersion"],
+        contracts=contracts,
+        relationship_seed_version=seed_version,
+    )
+    return replace(
+        baseline,
+        name="share-low-trust-only",
+        context=session.context(
+            baseline.principal,
+            context["interview"],
+            share_candidates=context["shareCandidates"],
+            pressure=context["pressure"],
+            disclosure_risk=context["disclosureRisk"],
+        ),
+    )
 
 
 def response(name, args):
@@ -85,17 +118,37 @@ def run(case, model_output, **options):
     return asyncio.run(case.run(skills)), observed
 
 
-def test_comparison_batches_match_all_twelve_historical_inputs(fixtures):
-    history_file = Path(__file__).resolve().parents[1] / "app/skills/gemini-live-v2-results.json"
-    history = json.loads(history_file.read_text(encoding="utf-8"))
-    recorded = [
-        [(row["case"], row["input_sha256"]) for row in trial["runs"]] for trial in history["trials"]
-    ]
-    assert sum(map(len, recorded)) == 12
-    assert recorded == [
-        [(name, fixtures[name].input_sha256()) for name in fixtures if name in batch]
-        for batch in COMPARISON_BATCHES.values()
-    ]
+def test_comparison_batches_match_all_twelve_historical_inputs():
+    # Recompute historical inputs on 32a54cb. Here check the agreement between both
+    # archived measurements without coupling their hashes to the current context.
+    skills_path = Path(__file__).resolve().parents[1] / "app/skills"
+    batches = []
+    for version in ("v2", "v21"):
+        history = json.loads(
+            (skills_path / f"gemini-live-{version}-results.json").read_text(encoding="utf-8")
+        )
+        batches.append(
+            [
+                [(row["case"], row["input_sha256"]) for row in trial["runs"]]
+                for trial in history["trials"]
+            ]
+        )
+    original, comparison = batches
+    assert [len(batch) for batch in original] == [6, 6]
+    assert len({name for batch in original for name, _ in batch}) == 12
+    assert comparison == original
+
+
+def test_historical_measurement_logs_match_original_artifacts():
+    skills_path = Path(__file__).resolve().parents[1] / "app/skills"
+    digests = {
+        "gemini-live-results.json": "733f84b7095bc5d06799cf137d4ed64a4c3b6512b6c19d92f2035390b9ea1520",
+        "gemini-live-followup-results.json": "5d3d613ad002db77fd011838d03e73b00ebcebc852225abbe0d9caf46ded44cf",
+        "gemini-live-v2-results.json": "1c52cb504110e7f66e5364b6805d4e4ec2e63e5e000f9b4116e420bf1223cca7",
+        "gemini-live-v21-results.json": "a60ab713bdd7dc48b5e56e6b10cece7cc4f72839eb930eb1cca350bdacfa4117",
+    }
+    for filename, digest in digests.items():
+        assert sha256((skills_path / filename).read_bytes()).hexdigest() == digest, filename
 
 
 def test_discovery_selection_and_loading_with_presented_evidence(fixtures, contracts):
@@ -114,11 +167,20 @@ def test_discovery_selection_and_loading_with_presented_evidence(fixtures, contr
     contracts.validate("agent", "InterviewResponse", result.value)
 
 
-def test_social_skill_adapts_to_directional_trust_and_pressure(fixtures, contracts):
+def test_social_skill_adapts_to_directional_trust_and_pressure(fixtures, contracts, low_trust_case):
+    npc_id = fixtures["share-trust"].principal.npc_id
+
     def choose(prompt):
         if prompt["pressure"] >= 50:
             return {"candidate": None, "reason": "pressure"}
-        if prompt["relationships"][0]["trust"] < 60:
+        [share] = prompt["candidates"]
+        recipient = share["candidate"]["recipientNpcId"]
+        [relationship] = [
+            row
+            for row in prompt["relationships"]
+            if row["fromNpcId"] == npc_id and row["toActorId"] == recipient
+        ]
+        if relationship["trust"] < 60:
             return {"candidate": None, "reason": "low_trust"}
         return {"candidate": 1, "reason": "sufficient_trust"}
 
@@ -127,16 +189,79 @@ def test_social_skill_adapts_to_directional_trust_and_pressure(fixtures, contrac
     assert trust.value["decision"]["candidate"]["recipientNpcId"] == "jaehyeon"
     contracts.validate("agent", "SkillOutput", trust.value)
     assert trust.action is None
-    for name, reason in [
-        ("share-pressure", "pressure"),
-        ("share-high-pressure-only", "pressure"),
-        ("share-low-trust-only", "low_trust"),
+    for case, reason in [
+        (fixtures["share-pressure"], "pressure"),
+        (fixtures["share-high-pressure-only"], "pressure"),
+        (low_trust_case, "low_trust"),
     ]:
-        result, observed = run(fixtures[name], choose)
+        result, observed = run(case, choose)
         assert result.loaded == SOCIAL_SKILL
         assert result.result_source == "model"
         assert result.value["decision"] == {"decision": "withhold", "reason": reason}
         assert observed[-1]["prompt"]["candidates"][0]["blocked"] is None
+
+
+@pytest.mark.parametrize(
+    "name", ["evidence-e04", "share-trust", "after-transfer", "final-reaction"]
+)
+def test_current_skill_prompt_uses_all_outgoing_session_relationships(fixtures, contracts, name):
+    case = fixtures[name]
+    principal = case.principal
+    session = NpcSession(
+        principal.session_id, case.context["interview"]["caseVersion"], contracts=contracts
+    )
+    expected = {
+        target: session.get_relationship(
+            principal,
+            session_id=principal.session_id,
+            npc_id=principal.npc_id,
+            target_actor_id=target,
+        )
+        for target in {"dohyeon", "harin", "jaehyeon", "seoyun", "investigator"}
+        - {principal.npc_id}
+    }
+    if case.task == "ending":
+        assert case.event_or_ending["relationships"] == case.context["relationships"]
+    choice = (
+        {"candidate": 1, "reason": "sufficient_trust"}
+        if case.task == "autonomy"
+        else conversation(purpose="clarify")
+    )
+    result, observed = run(case, choice)
+    assert result.result_source == "model"
+    rows = observed[-1]["prompt"]["relationships"]
+    assert len(rows) == len(expected)
+    assert {row["toActorId"]: row for row in rows} == expected
+
+
+def test_verified_share_effect_refreshes_receiver_and_ending_context(contracts, monkeypatch):
+    apply = NpcSession.apply_game_event
+
+    def apply_approved_share(session, event):
+        share = event["payload"]
+        source = share["originSourceRef"]
+        signal = VerifiedRelationshipSignal(
+            share["recipientNpcId"],
+            share["senderNpcId"],
+            RelationshipSignalKind.HELPFUL_SHARE,
+            "/".join((source["type"], source["id"], share["fragmentId"])),
+        )
+        return apply(session, event, relationship_signals=[signal])
+
+    monkeypatch.setattr(NpcSession, "apply_game_event", apply_approved_share)
+    current = {case.name: case for case in cases(contracts)}
+    before = current["before-transfer"].context["relationships"]
+    after = current["after-transfer"].context["relationships"]
+    event = current["after-receipt-action"].event_or_ending
+    sender = event["payload"]["senderNpcId"]
+    assert after == [
+        {**row, "trust": row["trust"] + 4} if row["toActorId"] == sender else row for row in before
+    ]
+    assert current["final-reaction-before"].event_or_ending["relationships"] == before
+    ending = current["final-reaction"]
+    assert ending.event_or_ending["relationships"] == after
+    _, observed = run(ending, conversation(purpose="clarify"))
+    assert observed[-1]["prompt"]["relationships"] == after
 
 
 def test_only_approved_event_changes_receiver_memory_and_followup(fixtures):
@@ -260,15 +385,19 @@ def test_common_skill_does_not_supply_unseen_case_evidence(fixtures, contracts, 
     assert "19시 생존" not in sent
 
 
-def test_social_comparisons_vary_trust_and_pressure_independently(fixtures):
+def test_social_comparisons_vary_trust_and_pressure_independently(fixtures, low_trust_case):
     baseline = fixtures["share-trust"]
-    low_trust = fixtures["share-low-trust-only"]
+    low_trust = low_trust_case
     high_pressure = fixtures["share-high-pressure-only"]
     assert baseline.principal == low_trust.principal == high_pressure.principal
     assert baseline.event_or_ending == low_trust.event_or_ending == high_pressure.event_or_ending
+    [candidate] = baseline.context["shareCandidates"]
     assert low_trust.context == {
         **baseline.context,
-        "relationships": [{**row, "trust": 35} for row in baseline.context["relationships"]],
+        "relationships": [
+            {**row, "trust": 35} if row["toActorId"] == candidate["recipientNpcId"] else row
+            for row in baseline.context["relationships"]
+        ],
     }
     assert high_pressure.context == {**baseline.context, "pressure": 80}
 
@@ -803,8 +932,9 @@ def test_private_or_transmitted_source_cannot_be_published_or_treated_as_confirm
     ],
 )
 def test_gemini_sdk_mock_observes_body_only_after_selection(
-    fixtures, case_name, skill, output, body_marker
+    fixtures, low_trust_case, case_name, skill, output, body_marker
 ):
+    case = low_trust_case if case_name == low_trust_case.name else fixtures[case_name]
     payloads = []
     turns = [
         ("load_capability", {"id": skill}),
@@ -838,7 +968,7 @@ def test_gemini_sdk_mock_observes_body_only_after_selection(
     async def execute():
         meter = HttpMeter("gemini", TrialBudget(2))
         async with meter.client(httpx2.MockTransport(respond)) as client:
-            result = await fixtures[case_name].run(GameSkills(meter.model("mock", client)))
+            result = await case.run(GameSkills(meter.model("mock", client)))
         return result, meter.report()
 
     result, report = asyncio.run(execute())

@@ -61,7 +61,7 @@ uv run --project agent --locked ruff check --config scripts/pyproject.toml .
 uv run --project agent --locked ruff format --check --config scripts/pyproject.toml .
 ```
 
-Mock은 `FunctionModel`을 사용하고 실제 Harness를 로딩한다. E04 제시, 동일 이벤트의 신뢰·압박 편차, 승인된 E04 전달 전후 동일 질문, E05·E12 확인 전후 믿음, 확정 판정 뒤 반응을 비교한다. #43의 실제 로컬 MCP stdio 및 기존 Mock·상태 테스트는 회귀 묶음에 포함된다.
+Mock은 `FunctionModel`을 사용하고 실제 Harness를 로딩한다. E04 제시, 동일 이벤트의 신뢰·압박 편차, 승인된 E04 전달 전후 동일 질문, E05·E12 확인 전후 믿음, 확정 판정 뒤 반응을 비교한다. #11의 인증된 세션에서 각 시점의 나가는 관계 전체를 읽는다. 저신뢰 대조는 격리된 테스트 초기 상태에서 공유 수신자 방향의 신뢰만 변경한다. #43의 실제 로컬 MCP stdio 및 기존 Mock·상태 테스트는 회귀 묶음에 포함된다.
 
 Gemini 재현에는 기존 `GEMINI_API_KEY`, 결제 미연결 무료 프로젝트와 잔여 할당량 확인이 필요하다. 아래 수치는 실행할 때 확인한 실제 잔여량으로 지정한다. `--case`를 반복해 필요한 케이스만 선택할 수 있다.
 
@@ -74,7 +74,15 @@ RUNTIME_VALIDATION_ALLOW_LIVE=1 RUNTIME_VALIDATION_FREE_TIER_CONFIRMED=1 \
 
 이 검증기는 Gemini 3.5 Flash-Lite에 최대 12회, 판단당 최대 2회, 요청당 최대 출력 512토큰, 판단당 15초를 적용한다. #43의 HTTP 계측으로 실제 시도·응답 지연과 보고 토큰, 표준 유료 단가 환산값을 기록한다. 키, 전체 프롬프트, 모델 원문, 실제 플레이 로그는 기록하지 않는다.
 
-Skill 2.0의 12개 실측 입력은 승인된 재검증에서 `--comparison core`와 `--comparison followup`으로 한 묶음씩 선택할 수 있다. 두 묶음의 사례 순서와 입력 SHA-256이 기존 기록과 일치하는지 오프라인 테스트에서 검사한다. 실측에서 거절된 모델 원문은 저장되지 않았으므로 해당 실패 유형은 모의 출력으로 재현한다.
+위 명령은 현재 세션 문맥을 사용한다. `share-pressure`는 높은 압박과 공개 위험을, `share-high-pressure-only`는 높은 압박만 검증한다. 새 실측 결과에는 `relationship_context: session`과 새 입력 SHA-256을 기록한다.
+
+과거 입력 재현에는 원격 [32a54cb](https://github.com/Agent-Project-2/agent-proj/commit/32a54cb)의 별도 worktree를 사용한다. 그 커밋에서 아래 테스트는 당시 입력을 재구성하고 12건의 순서와 SHA-256을 확인한다. 해당 커밋의 `--comparison core`와 `--comparison followup`은 승인된 별도 Gemini 재실행에 쓰는 당시 옵션이다. 실측에서 거절된 모델 원문은 저장되지 않았고 해당 실패 유형은 모의 출력으로 재현한다.
+
+```sh
+python -m pytest agent/tests/test_game_skills.py::test_comparison_batches_match_all_twelve_historical_inputs
+```
+
+현재 트리의 오프라인 테스트는 두 과거 실측의 입력 해시 목록과 로그 네 파일의 바이트 보존을 확인한다. 현재 세션 문맥 검증은 면담·자율 행동·엔딩의 관계 방향과 승인된 전달 이후 문맥을 별도로 확인한다.
 
 ### 검증 기록
 

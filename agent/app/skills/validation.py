@@ -1,4 +1,4 @@
-"""Bounded Gemini verification on the CASE 01 contract fixture."""
+"""Bounded Gemini verification on current CASE 01 session projections."""
 
 import argparse
 import asyncio
@@ -33,7 +33,6 @@ DEFAULT_CASES = (
     "final-reaction",
 )
 OPTIONAL_CASES = (
-    "share-low-trust-only",
     "share-high-pressure-only",
     "after-receipt-action",
     "final-reaction-before",
@@ -42,24 +41,6 @@ OPTIONAL_CASES = (
     "before-transfer-action",
     "after-transfer-action",
 )
-COMPARISON_BATCHES = {
-    "core": (
-        "evidence-e04",
-        "share-trust",
-        "share-low-trust-only",
-        "share-high-pressure-only",
-        "before-transfer",
-        "after-transfer",
-    ),
-    "followup": (
-        "free-question",
-        "before-transfer-action",
-        "after-transfer-action",
-        "after-receipt-action",
-        "final-reaction",
-        "final-reaction-published",
-    ),
-}
 
 
 @dataclass(frozen=True)
@@ -110,25 +91,20 @@ def cases(contracts: Contracts) -> list[ValidationCase]:
         "recordedAt": approved["recordedAt"],
         "payload": {"action": interview["action"]},
     }
-    grant = mock.context(harin, interview)
+    share_candidates = mock.context(harin, interview)["shareCandidates"]
     trust = state.context(
         harin,
         interview,
-        relationships=grant["relationships"],
-        share_candidates=grant["shareCandidates"],
+        share_candidates=share_candidates,
         pressure=10,
         disclosure_risk=20,
     )
-    pressure = {
-        **trust,
-        "relationships": [{**trust["relationships"][0], "trust": 35, "conflict": 70}],
-        "pressure": 80,
-    }
-    low_trust_only = {
-        **trust,
-        "relationships": [{**row, "trust": 35} for row in trust["relationships"]],
-    }
-    high_pressure_only = {**trust, "pressure": 80}
+    pressure = state.context(
+        harin, interview, share_candidates=share_candidates, pressure=80, disclosure_risk=60
+    )
+    high_pressure_only = state.context(
+        harin, interview, share_candidates=share_candidates, pressure=80, disclosure_risk=20
+    )
     question = {
         **interview,
         "requestId": "r-jaehyeon-1",
@@ -143,12 +119,11 @@ def cases(contracts: Contracts) -> list[ValidationCase]:
         },
         "presentedEvidence": None,
     }
-    relationship = fixture["seed"]["npcs"][recipient.npc_id]["relationships"]
-    before = state.context(recipient, question, relationships=relationship)
+    before = state.context(recipient, question)
     # The in-process host simulates the approval. No model response is applied.
     if not state.apply_game_event(approved):
         raise RuntimeError("The CASE 01 fixture did not add the approved E04 memory.")
-    after = state.context(recipient, question, relationships=relationship)
+    after = state.context(recipient, question)
     ending = {
         "sessionId": session_id,
         "caseVersion": version,
@@ -161,7 +136,7 @@ def cases(contracts: Contracts) -> list[ValidationCase]:
             for row in after["memories"]
             if row["receivedEventId"] == approved["eventId"]
         ],
-        "relationships": relationship,
+        "relationships": after["relationships"],
         "investigationSummary": "공개 기록을 비교하며 조사했다.",
     }
     # Independent variant where the host has already approved the limited statement.
@@ -197,7 +172,6 @@ def cases(contracts: Contracts) -> list[ValidationCase]:
         ValidationCase("evidence-e04", "interview", harin, trust),
         ValidationCase("share-trust", "autonomy", harin, trust, event),
         ValidationCase("share-pressure", "autonomy", harin, pressure, event),
-        ValidationCase("share-low-trust-only", "autonomy", harin, low_trust_only, event),
         ValidationCase("share-high-pressure-only", "autonomy", harin, high_pressure_only, event),
         ValidationCase("before-transfer", "interview", recipient, before, focus_refs=focus_refs),
         ValidationCase("after-transfer", "interview", recipient, after, focus_refs=focus_refs),
@@ -231,7 +205,7 @@ def cases(contracts: Contracts) -> list[ValidationCase]:
             "ending",
             recipient,
             before,
-            {**ending, "memoryRefs": []},
+            {**ending, "memoryRefs": [], "relationships": before["relationships"]},
         ),
         ValidationCase("final-reaction", "ending", recipient, after, ending),
         ValidationCase(
@@ -261,9 +235,8 @@ async def live(args: argparse.Namespace) -> Record:
     contracts = Contracts()
     rows = []
     stopped = None
-    requested_cases = COMPARISON_BATCHES[args.comparison] if args.comparison else args.case
     selected_cases = [
-        case for case in cases(contracts) if case.name in (requested_cases or DEFAULT_CASES)
+        case for case in cases(contracts) if case.name in (args.case or DEFAULT_CASES)
     ]
     for case in selected_cases:
         if trial.max_requests - len(trial.attempts) < 2:
@@ -407,6 +380,7 @@ async def live(args: argparse.Namespace) -> Record:
         "model": MODELS["gemini"],
         "contracts": 1,
         "skill_version": SKILL_VERSION,
+        "relationship_context": "session",
         "actual_http_calls": len(trial.attempts),
         "actual_billed_usd": None,
         "stopped": stopped,
@@ -437,14 +411,12 @@ def main():
         choices=range(2, MAX_REQUESTS + 1),
         default=MAX_REQUESTS,
     )
-    selection = parser.add_mutually_exclusive_group()
-    selection.add_argument(
+    parser.add_argument(
         "--case",
         action="append",
         default=[],
         choices=(*DEFAULT_CASES, *OPTIONAL_CASES),
     )
-    selection.add_argument("--comparison", choices=COMPARISON_BATCHES)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     report = asyncio.run(live(args))
