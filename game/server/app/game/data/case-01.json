@@ -5,9 +5,7 @@
   "village": "무연리",
   "startLocationId": "square",
   "startMinute": 840,
-  "initialEvidence": [
-    "E01"
-  ],
+  "initialEvidence": ["E01"],
   "arrival": {
     "sourceId": "dispatch",
     "text": "무연리에 도착해 도현의 자백서를 인계받았다."
@@ -94,9 +92,7 @@
           "detail": "출입증이 놓였던 자리 옆에서 봉투가 나왔다.",
           "evidenceId": "E10",
           "method": "inspection",
-          "requires": [
-            "E03"
-          ]
+          "requires": ["E03"]
         },
         {
           "id": "tape",
@@ -106,9 +102,7 @@
           "detail": "유류품 목록에 있는 휴대용 녹음기다. 원본과 연결된 공인 녹취를 함께 열람한다.",
           "evidenceId": "E11",
           "method": "inspection",
-          "requires": [
-            "E02"
-          ]
+          "requires": ["E02"]
         }
       ]
     },
@@ -159,9 +153,7 @@
           "detail": "통화 시각과 맞춰 요청한 진료소 근무 회신이다.",
           "evidenceId": "E05",
           "method": "official_record",
-          "requires": [
-            "E04"
-          ]
+          "requires": ["E04"]
         },
         {
           "id": "forensic-reply",
@@ -171,9 +163,7 @@
           "detail": "초동 조사표를 근거로 요청한 현장·의료 재검토 회신이다.",
           "evidenceId": "E12",
           "method": "official_record",
-          "requires": [
-            "E02"
-          ]
+          "requires": ["E02"]
         },
         {
           "id": "trial-statement",
@@ -183,9 +173,7 @@
           "detail": "실종 사건철에 묶인 아동 진술서와 공판 인용이다.",
           "evidenceId": "E15",
           "method": "official_record",
-          "requires": [
-            "E07"
-          ]
+          "requires": ["E07"]
         },
         {
           "id": "letter-copy",
@@ -195,10 +183,7 @@
           "detail": "사건철의 이름과 협박 편지의 내용을 근거로 보존 서신을 조회한다.",
           "evidenceId": "E08",
           "method": "official_record",
-          "requires": [
-            "E07",
-            "E10"
-          ]
+          "requires": ["E07", "E10"]
         },
         {
           "id": "protection-inquiry",
@@ -208,17 +193,8 @@
           "detail": "사건철과 대조 근거를 붙여 보호기관에 관련 부분만 조회한다.",
           "evidenceId": "E09",
           "method": "official_record",
-          "requires": [
-            "E07"
-          ],
-          "requiresAny": [
-            [
-              "E08"
-            ],
-            [
-              "E06"
-            ]
-          ]
+          "requires": ["E07"],
+          "requiresAny": [["E08"], ["E06"]]
         }
       ]
     },
