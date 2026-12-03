@@ -56,7 +56,7 @@ def _rejected(code: str) -> dict[str, Any]:
     return {"status": "rejected", "error": error(code)}
 
 
-def _is_id(value: Any) -> bool:
+def is_id(value: Any) -> bool:
     return isinstance(value, str) and ID_PATTERN.fullmatch(value) is not None
 
 
@@ -74,7 +74,7 @@ def normalize_action(action: Any) -> dict[str, str] | None:
             if not isinstance(value, str) or len(value) > MAX_TEXT_LENGTH or not value.strip():
                 return None
             normalized[field] = value.strip()
-        elif _is_id(value):
+        elif is_id(value):
             normalized[field] = value
         else:
             return None
@@ -91,7 +91,7 @@ class GameSession:
 
     @classmethod
     def new(cls, case: CaseDefinition, session_id: str) -> "GameSession":
-        if not _is_id(session_id):
+        if not is_id(session_id):
             raise ValueError("세션 ID 형식이 올바르지 않습니다.")
         session = cls(
             case,
@@ -155,6 +155,13 @@ class GameSession:
                 "activity": placement.activity,
             }
         return placements
+
+    def evidence_views(self) -> list[dict[str, str]]:
+        """조사관이 확보한 증거의 계약 EvidenceView. 획득 경로(acquired)는 넣지 않는다."""
+        return [
+            {key: item[key] for key in ("id", "title", "source", "eventTime", "detail")}
+            for item in self._state["evidence"].values()
+        ]
 
     def _visible_objects(self, place: Mapping[str, Any]) -> list[Mapping[str, Any]]:
         """확보한 증거로 열린 조사 대상만 돌려준다. 잠긴 대상은 존재 여부도 드러내지 않는다."""
@@ -253,7 +260,7 @@ class GameSession:
         expected_ok = "expectedStateVersion" not in request or (
             isinstance(expected, int) and not isinstance(expected, bool) and expected >= 0
         )
-        if not _is_id(request_id) or action is None or not expected_ok:
+        if not is_id(request_id) or action is None or not expected_ok:
             return _rejected("INVALID_REQUEST")
 
         key = json.dumps([action, expected], ensure_ascii=False, sort_keys=True)
