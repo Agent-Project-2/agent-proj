@@ -1,10 +1,15 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from dataclasses import replace
+from threading import Barrier
 
 import pytest
 
+from agent.app.npc import relationships as relationship_module
+from agent.app.npc import state as state_module
 from agent.app.npc.contracts import CONTRACTS, ContractError, Contracts, NpcPrincipal
+from agent.app.npc.relationships import RelationshipSignalKind, VerifiedRelationshipSignal
 from agent.app.npc.state import NpcSession
 
 SESSION_ID = "joint-demo"
@@ -435,7 +440,7 @@ def test_restore_checks_version_session_content_and_sequence(session, example):
         ({"sessionId": "other"}, "SESSION_MISMATCH"),
         ({"caseVersion": "other"}, "STALE_STATE"),
         ({"caseId": "other"}, "STALE_STATE"),
-        ({"snapshotVersion": 2}, "INVALID_REQUEST"),
+        ({"snapshotVersion": 3}, "INVALID_REQUEST"),
         ({"lastSequence": 20}, "INVALID_REQUEST"),
         ({"entries": wire["entries"] * 2}, "INVALID_REQUEST"),
         ({"entries": [{"event": {}, "observations": []}]}, "INVALID_REQUEST"),
@@ -504,3 +509,654 @@ def test_approved_transfer_appears_in_next_contract_context(session, example):
         if row["originSourceRef"] == origin
     ]
     assert memory["kind"] == "transmitted" and memory["sourceActorId"] == "harin"
+
+
+def relationship(session, npc, target):
+    return session.get_relationship(**identity(npc), target_actor_id=target)
+
+
+def transfer(first, sequence, sender, recipient, *, cause=None, audience=None, **fragment):
+    event = deepcopy(first)
+    event.update(
+        sequence=sequence, eventId=f"share-{sequence}", requestId=f"request-share-{sequence}"
+    )
+    event["causationEventId"] = "ev-player-e04" if cause is None else cause["eventId"]
+    event["payload"].update(
+        senderNpcId=sender,
+        recipientNpcId=recipient,
+        visibility={"kind": "npc", "npcIds": [recipient] if audience is None else audience},
+        **fragment,
+    )
+    return event
+
+
+def helpful(event):
+    data = event["payload"]
+    origin = data["originSourceRef"]
+    return VerifiedRelationshipSignal(
+        data["recipientNpcId"],
+        data["senderNpcId"],
+        RelationshipSignalKind.HELPFUL_SHARE,
+        "/".join((origin["type"], origin["id"], data["fragmentId"])),
+    )
+
+
+def candidate(event, recipient):
+    data = event["payload"]
+    return {
+        "recipientNpcId": recipient,
+        "sourceRef": data["originSourceRef"],
+        "fragmentId": data["fragmentId"],
+    }
+
+
+def interview_for(example, npc):
+    return {
+        **example["interview"],
+        "npcId": npc,
+        "action": {"type": "question", "npcId": npc, "text": "원출처를 확인할 수 있나요?"},
+        "presentedEvidence": None,
+    }
+
+
+def test_session_relationship_projection_rejects_spoofed_state(session, example):
+    principal = identity("harin")["principal"]
+    current = relationship(session, "harin", "jaehyeon")
+    reverse = relationship(session, "jaehyeon", "harin")
+    assert current["trust"] == 84 and reverse["trust"] == 61
+    Contracts().validate(
+        "mcp",
+        "Result",
+        {
+            "name": "get_relationship",
+            "outcome": {"kind": "ok", "value": {"relationship": current}},
+        },
+    )
+    view = session.context(principal, example["interview"], relationships=[current])
+    assert len(view["relationships"]) == 4 and current in view["relationships"]
+    view["relationships"][0]["trust"] = 0
+    assert relationship(session, "harin", "jaehyeon") == current
+    with pytest.raises(ContractError, match="현재 세션의 관계"):
+        session.context(principal, example["interview"], relationships=[{**current, "trust": 0}])
+    with pytest.raises(ContractError, match="이 NPC의 상태"):
+        session.get_relationship(
+            principal, session_id=SESSION_ID, npc_id="jaehyeon", target_actor_id="harin"
+        )
+    with pytest.raises(ContractError) as exc:
+        session.get_relationship(
+            principal, session_id="other", npc_id="harin", target_actor_id="jaehyeon"
+        )
+    assert exc.value.code == "SESSION_MISMATCH"
+
+
+def test_helpful_effect_and_memory_are_atomic_on_concurrent_retries(session, example):
+    event = example["approvedEvent"]
+    effect = helpful(event)
+
+    def apply(_):
+        return session.apply_game_event(event, relationship_signals=[effect])
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        assert sum(executor.map(apply, range(8))) == 1
+    assert relationship(session, "jaehyeon", "harin")["trust"] == 65
+    assert relationship(session, "harin", "jaehyeon")["trust"] == 84
+    assert len(memories(session, "jaehyeon", source_ref=event["payload"]["originSourceRef"])) == 1
+    before = session.snapshot()
+    with pytest.raises(ContractError) as exc:
+        session.apply_game_event(event)
+    assert exc.value.code == "REQUEST_CONFLICT"
+    assert session.snapshot() == before
+
+
+def test_approved_series_and_semantic_retries_do_not_lose_relationship_updates(session):
+    action = {"type": "question", "npcId": "harin", "text": "다시 확인하겠습니다."}
+    first = VerifiedRelationshipSignal(
+        "harin", "investigator", RelationshipSignalKind.REPEATED_PRESSURE, "pressure-1"
+    )
+    second = VerifiedRelationshipSignal(
+        "harin", "investigator", RelationshipSignalKind.REPEATED_PRESSURE, "pressure-2"
+    )
+    assert session.apply_game_event(player_event(1, action), relationship_signals=[first])
+    assert session.apply_game_event(player_event(2, action), relationship_signals=[first])
+
+    def apply(sequence):
+        effect = second if sequence == 3 else first
+        return session.apply_game_event(
+            player_event(sequence, action), relationship_signals=[effect]
+        )
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        assert sum(executor.map(apply, [1, 2, 3, 1, 2, 3])) == 1
+    assert relationship(session, "harin", "investigator")["conflict"] == 16
+    assert session.snapshot()["lastSequence"] == 3
+
+
+@pytest.mark.parametrize("cycle_length", [2, 3])
+def test_two_and_three_npc_cycles_have_no_additional_effect(session, example, cycle_length):
+    actors = ["harin", "jaehyeon", "seoyun"]
+    first = transfer(example["approvedEvent"], 1, *actors[:2], audience=actors)
+    assert session.apply_game_event(first, relationship_signals=[helpful(first)])
+    same = transfer(first, 2, "dohyeon", "jaehyeon", audience=actors)
+    assert not session.apply_game_event(same, relationship_signals=[helpful(same)])
+    assert relationship(session, "jaehyeon", "dohyeon")["trust"] == 75
+
+    sender, parent = "jaehyeon", first
+    if cycle_length == 3:
+        parent = transfer(first, 3, "jaehyeon", "seoyun", cause=first, audience=actors)
+        assert session.apply_game_event(parent, relationship_signals=[helpful(parent)])
+        sender = "seoyun"
+
+    cycle = transfer(first, 4, sender, "harin", cause=parent, audience=actors)
+    prior = relationship(session, "harin", sender)
+    assert not session.apply_game_event(cycle, relationship_signals=[helpful(cycle)])
+    assert not memories(session, "harin", source_ref=first["payload"]["originSourceRef"])
+    assert relationship(session, "harin", sender) == prior
+    assert session.snapshot()["entries"][-1]["event"] == cycle
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "widen-audience",
+        "missing-parent",
+        "new-summary",
+        "new-fragment",
+        "new-source",
+        "parent-as-origin",
+        "receipt-as-origin",
+        "wrong-parent",
+    ],
+)
+def test_relay_cannot_launder_scope_or_provenance(session, example, change):
+    first = transfer(
+        example["approvedEvent"], 1, "harin", "jaehyeon", audience=["jaehyeon", "seoyun"]
+    )
+    assert session.apply_game_event(first)
+    forwarded = transfer(first, 2, "jaehyeon", "seoyun", cause=first)
+    data = forwarded["payload"]
+    if change == "widen-audience":
+        data["visibility"]["npcIds"].append("dohyeon")
+    elif change == "missing-parent":
+        forwarded["causationEventId"] = "ev-player-e04"
+    elif change == "new-summary":
+        data["summary"] = "다른 허가가 필요한 내용"
+    elif change == "new-fragment":
+        data["fragmentId"] = "replacement-fragment"
+    elif change == "new-source":
+        data["originSourceRef"] = {"type": "evidence", "id": "E09"}
+    elif change == "parent-as-origin":
+        data["originSourceRef"] = {"type": "event", "id": first["eventId"]}
+    elif change == "receipt-as-origin":
+        [receipt] = memories(
+            session, "jaehyeon", kind="transmitted", source_ref=data["originSourceRef"]
+        )
+        data["originSourceRef"] = {"type": "memory", "id": receipt["memoryId"]}
+    elif change == "wrong-parent":
+        forwarded["causationEventId"] = "unknown-parent"
+    before = session.snapshot()
+    with pytest.raises(ContractError) as exc:
+        session.apply_game_event(forwarded, relationship_signals=[helpful(forwarded)])
+    assert exc.value.code == "FORBIDDEN"
+    assert session.snapshot() == before
+    assert not memories(session, "seoyun", source_ref=data["originSourceRef"])
+
+
+def test_approved_relay_keeps_origin_and_narrowed_audience(session, example):
+    first = transfer(
+        example["approvedEvent"], 1, "harin", "jaehyeon", audience=["jaehyeon", "seoyun"]
+    )
+    later = transfer(first, 2, "jaehyeon", "seoyun", cause=first)
+    assert session.apply_game_event(first)
+    allowed = candidate(first, "seoyun")
+    assert session.context(
+        identity("jaehyeon")["principal"],
+        interview_for(example, "jaehyeon"),
+        share_candidates=[allowed],
+    )["shareCandidates"] == [allowed]
+    assert session.apply_game_event(later)
+    [memory] = memories(session, "seoyun", source_ref=first["payload"]["originSourceRef"])
+    assert memory["sourceActorId"] == "jaehyeon" and not memory["direct"]
+    assert memory["receivedEventId"] == later["eventId"]
+    assert memory["visibility"] == {"kind": "npc", "npcIds": ["seoyun"]}
+    last = session.snapshot()["entries"][-1]["event"]
+    assert last == later and last["causationEventId"] == first["eventId"]
+    assert last["payload"]["fragmentId"] == first["payload"]["fragmentId"]
+
+
+def test_distinct_origins_valid_new_fragments_and_direct_experience_remain_separate(
+    session, example
+):
+    first = transfer(example["approvedEvent"], 1, "harin", "jaehyeon")
+    source = first["payload"]["originSourceRef"]
+    fragment = first["payload"]["fragmentId"]
+    assert session.apply_game_event(first)
+    action = player_event(2, {"type": "inspect", "objectId": "poster"})
+    official = observation(action, "jaehyeon", originSourceRef=source, fragmentId="other-fragment")
+    direct = observation(action, "jaehyeon", originSourceRef=source, fragmentId=fragment)
+    assert session.apply_game_event(action, [official, direct])
+    new = transfer(first, 3, "jaehyeon", "seoyun", cause=first, fragmentId="other-fragment")
+    assert session.apply_game_event(new)
+    independent = transfer(
+        first, 4, "harin", "jaehyeon", originSourceRef={"type": "statement", "id": "independent"}
+    )
+    assert session.apply_game_event(independent)
+    assert {row["kind"] for row in memories(session, "jaehyeon", source_ref=source)} == {
+        "direct",
+        "transmitted",
+    }
+    assert (
+        len(memories(session, "jaehyeon", source_ref=independent["payload"]["originSourceRef"]))
+        == 1
+    )
+
+
+def test_invalid_signal_leaves_official_findings_and_journal_unapplied(session):
+    present(session, 1, "E05", finding="clinic-alibi-confirmed")
+    before = session.snapshot()
+    prior = beliefs(session, "dohyeon")
+    evidence = player_event(
+        2, {"type": "present_evidence", "npcId": "dohyeon", "evidenceId": "E12"}
+    )
+    row = observation(
+        evidence,
+        "dohyeon",
+        kind="official_record",
+        originSourceRef={"type": "evidence", "id": "E12"},
+        finding="earlier-injury-ruled-out",
+    )
+    kept = VerifiedRelationshipSignal(
+        "dohyeon", "investigator", RelationshipSignalKind.PROMISE_KEPT, "promise-1"
+    )
+    conflicting = VerifiedRelationshipSignal(
+        "dohyeon", "investigator", RelationshipSignalKind.PROMISE_BROKEN, "promise-1"
+    )
+    with pytest.raises(ContractError):
+        session.apply_game_event(evidence, [row], relationship_signals=[kept, conflicting])
+    assert session.snapshot() == before and beliefs(session, "dohyeon") == prior
+    assert not memories(session, "dohyeon", source_ref=row["originSourceRef"])
+    assert relationship(session, "dohyeon", "investigator")["trust"] == 50
+    assert session.apply_game_event(evidence, [row], relationship_signals=[kept])
+    assert beliefs(session, "dohyeon")["argument-caused-death"]["status"] == "revised"
+    assert relationship(session, "dohyeon", "investigator")["trust"] == 58
+
+
+def test_wrong_share_effect_cannot_mark_delivery_or_relationship(session, example):
+    event = example["approvedEvent"]
+    spoof = VerifiedRelationshipSignal(
+        "harin", "jaehyeon", RelationshipSignalKind.HELPFUL_SHARE, "fake"
+    )
+    before = session.snapshot()
+    with pytest.raises(ContractError) as exc:
+        session.apply_game_event(event, relationship_signals=[spoof])
+    assert exc.value.code == "FORBIDDEN"
+    assert session.snapshot() == before
+    assert session.apply_game_event(event, relationship_signals=[helpful(event)])
+
+
+def test_private_v2_round_trip_replays_relationships_and_cycle_guards(session, example):
+    audience = ["harin", "jaehyeon"]
+    first = transfer(example["approvedEvent"], 1, *audience, audience=audience)
+    assert session.apply_game_event(first, relationship_signals=[helpful(first)])
+    wire = json.loads(json.dumps(session.snapshot()))
+    assert wire["snapshotVersion"] == 2
+    assert wire["relationshipPolicyVersion"] == wire["relationshipSeedVersion"] == 1
+    restored = NpcSession.restore(wire, session_id=SESSION_ID, case_version=CASE_VERSION)
+    assert restored.snapshot() == wire
+    assert relationship(restored, "jaehyeon", "harin") == relationship(session, "jaehyeon", "harin")
+    assert not restored.apply_game_event(first, relationship_signals=[helpful(first)])
+    cycle = transfer(first, 2, "jaehyeon", "harin", cause=first, audience=audience)
+    assert not restored.apply_game_event(cycle, relationship_signals=[helpful(cycle)])
+    assert not memories(restored, "harin", source_ref=first["payload"]["originSourceRef"])
+    for field in ("relationshipSeedVersion", "relationshipPolicyVersion"):
+        with pytest.raises(ContractError) as exc:
+            NpcSession.restore(
+                {**wire, field: 99}, session_id=SESSION_ID, case_version=CASE_VERSION
+            )
+        assert exc.value.code == "INVALID_REQUEST"
+
+
+def test_legacy_v1_preserves_old_deliveries_without_retroactive_effects(session, example):
+    first = transfer(example["approvedEvent"], 1, "harin", "jaehyeon")
+    old_return = transfer(first, 2, "jaehyeon", "harin")
+    v1 = {
+        "snapshotVersion": 1,
+        "sessionId": SESSION_ID,
+        "caseId": "case-01",
+        "caseVersion": CASE_VERSION,
+        "lastSequence": 2,
+        "entries": [{"event": event, "observations": []} for event in (first, old_return)],
+    }
+    restored = NpcSession.restore(v1, session_id=SESSION_ID, case_version=CASE_VERSION)
+    assert len(memories(restored, "harin", source_ref=first["payload"]["originSourceRef"])) == 1
+    assert relationship(restored, "jaehyeon", "harin")["trust"] == 61
+    assert relationship(restored, "harin", "jaehyeon")["trust"] == 84
+    assert not restored.apply_game_event(first)
+    wire = json.loads(json.dumps(restored.snapshot()))
+    assert wire["snapshotVersion"] == 2 and wire["legacyThroughSequence"] == 2
+    assert (
+        NpcSession.restore(wire, session_id=SESSION_ID, case_version=CASE_VERSION).snapshot()
+        == wire
+    )
+    tampered = deepcopy(wire)
+    tampered["entries"][0]["relationshipSignals"] = [
+        {
+            "from_npc_id": "jaehyeon",
+            "to_actor_id": "harin",
+            "kind": "helpful_share",
+            "occurrence_id": helpful(first).occurrence_id,
+        }
+    ]
+    with pytest.raises(ContractError):
+        NpcSession.restore(tampered, session_id=SESSION_ID, case_version=CASE_VERSION)
+
+
+def test_legacy_unverified_audience_cannot_authorize_new_relay(example):
+    first = transfer(example["approvedEvent"], 1, "harin", "jaehyeon")
+    old_relay = transfer(
+        first, 2, "jaehyeon", "seoyun", cause=first, audience=["seoyun", "dohyeon"]
+    )
+    v1 = {
+        "snapshotVersion": 1,
+        "sessionId": SESSION_ID,
+        "caseId": "case-01",
+        "caseVersion": CASE_VERSION,
+        "lastSequence": 2,
+        "entries": [{"event": event, "observations": []} for event in (first, old_relay)],
+    }
+    restored = NpcSession.restore(v1, session_id=SESSION_ID, case_version=CASE_VERSION)
+    wire = restored.snapshot()
+    restored = NpcSession.restore(wire, session_id=SESSION_ID, case_version=CASE_VERSION)
+    assert memories(restored, "seoyun", source_ref=first["payload"]["originSourceRef"])
+    blocked = transfer(first, 3, "seoyun", "dohyeon", cause=old_relay)
+    with pytest.raises(ContractError) as exc:
+        restored.apply_game_event(blocked)
+    assert exc.value.code == "FORBIDDEN"
+    assert restored.snapshot() == wire
+    assert not restored.context(
+        identity("seoyun")["principal"],
+        interview_for(example, "seoyun"),
+        share_candidates=[candidate(first, "dohyeon")],
+    )["shareCandidates"]
+
+
+def test_same_decision_double_uses_approved_e04_memory_and_relationship(session, example):
+    def decide(context):
+        """Test double for checking the evidence of a judgment, without an LLM."""
+        senders = {row["toActorId"]: row["trust"] for row in context["relationships"]}
+        permitted = [
+            row
+            for row in context["memories"]
+            if row["kind"] == "transmitted"
+            and row["receivedEventId"]
+            and senders.get(row["sourceActorId"], 0) >= 60
+        ]
+        if not permitted:
+            return {"choice": "withhold"}
+        memory = permitted[0]
+        return {
+            "choice": "verify_source",
+            "basis": memory["memoryId"],
+            "source": memory["originSourceRef"],
+        }
+
+    npc = "jaehyeon"
+    principal = identity(npc)["principal"]
+    interview = interview_for(example, npc)
+    event = example["approvedEvent"]
+    before = session.context(principal, interview)
+    assert decide(before) == {"choice": "withhold"}
+    assert session.apply_game_event(event, relationship_signals=[helpful(event)])
+    after = session.context(principal, interview)
+    [memory] = memories(session, npc, source_ref=event["payload"]["originSourceRef"])
+    assert decide(after) == {
+        "choice": "verify_source",
+        "basis": memory["memoryId"],
+        "source": {"type": "evidence", "id": "E04"},
+    }
+    assert before["interview"] == after["interview"] and before["beliefs"] == after["beliefs"]
+
+    def sender_trust(context):
+        return next(row["trust"] for row in context["relationships"] if row["toActorId"] == "harin")
+
+    assert (sender_trust(before), sender_trust(after)) == (61, 65)
+    assert sender_trust(after) == relationship(session, npc, "harin")["trust"]
+    other = session.context(identity("seoyun")["principal"], interview_for(example, "seoyun"))
+    assert decide(other) == {"choice": "withhold"}
+
+
+def test_high_trust_and_protection_cannot_expand_protected_share_scope(session, example):
+    first = transfer(
+        example["approvedEvent"],
+        1,
+        "harin",
+        "jaehyeon",
+        originSourceRef={"type": "evidence", "id": "E09"},
+        fragmentId="e09-approved-excerpt",
+        summary="보호기관 기록의 허용된 발췌.",
+    )
+    principal = identity("jaehyeon")["principal"]
+    interview = interview_for(example, "jaehyeon")
+    assert relationship(session, "jaehyeon", "dohyeon")["trust"] == 75
+    assert relationship(session, "jaehyeon", "dohyeon")["protectiveness"] == 80
+    assert session.apply_game_event(first)
+    assert not session.context(principal, interview)["shareCandidates"]
+    assert not session.context(
+        principal, interview, share_candidates=[candidate(first, "dohyeon")]
+    )["shareCandidates"]
+    unauthorized = transfer(first, 2, "jaehyeon", "dohyeon", cause=first)
+    with pytest.raises(ContractError) as exc:
+        session.apply_game_event(unauthorized)
+    assert exc.value.code == "FORBIDDEN"
+
+
+def test_independent_fragment_cannot_cite_another_npcs_receipt(session, example):
+    root = transfer(example["approvedEvent"], 1, "harin", "jaehyeon")
+    assert session.apply_game_event(root)
+    action = player_event(2, {"type": "inspect", "objectId": "poster"})
+    source = {"type": "event", "id": action["eventId"]}
+    sighting = observation(action, "seoyun", fragmentId="sighting")
+    assert session.apply_game_event(action, [sighting])
+    wrong_parent = transfer(
+        root,
+        3,
+        "seoyun",
+        "dohyeon",
+        cause=root,
+        originSourceRef=source,
+        fragmentId="sighting",
+        summary=sighting["summary"],
+    )
+    before = session.snapshot()
+    with pytest.raises(ContractError) as rejected:
+        session.apply_game_event(wrong_parent, relationship_signals=[helpful(wrong_parent)])
+    assert rejected.value.code == "FORBIDDEN"
+    assert session.snapshot() == before
+    correct_parent = {**wrong_parent, "causationEventId": action["eventId"]}
+    assert session.apply_game_event(correct_parent)
+    assert len(memories(session, "dohyeon", source_ref=source)) == 1
+
+
+def test_root_share_cannot_be_its_own_cause(session, example):
+    root = example["approvedEvent"]
+    cyclic = {**root, "causationEventId": root["eventId"]}
+    before = session.snapshot()
+    with pytest.raises(ContractError) as rejected:
+        session.apply_game_event(cyclic, relationship_signals=[helpful(cyclic)])
+    assert rejected.value.code == "FORBIDDEN"
+    assert session.snapshot() == before
+    assert session.apply_game_event(root)
+
+
+def test_four_npc_cycle_and_two_paths_to_one_recipient(session, example):
+    a, b, c, d = audience = ["harin", "jaehyeon", "seoyun", "dohyeon"]
+    root = transfer(example["approvedEvent"], 1, a, b, audience=audience)
+    one_path = transfer(root, 2, b, c, cause=root, audience=audience)
+    third = transfer(root, 3, c, d, cause=one_path, audience=audience)
+    another_path = transfer(root, 4, b, d, cause=root, audience=audience)
+    cycle = transfer(root, 5, d, a, cause=third, audience=audience)
+    source = root["payload"]["originSourceRef"]
+    for event in (root, one_path, third):
+        assert session.apply_game_event(event, relationship_signals=[helpful(event)])
+    unchanged = [relationship(session, d, b), relationship(session, a, d)]
+    for event in (another_path, cycle):
+        assert not session.apply_game_event(event, relationship_signals=[helpful(event)])
+    assert [relationship(session, d, b), relationship(session, a, d)] == unchanged
+    assert [len(memories(session, npc, source_ref=source)) for npc in audience] == [0, 1, 1, 1]
+    assert [memory["receivedEventId"] for memory in memories(session, d, source_ref=source)] == [
+        third["eventId"]
+    ]
+    assert session.snapshot()["lastSequence"] == 5
+    rejected = transfer(root, 6, d, a, cause=another_path, audience=audience)
+    before = session.snapshot()
+    with pytest.raises(ContractError) as error:
+        session.apply_game_event(rejected)
+    assert error.value.code == "FORBIDDEN"
+    assert session.snapshot() == before
+
+
+def test_memory_return_value_distinguishes_rule_effects_and_no_effects(session, example):
+    npc = "harin"
+    other = "jaehyeon"
+    action = {"type": "end_interview", "npcId": npc}
+    effect = VerifiedRelationshipSignal(
+        npc, "investigator", RelationshipSignalKind.PROMISE_KEPT, "kept-1"
+    )
+    first = player_event(1, action)
+    original_memories = memories(session, npc)
+    assert not session.apply_game_event(first, relationship_signals=[effect])
+    assert relationship(session, npc, "investigator")["trust"] == 58
+    assert memories(session, npc) == original_memories
+    cursor = session.snapshot()
+    assert not session.apply_game_event(first, relationship_signals=[effect])
+    assert session.snapshot() == cursor
+    assert not session.apply_game_event(player_event(2, action), relationship_signals=[effect])
+    assert relationship(session, npc, "investigator")["trust"] == 58
+    assert session.snapshot()["lastSequence"] == 2
+    assert memories(session, npc) == original_memories
+
+    share = example["approvedEvent"]
+    assert session.apply_game_event(share)
+    source = share["payload"]["originSourceRef"]
+    assert len(memories(session, other, source_ref=source)) == 1
+    assert relationship(session, other, npc)["trust"] == 61
+    another = transfer(share, 11, npc, other, fragmentId="second-excerpt")
+    assert session.apply_game_event(another, relationship_signals=[helpful(another)])
+    assert len(memories(session, other, source_ref=source)) == 2
+    assert relationship(session, other, npc)["trust"] == 65
+
+
+def test_concurrent_distinct_deliveries_and_context_keep_memory_and_trust_in_sync(session, example):
+    recipient = "jaehyeon"
+    sender = "harin"
+    first = transfer(example["approvedEvent"], 1, sender, recipient)
+    distinct = transfer(first, 1, sender, recipient, fragmentId="distinct-fragment")
+    distinct.update(eventId="share-same-sequence", requestId="request-share-same-sequence")
+    source = first["payload"]["originSourceRef"]
+    gate = Barrier(3)
+
+    def apply(event):
+        gate.wait()
+        try:
+            return session.apply_game_event(event, relationship_signals=[helpful(event)])
+        except ContractError as error:
+            assert error.code == "STALE_STATE"
+            return False
+
+    def view():
+        gate.wait()
+        return session.context(identity(recipient)["principal"], interview_for(example, recipient))
+
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        results = [executor.submit(apply, event) for event in (first, distinct)]
+        reader = executor.submit(view)
+        frame = reader.result()
+        assert sum(result.result() for result in results) == 1
+    received = [row for row in frame["memories"] if row["originSourceRef"] == source]
+    trust = next(row["trust"] for row in frame["relationships"] if row["toActorId"] == sender)
+    assert (len(received), trust) in {(0, 61), (1, 65)}
+    [accepted] = memories(session, recipient, source_ref=source)
+    rejected = distinct if accepted["receivedEventId"] == first["eventId"] else first
+    ordered = {
+        **rejected,
+        "eventId": "share-next",
+        "requestId": "request-share-next",
+        "sequence": 2,
+    }
+    assert session.apply_game_event(ordered, relationship_signals=[helpful(ordered)])
+    assert len(memories(session, recipient, source_ref=source)) == 2
+    assert relationship(session, recipient, sender)["trust"] == 69
+
+
+def test_restore_selects_saved_seed_and_rules_among_two_versions(session, example, monkeypatch):
+    first = example["approvedEvent"]
+    assert session.apply_game_event(first, relationship_signals=[helpful(first)])
+    saved = json.loads(json.dumps(session.snapshot()))
+
+    seed_v1 = state_module._RELATIONSHIP_SEEDS[1]
+    policy_v1 = relationship_module._POLICIES[1]
+    pair = ("jaehyeon", "harin")
+    helpful_kind = RelationshipSignalKind.HELPFUL_SHARE
+    monkeypatch.setattr(
+        state_module,
+        "_RELATIONSHIP_SEEDS",
+        {1: seed_v1, 2: {**seed_v1, pair: replace(seed_v1[pair], trust=20)}},
+    )
+    monkeypatch.setattr(
+        relationship_module,
+        "_POLICIES",
+        {1: policy_v1, 2: {**policy_v1, helpful_kind: replace(policy_v1[helpful_kind], amount=13)}},
+    )
+    changed = NpcSession(
+        SESSION_ID, CASE_VERSION, relationship_seed_version=2, relationship_policy_version=2
+    )
+    assert changed.apply_game_event(first, relationship_signals=[helpful(first)])
+    assert relationship(changed, *pair)["trust"] == 33
+    restored = NpcSession.restore(saved, session_id=SESSION_ID, case_version=CASE_VERSION)
+    assert restored.snapshot() == saved
+    assert relationship(restored, *pair)["trust"] == 65
+    assert not restored.apply_game_event(first, relationship_signals=[helpful(first)])
+    new = transfer(first, 11, pair[1], pair[0], fragmentId="different-fragment")
+    assert restored.apply_game_event(new, relationship_signals=[helpful(new)])
+    assert relationship(restored, *pair)["trust"] == 69
+
+
+def test_e04_followup_double_separates_memory_from_relationship_effects(contracts, example):
+    event = example["approvedEvent"]
+    npc = "jaehyeon"
+    principal = identity(npc)["principal"]
+    interview = interview_for(example, npc)
+    focus = event["payload"]["originSourceRef"]
+
+    def choose(context):
+        sources = {row["toActorId"]: row["trust"] for row in context["relationships"]}
+        matching = [
+            row
+            for row in context["memories"]
+            if row["kind"] == "transmitted" and row["originSourceRef"] == focus
+        ]
+        if not matching:
+            return "withhold"
+        return (
+            "verify_source" if sources[matching[0]["sourceActorId"]] >= 64 else "seek_corroboration"
+        )
+
+    observed = {}
+    for name in ("neither", "memory", "relationship", "both"):
+        session = NpcSession(SESSION_ID, CASE_VERSION, contracts=contracts)
+        if name in {"memory", "both"}:
+            signals = [helpful(event)] if name == "both" else []
+            assert session.apply_game_event(event, relationship_signals=signals)
+        elif name == "relationship":
+            unrelated = transfer(
+                event, 10, "harin", npc, originSourceRef={"type": "statement", "id": "other"}
+            )
+            assert session.apply_game_event(unrelated, relationship_signals=[helpful(unrelated)])
+        frame = session.context(principal, interview)
+        assert frame["interview"] == interview
+        observed[name] = choose(frame)
+    assert observed == {
+        "neither": "withhold",
+        "memory": "seek_corroboration",
+        "relationship": "withhold",
+        "both": "verify_source",
+    }
