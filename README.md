@@ -40,7 +40,7 @@ ai-detective-game/
 
 ## 게임 서버 실행 (#7 진행 중)
 
-B(윤청우)의 게임 서버는 `game/server`에 있다. 세션 생성·조회·초기화, SQLite 저장·복원, 이동·시간·이벤트, 규칙 기반 NPC 일정과 행동 검증을 제공한다. 화면(#24)·조사와 증거(#6)·NPC 응답(#10) 연동은 후속 작업이다. [uv](https://docs.astral.sh/uv/)와 Python 3.12가 필요하다.
+B(윤청우)의 게임 서버는 `game/server`에 있다. 세션 생성·조회·초기화, SQLite 저장·복원, 이동·시간·이벤트, 규칙 기반 NPC 일정과 행동 검증, 현장 조사·기록관 조회의 증거 획득과 단서 해금(#6)을 제공한다. `game/client`의 기본 화면 Mock(#24)을 같은 주소에서 제공한다. 수첩 기록(#6), 확정 아트(#24), NPC 응답(#10)과 NPC 자발적 증거 제공(#16) 연동은 후속 작업이다. [uv](https://docs.astral.sh/uv/)와 Python 3.12가 필요하다.
 
 ```sh
 uv sync --project game/server --locked
@@ -48,6 +48,8 @@ cd game/server
 uv run --locked python -m pytest
 uv run --locked python -m app.main
 ```
+
+NPC 응답(#10)을 연결하기 전 화면 흐름은 `GAME_MOCK_RESPONDER=1 uv run --locked python -m app.main`으로 확인한다. 면담 답변 앞에 `[Mock 응답]`이 붙으며 실제 AI 응답이 아니다. 브라우저에서 `http://127.0.0.1:8000/`을 열면 시작 → 마을 지도 → 현장 조사 → 면담 → 수사 수첩으로 이동할 수 있다. 화면 함수 테스트는 저장소 최상위에서 `npm --prefix game/client test`로 실행한다(Node.js 24).
 
 기본 주소는 `http://127.0.0.1:8000`이고 `HOST`·`PORT`·`GAME_DB_PATH`(기본 `game/server/data/game.sqlite3`)로 바꿀 수 있다. `GET /api/session`은 쿠키의 세션을 복원하거나 새로 시작하고, `POST /api/session`은 같은 초기 조건으로 새 조사를 시작하며, `POST /api/actions`는 `{sessionId, requestId, action}`을 검증해 `{result, state}`를 돌려준다. 계약은 [#5 공통 계약 초안](shared/contracts/npc/README.md)을 따른다.
 

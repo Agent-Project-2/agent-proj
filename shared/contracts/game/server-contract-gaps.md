@@ -54,5 +54,5 @@ A의 코드(`agent/`)나 연동 작업에 영향이 있는 항목만 모았다. 
 ## 4. 예시·회귀 검사 영향
 
 - `game/server/tests/test_contract_examples.py`가 `session-new.json`, `http-actions.json`, `game-tools.json`을 실제 서버·Mock 결과와 비교한다. 시간량이나 공개 상태가 바뀌면 실패한다.
-- PR #57은 광장·구 사무소·기록관·진료소에 조사 대상을 추가한다. #56과 #57 중 나중에 병합되는 PR에서 `session-new.json`과 `http-actions.json`의 `finalState`를 다시 생성해야 한다.
+- PR #57은 광장·구 사무소·기록관·진료소에 조사 대상을 추가한다. #56을 먼저 병합하고, PR #57에서 `session-new.json`과 `http-actions.json` `finalState`의 `places`를 서버 출력으로 다시 생성한다.
 - 1번 항목을 고치면 `http-actions.json`의 해당 단계(등록되지 않은 장소 등)도 바뀐다.
