@@ -62,9 +62,9 @@ def _is_id(value: Any) -> bool:
 
 def normalize_action(action: Any) -> dict[str, str] | None:
     """계약의 PlayerAction 중 이 이슈가 처리하는 행동만 정규화한다. 잘못되면 None."""
-    if not isinstance(action, dict):
+    if not isinstance(action, dict) or not isinstance(action.get("type"), str):
         return None
-    fields = ACTION_FIELDS.get(action.get("type"))
+    fields = ACTION_FIELDS.get(action["type"])
     if fields is None or set(action) != {"type", *fields}:
         return None
     normalized = {"type": action["type"]}
@@ -242,8 +242,9 @@ class GameSession:
             return _rejected("SESSION_MISMATCH")
         request_id = request.get("requestId")
         action = normalize_action(request.get("action"))
+        # 계약은 정수 또는 생략만 허용한다. 명시적인 null은 생략과 구분해 거절한다.
         expected = request.get("expectedStateVersion")
-        expected_ok = expected is None or (
+        expected_ok = "expectedStateVersion" not in request or (
             isinstance(expected, int) and not isinstance(expected, bool) and expected >= 0
         )
         if not _is_id(request_id) or action is None or not expected_ok:

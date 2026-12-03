@@ -77,6 +77,20 @@ def test_error_status_codes(db_path):
             "/api/actions", content="{", headers={"content-type": "application/json"}
         )
         assert broken.status_code == 400
+        for bad_type in (["travel"], {"name": "travel"}):
+            malformed = act(client, state, "r-0", {"type": bad_type, "locationId": "cafe"})
+            assert malformed.status_code == 400
+            assert malformed.json()["result"]["error"]["code"] == "INVALID_REQUEST"
+        null_version = client.post(
+            "/api/actions",
+            json={
+                "sessionId": state["sessionId"],
+                "requestId": "r-0",
+                "action": {"type": "travel", "locationId": "cafe"},
+                "expectedStateVersion": None,
+            },
+        )
+        assert null_version.status_code == 400
         forbidden = act(
             client,
             state,

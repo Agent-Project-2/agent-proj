@@ -150,6 +150,19 @@ def test_text_whitespace_is_normalized_for_retries(session):
             "action": {"type": "travel", "locationId": "cafe"},
             "expectedStateVersion": True,
         },
+        {"requestId": "r-1", "action": {"type": ["travel"], "locationId": "cafe"}},
+        {"requestId": "r-1", "action": {"type": {"name": "travel"}, "locationId": "cafe"}},
+        {"requestId": "r-1", "action": {"locationId": "cafe"}},
+        {
+            "requestId": "r-1",
+            "action": {"type": "travel", "locationId": "cafe"},
+            "expectedStateVersion": None,
+        },
+        {
+            "requestId": "r-1",
+            "action": {"type": "travel", "locationId": "cafe"},
+            "expectedStateVersion": -1,
+        },
     ],
 )
 def test_invalid_requests_are_rejected_without_state_change(session, payload):
@@ -157,6 +170,14 @@ def test_invalid_requests_are_rejected_without_state_change(session, payload):
     assert result["status"] == "rejected"
     assert result["error"]["code"] in {"INVALID_REQUEST", "SESSION_MISMATCH"}
     assert (session.game_minute, session.state_version) == (840, 1)
+
+
+def test_rejected_null_state_version_does_not_block_valid_retry(session):
+    action = {"type": "travel", "locationId": "cafe"}
+    rejected = session.act(request(session, "r-1", action, expectedStateVersion=None))
+    assert rejected["error"]["code"] == "INVALID_REQUEST"
+    omitted = session.act(request(session, "r-1", action))
+    assert omitted["status"] == "accepted" and session.state_version == 2
 
 
 def test_other_session_id_is_rejected(session):
