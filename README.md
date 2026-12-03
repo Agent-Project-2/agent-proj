@@ -51,6 +51,8 @@ uv run --locked python -m app.main
 
 기본 주소는 `http://127.0.0.1:8000`이고 `HOST`·`PORT`·`GAME_DB_PATH`(기본 `game/server/data/game.sqlite3`)로 바꿀 수 있다. `GET /api/session`은 쿠키의 세션을 복원하거나 새로 시작하고, `POST /api/session`은 같은 초기 조건으로 새 조사를 시작하며, `POST /api/actions`는 `{sessionId, requestId, action}`을 검증해 `{result, state}`를 돌려준다. 계약은 [#5 공통 계약 초안](shared/contracts/npc/README.md)을 따른다.
 
+`game/server/app/mcp/game_tools.py`는 게임 MCP 도구 `get_world_state`·`get_accessible_evidence`·`present_evidence`의 계약 Mock이다(#5 1-19). MCP 전송 없이 계약 `Call`을 받아 같은 세션 규칙으로 `Result`를 돌려주며, 실제 MCP 서버 등록·연동은 #12·#14에서 검증한다.
+
 ## 저장소 검사
 
 Node.js 24와 Python 3.12를 사용한다. 저장소 최상위에서 다음 명령을 실행한다.
