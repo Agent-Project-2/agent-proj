@@ -1,0 +1,161 @@
+{
+  "description": "GET /api/session 첫 방문 또는 POST /api/session 새 조사의 응답(PublicSession). sessionId는 예시용 고정값이고 실제로는 서버가 발급한다.",
+  "response": {
+    "sessionId": "demo-session",
+    "caseId": "case-01",
+    "caseTitle": "돌아오지 말았어야 할 사람",
+    "caseVersion": "case-01-draft-1",
+    "stateVersion": 1,
+    "locationId": "square",
+    "gameMinute": 840,
+    "places": [
+      {
+        "id": "square",
+        "name": "무연리 광장",
+        "short": "마을 광장",
+        "art": "square",
+        "summary": "빗물이 고인 감나무 아래, 오래된 실종 전단이 걸려 있다.",
+        "activity": "주민 면담",
+        "x": 48,
+        "y": 56,
+        "residentX": 53,
+        "residentY": 64,
+        "residents": ["dohyeon"],
+        "objects": [
+          {
+            "id": "poster",
+            "label": "실종 전단",
+            "x": 17,
+            "y": 55,
+            "inspected": false
+          }
+        ]
+      },
+      {
+        "id": "office",
+        "name": "구 마을 사무소",
+        "short": "구 사무소",
+        "art": "office",
+        "summary": "시신이 발견된 옛 사무소. 보존된 현장에 유류품이 남아 있다.",
+        "activity": "현장 감식",
+        "x": 45,
+        "y": 22,
+        "residents": [],
+        "objects": []
+      },
+      {
+        "id": "archive",
+        "name": "마을 기록관",
+        "short": "기록관",
+        "art": "archive",
+        "summary": "전화 내역과 오래된 수사 자료를 공식 열람본으로 대조한다.",
+        "activity": "공식 자료 조회",
+        "x": 79,
+        "y": 36,
+        "residentX": 73,
+        "residentY": 49,
+        "residents": ["seoyun"],
+        "objects": []
+      },
+      {
+        "id": "cafe",
+        "name": "하린의 카페",
+        "short": "카페",
+        "art": "cafe",
+        "summary": "찻잔을 내려놓은 하린이 창가 자리를 권한다.",
+        "activity": "관계자 면담",
+        "x": 23,
+        "y": 38,
+        "residentX": 28,
+        "residentY": 49,
+        "residents": ["harin"],
+        "objects": []
+      },
+      {
+        "id": "clinic",
+        "name": "무연리 진료소",
+        "short": "진료소",
+        "art": "clinic",
+        "summary": "접수대의 업무 기록에서 전날 근무자의 행적을 확인한다.",
+        "activity": "업무 기록 대조",
+        "x": 80,
+        "y": 72,
+        "residentX": 72,
+        "residentY": 82,
+        "residents": ["jaehyeon"],
+        "objects": []
+      }
+    ],
+    "residents": [
+      {
+        "id": "dohyeon",
+        "locationId": "square",
+        "name": "강도현",
+        "occupation": "수리공",
+        "activity": "손목시계를 손질하는 중",
+        "attitude": "소매 끝을 걷어 올린다.",
+        "portrait": "dohyeon",
+        "opening": "강도현이 손을 멈추고 조사관을 올려다본다."
+      },
+      {
+        "id": "seoyun",
+        "locationId": "archive",
+        "name": "한서윤",
+        "occupation": "기록관",
+        "activity": "오래된 서류를 정리하는 중",
+        "attitude": "말을 멈추고 만년필을 든다.",
+        "portrait": "seoyun",
+        "opening": "한서윤이 서류철을 덮고 고개를 든다."
+      },
+      {
+        "id": "harin",
+        "locationId": "cafe",
+        "name": "윤하린",
+        "occupation": "카페 주인",
+        "activity": "손님의 주문을 적는 중",
+        "attitude": "먼저 빈 의자를 권한다.",
+        "portrait": "harin",
+        "opening": "윤하린이 주문서를 내려놓고 창가 자리를 가리킨다."
+      },
+      {
+        "id": "jaehyeon",
+        "locationId": "clinic",
+        "name": "이재현",
+        "occupation": "진료소 직원",
+        "activity": "업무 일지를 확인하는 중",
+        "attitude": "잠시 생각한 뒤 고개를 든다.",
+        "portrait": "jaehyeon",
+        "opening": "이재현이 업무 일지에서 눈을 떼고 조사관을 맞는다."
+      }
+    ],
+    "evidence": [
+      {
+        "id": "E01",
+        "title": "도현의 자백서",
+        "kind": "진술서",
+        "source": "강도현 · 접수된 자백서",
+        "eventTime": "전날 18:00경 (진술)",
+        "detail": "도현은 자신이 전날 18시경 구 마을 사무소에서 상대를 숨지게 했다고 진술했다. 자백서에 적힌 시각과 실제 시각이 일치하는지 확인해야 한다.",
+        "acquired": {
+          "eventId": "ev-1",
+          "sourceId": "dispatch",
+          "locationId": "square",
+          "gameMinute": 840,
+          "method": "dispatch"
+        }
+      }
+    ],
+    "interviews": {},
+    "events": [
+      {
+        "eventId": "ev-1",
+        "requestId": null,
+        "type": "arrival",
+        "locationId": "square",
+        "gameMinute": 840,
+        "sourceId": "dispatch",
+        "text": "무연리에 도착해 도현의 자백서를 인계받았다."
+      }
+    ]
+  }
+}

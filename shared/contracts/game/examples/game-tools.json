@@ -1,0 +1,218 @@
+{
+  "description": "B(윤청우)가 제안하는 게임 MCP 도구의 호출·결과 예시. principal은 서버가 전송 문맥에서 인증한 호출 주체이며 도구 인자에 포함하지 않는다. 실제 MCP 서버 등록·전송 검증은 #12·#14 범위다.",
+  "caseId": "case-01",
+  "caseVersion": "case-01-draft-1",
+  "examples": [
+    {
+      "name": "조사관의 현재 장소·시각 조회",
+      "principal": {
+        "role": "investigator"
+      },
+      "call": {
+        "name": "get_world_state",
+        "arguments": {
+          "sessionId": "demo-session"
+        }
+      },
+      "result": {
+        "name": "get_world_state",
+        "outcome": {
+          "kind": "ok",
+          "value": {
+            "caseId": "case-01",
+            "locationId": "archive",
+            "locationName": "마을 기록관",
+            "gameMinute": 851,
+            "residentIds": ["seoyun"],
+            "stateVersion": 5
+          }
+        }
+      },
+      "note": "조사관은 현재 장소와 그곳에서 관찰 가능한 주민만 받는다. 세션 상태는 http-actions.json의 finalState와 같다."
+    },
+    {
+      "name": "NPC의 자기 위치 조회",
+      "principal": {
+        "role": "npc",
+        "npcId": "harin"
+      },
+      "call": {
+        "name": "get_world_state",
+        "arguments": {
+          "sessionId": "demo-session"
+        }
+      },
+      "result": {
+        "name": "get_world_state",
+        "outcome": {
+          "kind": "ok",
+          "value": {
+            "caseId": "case-01",
+            "locationId": "cafe",
+            "locationName": "하린의 카페",
+            "gameMinute": 851,
+            "residentIds": ["harin"],
+            "stateVersion": 5
+          }
+        }
+      },
+      "note": "NPC는 규칙 일정에 따른 자기 위치를 기준으로 받는다. 조사관 위치와 다른 장소 주민은 포함하지 않는다."
+    },
+    {
+      "name": "조사관의 확보 증거 목록",
+      "principal": {
+        "role": "investigator"
+      },
+      "call": {
+        "name": "get_accessible_evidence",
+        "arguments": {
+          "sessionId": "demo-session"
+        }
+      },
+      "result": {
+        "name": "get_accessible_evidence",
+        "outcome": {
+          "kind": "ok",
+          "value": {
+            "evidence": [
+              {
+                "id": "E01",
+                "title": "도현의 자백서",
+                "source": "강도현 · 접수된 자백서",
+                "eventTime": "전날 18:00경 (진술)",
+                "detail": "도현은 자신이 전날 18시경 구 마을 사무소에서 상대를 숨지게 했다고 진술했다. 자백서에 적힌 시각과 실제 시각이 일치하는지 확인해야 한다."
+              }
+            ]
+          }
+        }
+      },
+      "note": "획득 경로(acquired)는 수첩·화면용 PublicSession에만 있고 도구 결과는 EvidenceView만 담는다."
+    },
+    {
+      "name": "미획득 증거 단건 조회",
+      "principal": {
+        "role": "investigator"
+      },
+      "call": {
+        "name": "get_accessible_evidence",
+        "arguments": {
+          "sessionId": "demo-session",
+          "evidenceId": "E04"
+        }
+      },
+      "result": {
+        "name": "get_accessible_evidence",
+        "outcome": {
+          "kind": "error",
+          "error": {
+            "code": "EVIDENCE_NOT_ACQUIRED",
+            "message": "이 수사에서 확보한 증거만 볼 수 있습니다."
+          }
+        }
+      },
+      "note": "존재하지 않는 ID와 아직 볼 수 없는 ID는 같은 코드로 거절한다."
+    },
+    {
+      "name": "공유 승인 전 NPC의 증거 목록",
+      "principal": {
+        "role": "npc",
+        "npcId": "harin"
+      },
+      "call": {
+        "name": "get_accessible_evidence",
+        "arguments": {
+          "sessionId": "demo-session"
+        }
+      },
+      "result": {
+        "name": "get_accessible_evidence",
+        "outcome": {
+          "kind": "ok",
+          "value": {
+            "evidence": []
+          }
+        }
+      },
+      "note": "조사관이 확보한 E01도 공유가 승인되기 전에는 NPC에게 보이지 않는다."
+    },
+    {
+      "name": "미획득 증거 제시",
+      "principal": {
+        "role": "investigator"
+      },
+      "call": {
+        "name": "present_evidence",
+        "arguments": {
+          "sessionId": "demo-session",
+          "requestId": "mcp-1",
+          "npcId": "seoyun",
+          "evidenceId": "E04"
+        }
+      },
+      "result": {
+        "name": "present_evidence",
+        "outcome": {
+          "kind": "ok",
+          "value": {
+            "requestId": "mcp-1",
+            "status": "rejected",
+            "error": {
+              "code": "EVIDENCE_NOT_ACQUIRED",
+              "message": "이 수사에서 확보한 증거만 제시할 수 있습니다."
+            }
+          }
+        }
+      },
+      "note": "게임 규칙상 거절은 HTTP POST /api/actions와 같은 ActionResult로 돌려준다. MCP 전송 시 isError: true."
+    },
+    {
+      "name": "NPC의 조사관 전용 도구 호출",
+      "principal": {
+        "role": "npc",
+        "npcId": "harin"
+      },
+      "call": {
+        "name": "present_evidence",
+        "arguments": {
+          "sessionId": "demo-session",
+          "requestId": "mcp-2",
+          "npcId": "seoyun",
+          "evidenceId": "E01"
+        }
+      },
+      "result": {
+        "name": "present_evidence",
+        "outcome": {
+          "kind": "error",
+          "error": {
+            "code": "FORBIDDEN",
+            "message": "이 도구를 사용할 권한이 없습니다."
+          }
+        }
+      },
+      "note": "호출 주체는 인자가 아니라 전송 문맥의 인증 정보로 판단한다."
+    },
+    {
+      "name": "다른 세션 조회",
+      "principal": {
+        "role": "investigator"
+      },
+      "call": {
+        "name": "get_world_state",
+        "arguments": {
+          "sessionId": "old-session"
+        }
+      },
+      "result": {
+        "name": "get_world_state",
+        "outcome": {
+          "kind": "error",
+          "error": {
+            "code": "SESSION_MISMATCH",
+            "message": "조사 세션이 바뀌었습니다. 현재 기록을 다시 불러오세요."
+          }
+        }
+      }
+    }
+  ]
+}
