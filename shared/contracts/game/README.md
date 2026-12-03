@@ -2,13 +2,12 @@
 
 B(윤청우)가 작성하는 게임 세션·시간·증거·행동·게임 도구·화면 계약 예시다. 형식은 A(김민경)가 작성한 [공통 계약 초안](../npc/README.md)의 JSON Schema를 그대로 사용하고, 이 폴더는 게임 서버가 실제로 주고받는 값을 보여 준다. 공동 계약 확정(TodoList 1-20)은 별도로 기록한다.
 
-| 파일                                              | 내용                                                                                           | 검증할 형식                                 |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| [session-new.json](examples/session-new.json)     | 새 세션의 공개 상태. 시작·마을·조사·대화 화면(#24·#8)이 읽는 기준                              | `game#/$defs/PublicSession`                 |
-| [http-actions.json](examples/http-actions.json)   | `POST /api/actions`의 요청·HTTP 상태·결과와 단계별 시각·상태 버전·이벤트                       | `game#/$defs/ActionRequest`, `ActionResult` |
-| [game-tools.json](examples/game-tools.json)       | 게임 MCP 도구의 호출 주체별 호출·결과와 권한 거절                                              | `mcp#/$defs/Call`, `mcp#/$defs/Result`      |
-| [최종 추리·엔딩](../npc/examples/deduction.json)  | A가 작성한 네 엔딩과 미획득 근거 거절. 게임 측 판정 예시로 함께 사용한다                       | `game#/$defs/ActionRequest`, `Verdict`      |
-| [저장·복원 제안](session-persistence-proposal.md) | 게임 저장본 v1과 NPC 저장본 v2를 각자 유지하며 한 트랜잭션으로 저장·복원하는 B 제안(A 검토 전) | 해당 없음                                   |
+| 파일                                             | 내용                                                                     | 검증할 형식                                 |
+| ------------------------------------------------ | ------------------------------------------------------------------------ | ------------------------------------------- |
+| [session-new.json](examples/session-new.json)    | 새 세션의 공개 상태. 시작·마을·조사·대화 화면(#24·#8)이 읽는 기준        | `game#/$defs/PublicSession`                 |
+| [http-actions.json](examples/http-actions.json)  | `POST /api/actions`의 요청·HTTP 상태·결과와 단계별 시각·상태 버전·이벤트 | `game#/$defs/ActionRequest`, `ActionResult` |
+| [game-tools.json](examples/game-tools.json)      | 게임 MCP 도구의 호출 주체별 호출·결과와 권한 거절                        | `mcp#/$defs/Call`, `mcp#/$defs/Result`      |
+| [최종 추리·엔딩](../npc/examples/deduction.json) | A가 작성한 네 엔딩과 미획득 근거 거절. 게임 측 판정 예시로 함께 사용한다 | `game#/$defs/ActionRequest`, `Verdict`      |
 
 ## 출처와 기존 작업
 
@@ -29,5 +28,4 @@ B(윤청우)가 작성하는 게임 세션·시간·증거·행동·게임 도�
 
 - TodoList 1-19: 게임 도구 Mock과 예시 회귀 검사는 #53 병합 후 `game/server`에 추가한다. 현재 예시는 `shared/contracts/npc/schemas`로 한 로컬 스키마 검증 43건을 통과했다.
 - TodoList 1-20(공동): E01 외 증거 9종↔16종 매핑, 보호 자료 공개 범위, 도구 결과의 MCP 전송 형식, 운영 버전 필드를 A와 함께 확정한다.
-- TodoList 1-20(공동): 게임 상태와 NPC 상태의 함께 저장·복원 방식은 [B 제안](session-persistence-proposal.md)을 A가 검토한 뒤 확정한다.
 - 실제 MCP 서버 등록·전송은 #12, NPC 도구 연동은 #14에서 검증한다. 이 폴더의 MCP 예시는 계약 예시이며 실제 MCP 호출 결과가 아니다.
