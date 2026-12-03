@@ -164,11 +164,17 @@ class GameSession:
         ]
 
     def _visible_objects(self, place: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+        """확보한 증거로 열린 조사 대상만 돌려준다. 잠긴 대상은 존재 여부도 드러내지 않는다."""
         acquired = self._state["evidence"]
+
+        def has_all(ids: Any) -> bool:
+            return all(item in acquired for item in ids)
+
         return [
             obj
             for obj in place["objects"]
-            if all(item in acquired for item in obj.get("requires", ()))
+            if has_all(obj.get("requires", ()))
+            and (not obj.get("requiresAny") or any(has_all(group) for group in obj["requiresAny"]))
         ]
 
     def public_state(self) -> dict[str, Any]:
@@ -297,12 +303,22 @@ class GameSession:
         target = next((obj for obj in self._visible_objects(place) if obj["id"] == object_id), None)
         if target is None:
             return _rejected("UNAVAILABLE")
+        evidence_id = target.get("evidenceId")
         result = {"status": "accepted", "title": target["label"], "message": target["detail"]}
+        if evidence_id is not None:
+            result["evidenceId"] = evidence_id
         if object_id in self._state["inspected"]:
             return result
         self._state["inspected"].append(object_id)
         self._advance("inspect")
-        event = self._log("inspect", object_id, f"{target['label']} 확인", request_id)
+        text = f"{target['label']} 확인"
+        # 다른 경로로 이미 확보한 증거는 다시 등록하지 않고 최초 획득 출처를 보존한다.
+        new_evidence = evidence_id is not None and evidence_id not in self._state["evidence"]
+        if new_evidence:
+            text += f" · {self.case.evidence[evidence_id]['title']} 확보"
+        event = self._log("inspect", object_id, text, request_id)
+        if new_evidence:
+            self._acquire(evidence_id, event, target["method"])
         return {**result, "eventId": event["eventId"]}
 
     def _interview(
