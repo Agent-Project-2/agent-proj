@@ -1,0 +1,101 @@
+"""#5 게임 측 계약 예시(`shared/contracts/game/examples`)와 실제 서버 동작의 회귀 검사.
+
+예시를 바꾸지 않고 서버 동작이 달라지면 이 검사가 실패한다. 의도한 변경이면 예시와
+계약 README를 함께 고치고 A(김민경)의 검토를 받는다.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+from app.api.routes import COOKIE_NAME
+from app.game.session import GameSession
+from app.main import create_app
+from app.mcp.game_tools import Principal, call_game_tool
+from fastapi.testclient import TestClient
+
+EXAMPLES = Path(__file__).resolve().parents[3] / "shared" / "contracts" / "game" / "examples"
+
+
+def load(name):
+    return json.loads((EXAMPLES / name).read_text(encoding="utf-8"))
+
+
+HTTP = load("http-actions.json")
+TOOLS = load("game-tools.json")
+
+
+def failing_responder(context):
+    raise RuntimeError("응답기 장애 예시")
+
+
+@pytest.fixture(scope="module")
+def played(tmp_path_factory, case):
+    """http-actions.json의 단계를 실제 HTTP 서버로 재생하고 단계별 응답을 돌려준다."""
+    db_path = tmp_path_factory.mktemp("examples") / "game.sqlite3"
+    replies = HTTP["responderReplies"]
+
+    def responder(context):
+        return replies[context["action"]["type"]]
+
+    healthy = create_app(db_path, responder)
+    healthy.state.store.save(GameSession.new(case, HTTP["sessionId"]))
+    broken = create_app(db_path, failing_responder)
+    responses = []
+    with TestClient(healthy) as client, TestClient(broken) as failing:
+        for runner in (client, failing):
+            runner.cookies.set(COOKIE_NAME, HTTP["sessionId"])
+        for step in HTTP["steps"]:
+            runner = client if step["responder"] == "ok" else failing
+            responses.append(runner.post("/api/actions", json=step["request"]))
+        final_state = client.get("/api/session").json()
+    session = healthy.state.store.load(case, HTTP["sessionId"])
+    return responses, final_state, session
+
+
+def test_new_session_example_matches_server(case):
+    example = load("session-new.json")["response"]
+    assert GameSession.new(case, example["sessionId"]).public_state() == example
+
+
+@pytest.mark.parametrize("index", range(len(HTTP["steps"])), ids=[s["name"] for s in HTTP["steps"]])
+def test_http_action_example_matches_server(played, index, contract):
+    step = HTTP["steps"][index]
+    response = played[0][index].json()
+    contract(response, "ActionResponse")
+    expect = step["expect"]
+    state = response["state"]
+    assert played[0][index].status_code == expect["httpStatus"]
+    assert response["result"] == expect["result"]
+    assert {
+        "locationId": state["locationId"],
+        "gameMinute": state["gameMinute"],
+        "stateVersion": state["stateVersion"],
+        "eventIds": [event["eventId"] for event in state["events"]],
+    } == expect["state"]
+
+
+def test_http_final_state_example_matches_server(played):
+    assert played[1] == HTTP["finalState"]
+
+
+def principal(raw):
+    if raw["role"] == "investigator":
+        return Principal.investigator()
+    return Principal.npc(raw["npcId"])
+
+
+@pytest.mark.parametrize(
+    "example", TOOLS["examples"], ids=[example["name"] for example in TOOLS["examples"]]
+)
+def test_game_tool_example_matches_mock(played, example, contract):
+    """도구 예시는 http-actions.json의 최종 상태에서 호출한다. 공개 상태를 바꾸는 예시는 없다.
+
+    규칙상 거절(`present_evidence` 미획득 증거)은 재전송에 대비해 요청 기록에만 남는다.
+    """
+    session = played[2]
+    before = session.public_state()
+    contract(example["call"], "Call", schema="mcp")
+    result = call_game_tool(session, principal(example["principal"]), example["call"])
+    assert result == example["result"]
+    assert session.public_state() == before

@@ -1,0 +1,163 @@
+"""#5 게임 MCP 도구의 계약 Mock(TodoList 1-19).
+
+MCP 전송 없이 같은 프로세스에서 계약 `mcp#/$defs/Call`을 받아 `Result`를 돌려준다.
+실제 게임 세션(GameSession)의 규칙을 그대로 쓰며, 실제 MCP 서버 등록·전송은 #12·#14 범위다.
+
+- 호출 주체(Principal)는 도구 인자가 아니라 인증된 전송 문맥에서 정한다.
+- 권한·세션·형식 오류는 `ToolError`로, 게임 규칙상 거절은 HTTP와 같은 `ActionResult`로 돌려준다.
+- NPC는 규칙 일정에 따른 자기 위치만 본다. 증거 공유 승인(#14·#16) 전에는 증거 목록이 비어 있다.
+- 상태를 바꾸는 도구는 `present_evidence`뿐이다. 호출한 쪽이 세션을 저장한다.
+"""
+
+from dataclasses import dataclass
+from typing import Any
+
+from app.game.schedule import placement_at
+from app.game.session import ERROR_MESSAGES, GameSession, Responder, is_id
+
+TOOL_ARGUMENTS = {
+    "get_world_state": ({"sessionId"}, set()),
+    "get_accessible_evidence": ({"sessionId"}, {"evidenceId"}),
+    "present_evidence": ({"sessionId", "requestId", "npcId", "evidenceId"}, set()),
+}
+# 공통 계약에 있지만 이 Mock이 다루지 않는 도구. 수첩(#6)·NPC 도구(#14)·NPC 행동 요청(#16) 범위다.
+OTHER_CONTRACT_TOOLS = frozenset(
+    {
+        "get_investigation_records",
+        "add_investigation_record",
+        "get_npc_memory",
+        "get_relationship",
+        "send_message",
+        "request_npc_action",
+        "get_action_result",
+    }
+)
+INVESTIGATOR_ONLY = frozenset({"present_evidence"})
+TOOL_ERROR_MESSAGES = {
+    **ERROR_MESSAGES,
+    "FORBIDDEN": "이 도구를 사용할 권한이 없습니다.",
+    "EVIDENCE_NOT_ACQUIRED": "이 수사에서 확보한 증거만 볼 수 있습니다.",
+}
+
+
+@dataclass(frozen=True)
+class Principal:
+    """전송 문맥에서 인증된 호출 주체. role은 investigator 또는 npc다."""
+
+    role: str
+    npc_id: str | None = None
+
+    @classmethod
+    def investigator(cls) -> "Principal":
+        return cls("investigator")
+
+    @classmethod
+    def npc(cls, npc_id: str) -> "Principal":
+        return cls("npc", npc_id)
+
+
+class ToolCallError(Exception):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def _arguments(name: str, call: Any) -> dict[str, str]:
+    arguments = call.get("arguments")
+    required, optional = TOOL_ARGUMENTS[name]
+    if (
+        set(call) != {"name", "arguments"}
+        or not isinstance(arguments, dict)
+        or not required <= set(arguments) <= required | optional
+        or not all(is_id(value) for value in arguments.values())
+    ):
+        raise ToolCallError("INVALID_REQUEST")
+    return arguments
+
+
+def _world_state(session: GameSession, principal: Principal) -> dict[str, Any]:
+    if principal.role == "npc":
+        npc = session.case.resident(principal.npc_id)
+        location_id = placement_at(npc, session.game_minute).location_id
+    else:
+        location_id = session.location_id
+    placements = session.resident_placements()
+    return {
+        "caseId": session.case.case_id,
+        "locationId": location_id,
+        "locationName": session.case.place(location_id)["name"],
+        "gameMinute": session.game_minute,
+        "residentIds": [
+            npc_id
+            for npc_id, placement in placements.items()
+            if placement["locationId"] == location_id
+            and (principal.role == "investigator" or npc_id == principal.npc_id)
+        ],
+        "stateVersion": session.state_version,
+    }
+
+
+def _accessible_evidence(
+    session: GameSession, principal: Principal, evidence_id: str | None
+) -> dict[str, Any]:
+    # 증거 공유 승인 흐름(#14·#16)이 생기기 전에는 NPC가 볼 수 있는 증거가 없다.
+    views = session.evidence_views() if principal.role == "investigator" else []
+    if evidence_id is None:
+        return {"evidence": views}
+    matched = [item for item in views if item["id"] == evidence_id]
+    if not matched:
+        # 존재하지 않는 ID와 아직 볼 수 없는 ID를 구분하지 않는다.
+        raise ToolCallError("EVIDENCE_NOT_ACQUIRED")
+    return {"evidence": matched}
+
+
+def call_game_tool(
+    session: GameSession,
+    principal: Principal,
+    call: Any,
+    responder: Responder | None = None,
+) -> dict[str, Any]:
+    """계약 Call 하나를 처리해 계약 Result를 돌려준다. 예외를 밖으로 던지지 않는다."""
+    name = call.get("name") if isinstance(call, dict) else None
+    if not isinstance(name, str) or name not in TOOL_ARGUMENTS:
+        if isinstance(name, str) and name in OTHER_CONTRACT_TOOLS:
+            return _tool_error(name, "FORBIDDEN")
+        # 계약에 없는 이름은 계약 Result로 표현할 수 없다. MCP 서버의 도구 목록 단계에서 막힌다.
+        return _tool_error(str(name), "INVALID_REQUEST")
+    try:
+        if principal.role == "npc":
+            if session.case.resident(principal.npc_id or "") is None:
+                raise ToolCallError("FORBIDDEN")
+        elif principal.role != "investigator":
+            raise ToolCallError("FORBIDDEN")
+        if name in INVESTIGATOR_ONLY and principal.role != "investigator":
+            raise ToolCallError("FORBIDDEN")
+        arguments = _arguments(name, call)
+        if arguments["sessionId"] != session.session_id:
+            raise ToolCallError("SESSION_MISMATCH")
+
+        if name == "get_world_state":
+            value = _world_state(session, principal)
+        elif name == "get_accessible_evidence":
+            value = _accessible_evidence(session, principal, arguments.get("evidenceId"))
+        else:
+            request = {
+                "sessionId": arguments["sessionId"],
+                "requestId": arguments["requestId"],
+                "action": {
+                    "type": "present_evidence",
+                    "npcId": arguments["npcId"],
+                    "evidenceId": arguments["evidenceId"],
+                },
+            }
+            value = session.act(request, responder)
+    except ToolCallError as exc:
+        return _tool_error(name, exc.code)
+    return {"name": name, "outcome": {"kind": "ok", "value": value}}
+
+
+def _tool_error(name: str, code: str) -> dict[str, Any]:
+    return {
+        "name": name,
+        "outcome": {"kind": "error", "error": {"code": code, "message": TOOL_ERROR_MESSAGES[code]}},
+    }
