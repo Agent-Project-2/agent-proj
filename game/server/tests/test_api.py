@@ -142,3 +142,43 @@ def test_incompatible_snapshot_starts_new_session(db_path):
         client.cookies.set(COOKIE_NAME, "legacy")
         state = client.get("/api/session").json()
         assert state["sessionId"] != "legacy"
+
+
+def test_client_mock_is_served_without_shadowing_api(db_path, tmp_path):
+    client_dir = tmp_path / "client"
+    (client_dir / "src").mkdir(parents=True)
+    (client_dir / "index.html").write_text("<!doctype html><title>무연리</title>", encoding="utf-8")
+    (client_dir / "src" / "app.js").write_text("export {};", encoding="utf-8")
+    with TestClient(create_app(db_path, client_dir=client_dir)) as client:
+        page = client.get("/")
+        assert page.status_code == 200 and "무연리" in page.text
+        assert client.get("/src/app.js").status_code == 200
+        assert client.get("/api/session").json()["caseId"] == "case-01"
+        assert client.get("/missing.js").status_code == 404
+        # 화면 폴더 밖의 서버 데이터는 제공하지 않는다.
+        assert client.get("/../server/app/game/data/case-01.json").status_code == 404
+        assert client.get("/%2e%2e/server/app/game/data/case-01.json").status_code == 404
+
+
+def test_real_client_directory_is_served(db_path):
+    with TestClient(create_app(db_path)) as client:
+        page = client.get("/")
+        assert page.status_code == 200
+        assert '<script type="module" src="/src/casebook.js">' in page.text
+
+
+def test_mock_responder_is_labelled_and_records_interview(db_path):
+    from app.game.mock_responder import mock_responder
+
+    with client_for(db_path, mock_responder) as client:
+        state = client.get("/api/session").json()
+        response = act(client, state, "r-1", {"type": "question", "npcId": "dohyeon", "text": "?"})
+        assert response.status_code == 200
+        assert response.json()["result"]["message"].startswith("[Mock 응답]")
+        presented = act(
+            client,
+            state,
+            "r-2",
+            {"type": "present_evidence", "npcId": "dohyeon", "evidenceId": "E01"},
+        )
+        assert "도현의 자백서" in presented.json()["result"]["message"]
