@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { panSpeed } from "../src/features/investigation/edge-pan.js";
+import {
+  clock,
+  esc,
+  fieldView,
+  interview,
+  notebook,
+  startView,
+  when,
+} from "../src/features/investigation/view.js";
+
+// 서버 회귀 테스트가 실제 GameSession과 대조하는 계약 예시를 화면 입력으로 쓴다.
+const example = JSON.parse(
+  readFileSync(
+    new globalThis.URL("../../../shared/contracts/game/examples/session-new.json", import.meta.url),
+    "utf8",
+  ),
+);
+const fresh = () => structuredClone(example.response);
+const ui = (overrides = {}) => ({
+  page: "map",
+  tab: "evidence",
+  selected: null,
+  npcId: null,
+  intent: "question",
+  draft: "",
+  ...overrides,
+});
+
+test("시각은 일차와 24시간 표기로 바꾼다", () => {
+  assert.equal(clock(540), "09:00");
+  assert.equal(clock(1440 + 75), "01:15");
+  assert.equal(when(1440 + 75), "2일차 · 01:15");
+});
+
+test("화면 문자열은 HTML 특수문자를 이스케이프한다", () => {
+  assert.equal(esc(`<a href="x">'&'</a>`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+  assert.equal(esc(undefined), "");
+});
+
+test("가장자리 이동 속도는 가운데에서 0이고 양끝으로 갈수록 빨라진다", () => {
+  assert.equal(panSpeed(400, 800), 0);
+  assert.equal(panSpeed(-1, 800), 0);
+  assert.equal(panSpeed(0, 800), -460);
+  assert.equal(panSpeed(800, 800), 460);
+  assert.ok(panSpeed(10, 800) < panSpeed(40, 800));
+  assert.ok(panSpeed(5, 30) < 0 && panSpeed(25, 30) > 0, "좁은 화면은 절반 폭을 가장자리로 쓴다");
+});
+
+test("시작 화면은 새 세션과 이어하기를 구분한다", () => {
+  const state = fresh();
+  const html = startView(state);
+  assert.match(html, new RegExp(state.caseTitle));
+  assert.match(html, /수사 시작/);
+  assert.doesNotMatch(html, /새 조사/);
+  state.events.push({ ...state.events[0], id: "extra" });
+  assert.match(startView(state), /조사 이어가기/);
+});
+
+test("마을 지도는 계약 예시의 장소와 주민을 모두 표시한다", () => {
+  const state = fresh();
+  const html = fieldView(state, ui({ selected: state.locationId }));
+  for (const place of state.places) assert.match(html, new RegExp(`data-id="${place.id}"`));
+  for (const npc of state.residents) assert.match(html, new RegExp(`${npc.name} 면담`));
+  assert.match(html, /현장 조사/);
+});
+
+test("현장 화면은 현재 장소의 조사 대상을 버튼으로 낸다", () => {
+  const state = fresh();
+  const place = state.places.find((p) => p.id === state.locationId);
+  const html = fieldView(state, ui({ page: "scene" }));
+  assert.ok(place.objects.length > 0);
+  for (const object of place.objects)
+    assert.match(html, new RegExp(`data-cmd="inspect" data-id="${object.id}"`));
+});
+
+test("수첩은 증거·면담·활동 기록 탭을 낸다", () => {
+  const state = fresh();
+  const html = notebook(state, "evidence");
+  assert.match(html, new RegExp(`확보한 증거 ${state.evidence.length}`));
+  assert.match(html, /면담 기록 0/);
+  for (const e of state.evidence) assert.match(html, new RegExp(`data-id="${e.id}"`));
+  assert.match(notebook(state, "statements"), /아직 면담 기록이 없습니다/);
+});
+
+test("면담 창은 증거 제시 의도에서 확보 증거 목록을 보인다", () => {
+  const state = fresh();
+  const npc = state.residents.find((n) => n.locationId === state.locationId) ?? state.residents[0];
+  state.locationId = npc.locationId;
+  assert.match(interview(state, ui({ npcId: npc.id })), /id="speech-input"/);
+  const html = interview(state, ui({ npcId: npc.id, intent: "present_evidence" }));
+  assert.match(html, /id="evidence-select"/);
+  for (const e of state.evidence) assert.match(html, new RegExp(`value="${e.id}"`));
+});
