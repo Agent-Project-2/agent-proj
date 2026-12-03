@@ -1,0 +1,190 @@
+{
+  "caseId": "case-01",
+  "caseVersion": "case-01-draft-1",
+  "title": "돌아오지 말았어야 할 사람",
+  "village": "무연리",
+  "startLocationId": "square",
+  "startMinute": 840,
+  "initialEvidence": ["E01"],
+  "arrival": {
+    "sourceId": "dispatch",
+    "text": "무연리에 도착해 도현의 자백서를 인계받았다."
+  },
+  "timeCosts": {
+    "travel": 5,
+    "inspect": 3,
+    "interview": 2,
+    "end_interview": 1
+  },
+  "places": [
+    {
+      "id": "square",
+      "name": "무연리 광장",
+      "short": "마을 광장",
+      "art": "square",
+      "summary": "빗물이 고인 감나무 아래, 오래된 실종 전단이 걸려 있다.",
+      "activity": "주민 면담",
+      "x": 48,
+      "y": 56,
+      "residentX": 53,
+      "residentY": 64,
+      "objects": [
+        {
+          "id": "poster",
+          "label": "실종 전단",
+          "x": 17,
+          "y": 55,
+          "detail": "스무 해 전 전단이다. 한지우, 당시 여섯 살. 모서리의 잉크가 바랬다."
+        }
+      ]
+    },
+    {
+      "id": "office",
+      "name": "구 마을 사무소",
+      "short": "구 사무소",
+      "art": "office",
+      "summary": "시신이 발견된 옛 사무소. 보존된 현장에 유류품이 남아 있다.",
+      "activity": "현장 감식",
+      "x": 45,
+      "y": 22,
+      "objects": []
+    },
+    {
+      "id": "archive",
+      "name": "마을 기록관",
+      "short": "기록관",
+      "art": "archive",
+      "summary": "전화 내역과 오래된 수사 자료를 공식 열람본으로 대조한다.",
+      "activity": "공식 자료 조회",
+      "x": 79,
+      "y": 36,
+      "residentX": 73,
+      "residentY": 49,
+      "objects": []
+    },
+    {
+      "id": "cafe",
+      "name": "하린의 카페",
+      "short": "카페",
+      "art": "cafe",
+      "summary": "찻잔을 내려놓은 하린이 창가 자리를 권한다.",
+      "activity": "관계자 면담",
+      "x": 23,
+      "y": 38,
+      "residentX": 28,
+      "residentY": 49,
+      "objects": [
+        {
+          "id": "guestbook",
+          "label": "손님 수첩",
+          "x": 81,
+          "y": 62,
+          "detail": "주문과 찻값을 적어 둔 영업 수첩이다. 손님의 사적인 페이지는 덮어 둔다."
+        },
+        {
+          "id": "counter",
+          "label": "카운터",
+          "x": 60,
+          "y": 51,
+          "detail": "하린이 카운터 뒤에서 밀린 주문을 정리한다. 과거 사건 기록에 관해 물어볼 수 있다."
+        }
+      ]
+    },
+    {
+      "id": "clinic",
+      "name": "무연리 진료소",
+      "short": "진료소",
+      "art": "clinic",
+      "summary": "접수대의 업무 기록에서 전날 근무자의 행적을 확인한다.",
+      "activity": "업무 기록 대조",
+      "x": 80,
+      "y": 72,
+      "residentX": 72,
+      "residentY": 82,
+      "objects": [
+        {
+          "id": "clock",
+          "label": "벽시계",
+          "x": 62,
+          "y": 14,
+          "detail": "벽시계 아래에 교대 근무 시간이 적혀 있다. 업무 시간은 접수대의 열람본에서 대조할 수 있다."
+        }
+      ]
+    }
+  ],
+  "residents": [
+    {
+      "id": "dohyeon",
+      "name": "강도현",
+      "occupation": "수리공",
+      "attitude": "소매 끝을 걷어 올린다.",
+      "portrait": "dohyeon",
+      "opening": "강도현이 손을 멈추고 조사관을 올려다본다.",
+      "schedule": [
+        {
+          "fromMinute": 0,
+          "toMinute": 1440,
+          "locationId": "square",
+          "activity": "손목시계를 손질하는 중"
+        }
+      ]
+    },
+    {
+      "id": "seoyun",
+      "name": "한서윤",
+      "occupation": "기록관",
+      "attitude": "말을 멈추고 만년필을 든다.",
+      "portrait": "seoyun",
+      "opening": "한서윤이 서류철을 덮고 고개를 든다.",
+      "schedule": [
+        {
+          "fromMinute": 0,
+          "toMinute": 1440,
+          "locationId": "archive",
+          "activity": "오래된 서류를 정리하는 중"
+        }
+      ]
+    },
+    {
+      "id": "harin",
+      "name": "윤하린",
+      "occupation": "카페 주인",
+      "attitude": "먼저 빈 의자를 권한다.",
+      "portrait": "harin",
+      "opening": "윤하린이 주문서를 내려놓고 창가 자리를 가리킨다.",
+      "schedule": [
+        {
+          "fromMinute": 0,
+          "toMinute": 1440,
+          "locationId": "cafe",
+          "activity": "손님의 주문을 적는 중"
+        }
+      ]
+    },
+    {
+      "id": "jaehyeon",
+      "name": "이재현",
+      "occupation": "진료소 직원",
+      "attitude": "잠시 생각한 뒤 고개를 든다.",
+      "portrait": "jaehyeon",
+      "opening": "이재현이 업무 일지에서 눈을 떼고 조사관을 맞는다.",
+      "schedule": [
+        {
+          "fromMinute": 0,
+          "toMinute": 1440,
+          "locationId": "clinic",
+          "activity": "업무 일지를 확인하는 중"
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "E01": {
+      "title": "도현의 자백서",
+      "kind": "진술서",
+      "source": "강도현 · 접수된 자백서",
+      "eventTime": "전날 18:00경 (진술)",
+      "detail": "도현은 자신이 전날 18시경 구 마을 사무소에서 상대를 숨지게 했다고 진술했다. 자백서에 적힌 시각과 실제 시각이 일치하는지 확인해야 한다."
+    }
+  }
+}
