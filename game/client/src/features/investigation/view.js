@@ -1,0 +1,199 @@
+export const esc = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/gu,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
+
+export function clock(minute) {
+  const dayMinute = minute % 1440;
+  return [Math.floor(dayMinute / 60), dayMinute % 60]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+}
+
+export function when(minute) {
+  return `${Math.floor(minute / 1440) + 1}일차 · ${clock(minute)}`;
+}
+
+export function button(cmd, label, id = "", kind = "soft") {
+  return `<button type="button" class="${esc(kind)}" data-cmd="${esc(cmd)}" data-id="${esc(id)}">${esc(label)}</button>`;
+}
+
+const motives = {
+  question: "질문",
+  persuade: "설득",
+  promise: "약속",
+  present_evidence: "증거 제시",
+};
+const evidenceShapes = {
+  E01: "page",
+  E02: "clipboard",
+  E03: "badge",
+  E04: "spiral",
+  E05: "ledger",
+  E06: "badge",
+  E07: "file",
+  E08: "letter",
+  E09: "file",
+  E10: "envelope",
+  E11: "tape",
+  E12: "clipboard",
+  E15: "page",
+};
+
+export function art(name, className = "") {
+  return `<span aria-hidden="true" class="specimen ${esc(className)} shape-${esc(evidenceShapes[name] ?? name)}"></span>`;
+}
+
+function person(npc, large = false) {
+  return `<span aria-hidden="true" class="person ${large ? "large" : ""}" data-person="${esc(npc.id)}"><i></i></span>`;
+}
+
+export function dialogHead(title, kicker = "") {
+  return `<header class="dialog-head"><div>${kicker ? `<p class="eyeline">${esc(kicker)}</p>` : ""}<h2 id="sheet-title">${esc(title)}</h2></div><button data-cmd="close" class="close" aria-label="닫기">×</button></header>`;
+}
+
+const current = (state) => state.places.find((p) => p.id === state.locationId);
+
+export function startView(state) {
+  const resumed = state.events.length > 1;
+  return `<section class="arrival"><div class="arrival-document"><p class="eyeline">파견 기록 · 사건 01</p><h1>${esc(state.caseTitle)}</h1><p class="brief">스무 해 전 실종된 아이의 이름으로 한 남자가 돌아왔다. 그가 숨진 다음 날, 무연리에 도착한 조사관에게 자백서 한 장이 건네졌다.</p>
+    <dl class="specs"><div><dt>파견지</dt><dd>무연리</dd></div><div><dt>첫 수사 목표</dt><dd>자백 시각 대조</dd></div></dl>
+    <div class="actions">${button("map", resumed ? "조사 이어가기" : "수사 시작", "", "gold")}${resumed ? button("restart", "새 조사") : ""}</div></div>
+    <div class="arrival-slip"><span class="eyeline">인계 자료</span>${art("E01", "exhibit")}<h2>${esc(state.evidence.find((e) => e.id === "E01")?.title)}</h2><p>기록관에 보관된 통화 내역과 대조한다.</p></div></section>`;
+}
+
+function pin(place, state, selected) {
+  return `<button class="pin ${selected ? "selected" : ""}" style="--x:${place.x}%;--y:${place.y}%" data-cmd="select" data-id="${esc(place.id)}" aria-pressed="${selected}">${place.id === state.locationId ? '<i aria-label="현재 위치"></i>' : ""}${esc(place.short)}</button>`;
+}
+
+function objectPin(object) {
+  return `<button class="hotspot ${object.inspected ? "seen" : ""}" style="--x:${object.x}%;--y:${object.y}%" data-cmd="inspect" data-id="${esc(object.id)}"><span class="object-shape" aria-hidden="true"></span><span>${object.inspected ? "✓ " : ""}${esc(object.label)}</span></button>`;
+}
+
+function residentPin(npc, x, y) {
+  return `<button class="resident-pin" data-cmd="interview" data-id="${esc(npc.id)}" style="--x:${x}%;--y:${y}%" aria-label="${esc(npc.name + " 면담")}">${person(npc)}<span>${esc(npc.name)}</span></button>`;
+}
+
+function fieldPanel(state, ui) {
+  const inside = ui.page === "scene";
+  const place = inside
+    ? current(state)
+    : (state.places.find((p) => p.id === ui.selected) ?? current(state));
+  const residents = state.residents.filter((n) => n.locationId === place.id);
+  const pins = inside
+    ? place.objects.map(objectPin).join("") +
+      residents.map((npc, i) => residentPin(npc, 45 + i * 8, 82)).join("")
+    : state.places.map((p) => pin(p, state, p.id === place.id)).join("") +
+      state.residents
+        .map((n) => {
+          const p = state.places.find((p) => p.id === n.locationId);
+          return residentPin(n, p.residentX ?? p.x + 5, p.residentY ?? p.y + 8);
+        })
+        .join("");
+  const footer = inside
+    ? `<div class="object-list">${place.objects.map((o) => button("inspect", (o.inspected ? "✓ " : "") + o.label, o.id, "small-btn")).join("")}${residents.map((n) => button("interview", n.name + " 면담", n.id, "small-btn")).join("")}</div>`
+    : `<div><p class="eyeline">${place.id === state.locationId ? "현재 위치" : "선택 장소"}</p><h3>${esc(place.name)}</h3><p>${esc(place.summary)}</p></div>${button("enter", place.id === state.locationId ? "현장 조사" : "이동하여 조사", place.id, "gold")}`;
+  return `<section class="panel"><header class="panel-head"><div><p class="eyeline">${inside ? "현장 조사" : "무연리 · 사건 01"}</p><h1>${inside ? esc(place.name) : "마을 지도"}</h1></div>
+     ${inside ? button("map", "마을 지도", "", "text-btn") : `<span class="meta">장소 ${state.places.length}곳</span>`}</header>
+    <div class="viewport ${inside ? "pan" : ""}" id="stage" ${inside ? 'tabindex="0" role="region" aria-label="현장 좌우 탐색"' : ""}>
+      <div class="world ${inside ? "wide" : ""}" data-place="${esc(inside ? place.id : "map")}">
+        <canvas class="layout" aria-hidden="true" width="800" height="320"></canvas>${pins}
+      </div></div>
+    ${inside ? '<p class="pan-hint">화면 양끝에 포인터를 두거나 ← → 키로 현장을 살펴보세요.</p>' : ""}
+    <div class="map-foot">${footer}</div></section>`;
+}
+
+export function fieldView(state, ui) {
+  const latest = state.events.at(-1);
+  const residents = state.residents
+    .map((n) => {
+      const place = state.places.find((p) => p.id === n.locationId);
+      return `<button class="resident" data-cmd="interview" data-id="${esc(n.id)}">${person(n)}<span><strong>${esc(n.name)}</strong><small>${esc(place.short)} · ${esc(n.occupation)}</small><small>${esc(n.activity)}</small></span><span aria-hidden="true">›</span></button>`;
+    })
+    .join("");
+  const presented = state.interviews.dohyeon?.some((t) => t.comparison);
+  const hasCall = state.evidence.some((e) => e.id === "E04");
+  const goal = presented
+    ? "자백서와 통화 기록의 시각을 수첩에서 대조하세요."
+    : hasCall
+      ? "강도현에게 통화 기록을 제시하세요."
+      : "기록관에서 전날의 통화 자료를 확인하세요.";
+  return `<div class="field-grid"><div>${fieldPanel(state, ui)}
+    <section class="recent"><strong>최근 활동</strong><time>${clock(latest.gameMinute)}</time><span>${esc(latest.text)}</span>${button("log", "기록 보기", "", "text-btn")}</section></div>
+    <aside><section class="goal"><p class="eyeline">수사 목표</p><h2>자백의 시각</h2><p>${goal}</p></section><section class="panel"><header class="panel-head"><h2>마을 주민</h2><span class="meta">${state.residents.length}명</span></header>${residents}</section></aside></div>`;
+}
+
+function interviewRecord(state, npc, turn) {
+  const evidence = state.evidence.find((e) => e.id === turn.presentedEvidenceId);
+  const prompt = evidence ? evidence.title : turn.question;
+  const comparison = turn.comparison
+    ?.map((id) => state.evidence.find((e) => e.id === id))
+    .filter(Boolean);
+  const finding = comparison?.length
+    ? `<p class="finding">진술 시각 재검토 · ${comparison.map((e) => esc(e.title) + " " + esc(e.eventTime)).join(" / ")}</p>`
+    : "";
+  return `<article class="record"><header><strong>${esc(npc.name)} · ${esc(motives[turn.intent])}</strong><time>${when(turn.gameMinute)}</time></header>
+    <p class="prompt">${esc(prompt)}</p>${turn.text ? `<p class="answer">${esc(turn.text)}</p>` : "<small>면담 접수 · 응답 문구 미연결</small>"}${finding}</article>`;
+}
+
+export function notebook(state, selectedTab) {
+  const turns = Object.values(state.interviews)
+    .flat()
+    .sort((a, b) => b.gameMinute - a.gameMinute);
+  const tabs = [
+    ["evidence", "확보한 증거", state.evidence.length],
+    ["statements", "면담 기록", turns.length],
+    ["events", "활동 기록", state.events.length],
+  ];
+  let rows;
+  if (selectedTab === "evidence") {
+    rows = state.evidence
+      .map(
+        (e) =>
+          `<button class="note-card" data-cmd="evidence" data-id="${esc(e.id)}">${art(e.id)}<span><small>${esc(e.id)} · ${esc(e.kind)}</small><strong>${esc(e.title)}</strong><small>${esc(e.source)}</small></span><span aria-hidden="true">›</span></button>`,
+      )
+      .join("");
+  } else if (selectedTab === "statements") {
+    rows =
+      turns
+        .map((t) =>
+          interviewRecord(
+            state,
+            state.residents.find((n) => n.id === t.sourceId),
+            t,
+          ),
+        )
+        .join("") || '<p class="empty">아직 면담 기록이 없습니다.</p>';
+  } else {
+    rows = state.events
+      .toReversed()
+      .map(
+        (e) =>
+          `<article class="event"><time>${when(e.gameMinute)}</time><span>${esc(e.text)}</span></article>`,
+      )
+      .join("");
+  }
+  return `<section class="panel notebook"><header class="panel-head"><div><p class="eyeline">무연리 · 사건 01</p><h1>수사 수첩</h1></div>${button("restart", "새 조사")}</header>
+    <nav class="tabs" aria-label="수첩 분류">${tabs.map(([id, title, count]) => `<button data-cmd="tab" data-id="${id}" aria-pressed="${id === selectedTab}">${title} ${count}</button>`).join("")}</nav><div class="notes-body">${rows}</div></section>`;
+}
+
+export function interview(state, ui) {
+  const npc = state.residents.find((n) => n.id === ui.npcId);
+  const turns = state.interviews[npc.id] ?? [];
+  const tabs = Object.entries(motives)
+    .map(
+      ([id, title]) =>
+        `<button type="button" data-cmd="intent" data-id="${id}" aria-pressed="${id === ui.intent}">${title}</button>`,
+    )
+    .join("");
+  const evidenceMode = ui.intent === "present_evidence";
+  const field = evidenceMode
+    ? `<label for="evidence-select">확보한 증거</label><select id="evidence-select" name="evidence" required>${state.evidence.map((e) => `<option value="${esc(e.id)}" ${e.id === ui.selectedEvidenceId ? "selected" : ""}>${esc(e.id)} · ${esc(e.title)}</option>`).join("")}</select>`
+    : `<label for="speech-input">${esc(motives[ui.intent])} 내용</label><input id="speech-input" name="text" maxlength="240" required autocomplete="off" value="${esc(ui.draft)}">`;
+  return `${dialogHead("주민 면담", current(state).name)}
+    <div class="interview-profile">${person(npc, true)}<div><small>${esc(npc.occupation)}</small><h3>${esc(npc.name)}</h3><p>${esc(npc.attitude)}</p></div></div>
+    <section id="transcript" tabindex="0" aria-label="이전 대화">${turns.map((t) => interviewRecord(state, npc, t)).join("") || '<p class="empty">이 주민과의 첫 면담입니다.</p>'}</section>
+    <form id="interview-form"><div class="tabs">${tabs}</div><div class="compose">${field}<button class="gold" type="submit">${evidenceMode ? "제시" : "전송"}</button></div></form>
+    <footer class="dialog-actions">${button("end", "면담 종료")}</footer>`;
+}
