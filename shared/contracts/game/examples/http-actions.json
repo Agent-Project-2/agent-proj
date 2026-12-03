@@ -429,7 +429,29 @@
         "residentX": 73,
         "residentY": 49,
         "residents": ["seoyun"],
-        "objects": []
+        "objects": [
+          {
+            "id": "call",
+            "label": "전화 회신철",
+            "x": 13,
+            "y": 55,
+            "inspected": false
+          },
+          {
+            "id": "old-file",
+            "label": "실종 사건철",
+            "x": 77,
+            "y": 37,
+            "inspected": false
+          },
+          {
+            "id": "death-inquiry",
+            "label": "사망자 조회",
+            "x": 30,
+            "y": 40,
+            "inspected": false
+          }
+        ]
       },
       {
         "id": "cafe",
