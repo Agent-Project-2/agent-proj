@@ -28,6 +28,13 @@
             "x": 17,
             "y": 55,
             "inspected": false
+          },
+          {
+            "id": "dispatch",
+            "label": "수사 서류",
+            "x": 76,
+            "y": 76,
+            "inspected": false
           }
         ]
       },
