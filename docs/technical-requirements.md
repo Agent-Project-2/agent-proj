@@ -24,5 +24,6 @@
 ## 사건 설계와 런타임 근거
 
 - [CASE 01 설계](game-design/cases/case-01/README.md)와 [#5 인계 자료](game-design/cases/case-01/contract-handoff.md)에 사건·장소·증거 ID, NPC 초기 상태, 공개·입증 조건이 기록돼 있다. 실제 필드·이벤트·오류 규격과 계약 확정은 [#5](https://github.com/Agent-Project-2/agent-proj/issues/5)에서 공동 검토한다.
+- 게임 서버의 실제 HTTP·도구 값은 [게임 측 계약 예시](../shared/contracts/game/README.md)에 있고 서버 회귀 검사(`game/server/tests/test_contract_examples.py`)로 확인한다. 서버와 [공통 계약 초안](../shared/contracts/npc/README.md)의 차이, 계약에 있지만 아직 없는 기능, A 쪽 연동(#9·#10·#14·#16)에 영향이 있는 항목은 [서버·계약 차이 정리](../shared/contracts/game/server-contract-gaps.md)에 모았다. 공동 결정(TodoList 1-20) 전의 B 정리다.
 - [#15](https://github.com/Agent-Project-2/agent-proj/issues/15)는 네 가지 기본 엔딩의 서버 판정을 맡고 [#39](https://github.com/Agent-Project-2/agent-proj/issues/39)는 확정 판정 이후 허용된 NPC 문맥에 맞춰 마지막 대사와 실패 대체를 제공한다.
 - [#43](https://github.com/Agent-Project-2/agent-proj/pull/43)의 실모델 호출, 검증용 MCP stdio 조회·상태 변경, Harness Skill 적용은 [ADR 0002](decisions/0002-npc-runtime-validation.md)에 기록돼 있다. 실제 게임 서버 상호운용과 제품의 Skill 적용은 별도 검증 범위다.
