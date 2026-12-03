@@ -40,7 +40,7 @@ ai-detective-game/
 
 ## 게임 서버 실행 (#7 진행 중)
 
-B(윤청우)의 게임 서버는 `game/server`에 있다. 세션 생성·조회·초기화, SQLite 저장·복원, 이동·시간·이벤트, 규칙 기반 NPC 일정과 행동 검증을 제공한다. 화면(#24)·조사와 증거(#6)·NPC 응답(#10) 연동은 후속 작업이다. [uv](https://docs.astral.sh/uv/)와 Python 3.12가 필요하다.
+B(윤청우)의 게임 서버는 `game/server`에 있다. 세션 생성·조회·초기화, SQLite 저장·복원, 이동·시간·이벤트, 규칙 기반 NPC 일정과 행동 검증, 현장 조사·기록관 조회의 증거 획득과 단서 해금(#6)을 제공한다. 수첩 기록(#6), 화면(#24), NPC 응답(#10)과 NPC 자발적 증거 제공(#16) 연동은 후속 작업이다. [uv](https://docs.astral.sh/uv/)와 Python 3.12가 필요하다.
 
 ```sh
 uv sync --project game/server --locked
