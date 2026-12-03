@@ -5,7 +5,9 @@
   "village": "무연리",
   "startLocationId": "square",
   "startMinute": 840,
-  "initialEvidence": ["E01"],
+  "initialEvidence": [
+    "E01"
+  ],
   "arrival": {
     "sourceId": "dispatch",
     "text": "무연리에 도착해 도현의 자백서를 인계받았다."
@@ -37,10 +39,10 @@
           "detail": "스무 해 전 전단이다. 한지우, 당시 여섯 살. 모서리의 잉크가 바랬다."
         },
         {
-          "id": "dispatch-file",
-          "label": "파견 자료",
-          "x": 58,
-          "y": 70,
+          "id": "dispatch",
+          "label": "수사 서류",
+          "x": 76,
+          "y": 76,
           "detail": "파견 명령서와 함께 받은 자료철이다. 접수된 자백서를 다시 읽을 수 있다.",
           "evidenceId": "E01",
           "method": "dispatch"
@@ -58,19 +60,19 @@
       "y": 22,
       "objects": [
         {
-          "id": "incident-report",
-          "label": "초동 조사표",
-          "x": 30,
-          "y": 40,
+          "id": "scene-report",
+          "label": "현장 조사표",
+          "x": 32,
+          "y": 52,
           "detail": "현장 조사반이 시신 발견 당일 오전에 작성한 초동 조사표다.",
           "evidenceId": "E02",
           "method": "inspection"
         },
         {
-          "id": "pass-card",
-          "label": "출입증과 유류품 조사표",
-          "x": 52,
-          "y": 64,
+          "id": "pass",
+          "label": "떨어진 출입증",
+          "x": 90,
+          "y": 43,
           "detail": "현장에서 수거한 출입증과, 소유자 확인 경위를 적은 유류품 조사표다.",
           "evidenceId": "E03",
           "method": "inspection"
@@ -78,31 +80,35 @@
         {
           "id": "id-papers",
           "label": "신분 서류",
-          "x": 70,
-          "y": 52,
+          "x": 15,
+          "y": 62,
           "detail": "사망자 소지품의 신분 서류다. 발급기관 정보와 대조한 회신이 붙어 있다.",
           "evidenceId": "E06",
           "method": "official_record"
         },
         {
           "id": "envelope",
-          "label": "출입증 옆 봉투",
-          "x": 58,
-          "y": 70,
+          "label": "접힌 봉투",
+          "x": 54,
+          "y": 68,
           "detail": "출입증이 놓였던 자리 옆에서 봉투가 나왔다.",
           "evidenceId": "E10",
           "method": "inspection",
-          "requires": ["E03"]
+          "requires": [
+            "E03"
+          ]
         },
         {
-          "id": "recorder",
-          "label": "휴대용 녹음기",
-          "x": 40,
-          "y": 72,
+          "id": "tape",
+          "label": "책상 옆 녹음기",
+          "x": 73,
+          "y": 60,
           "detail": "유류품 목록에 있는 휴대용 녹음기다. 원본과 연결된 공인 녹취를 함께 열람한다.",
           "evidenceId": "E11",
           "method": "inspection",
-          "requires": ["E02"]
+          "requires": [
+            "E02"
+          ]
         }
       ]
     },
@@ -119,19 +125,19 @@
       "residentY": 49,
       "objects": [
         {
-          "id": "call-log",
-          "label": "통화 회신철",
-          "x": 22,
-          "y": 44,
+          "id": "call",
+          "label": "전화 회신철",
+          "x": 13,
+          "y": 55,
           "detail": "외부 수사기관이 보낸 통화 기록 회신철이다.",
           "evidenceId": "E04",
           "method": "official_record"
         },
         {
-          "id": "missing-file",
+          "id": "old-file",
           "label": "실종 사건철",
-          "x": 46,
-          "y": 38,
+          "x": 77,
+          "y": 37,
           "detail": "스무 해 전 실종 사건의 권한 제한 열람본이다.",
           "evidenceId": "E07",
           "method": "official_record"
@@ -139,62 +145,80 @@
         {
           "id": "death-inquiry",
           "label": "사망자 조회",
-          "x": 70,
-          "y": 44,
+          "x": 30,
+          "y": 40,
           "detail": "이미 회수된 소지품의 공식 대조 회신을 조회한다.",
           "evidenceId": "E06",
           "method": "official_record"
         },
         {
-          "id": "clinic-reply",
-          "label": "진료소 공식 회신",
-          "x": 30,
-          "y": 64,
+          "id": "clinic-copy",
+          "label": "진료소 회신",
+          "x": 74,
+          "y": 58,
           "detail": "통화 시각과 맞춰 요청한 진료소 근무 회신이다.",
           "evidenceId": "E05",
           "method": "official_record",
-          "requires": ["E04"]
+          "requires": [
+            "E04"
+          ]
         },
         {
           "id": "forensic-reply",
           "label": "추가 감식 회신",
-          "x": 54,
-          "y": 64,
+          "x": 46,
+          "y": 62,
           "detail": "초동 조사표를 근거로 요청한 현장·의료 재검토 회신이다.",
           "evidenceId": "E12",
           "method": "official_record",
-          "requires": ["E02"]
+          "requires": [
+            "E02"
+          ]
         },
         {
           "id": "trial-statement",
           "label": "공판 진술서",
-          "x": 62,
-          "y": 30,
+          "x": 90,
+          "y": 28,
           "detail": "실종 사건철에 묶인 아동 진술서와 공판 인용이다.",
           "evidenceId": "E15",
           "method": "official_record",
-          "requires": ["E07"]
+          "requires": [
+            "E07"
+          ]
         },
         {
-          "id": "letter-archive",
-          "label": "보존 서신 조회",
-          "x": 78,
-          "y": 62,
+          "id": "letter-copy",
+          "label": "승인된 편지 사본",
+          "x": 64,
+          "y": 69,
           "detail": "사건철의 이름과 협박 편지의 내용을 근거로 보존 서신을 조회한다.",
           "evidenceId": "E08",
           "method": "official_record",
-          "requires": ["E07", "E10"]
+          "requires": [
+            "E07",
+            "E10"
+          ]
         },
         {
           "id": "protection-inquiry",
           "label": "보호기관 조회",
-          "x": 86,
-          "y": 40,
+          "x": 90,
+          "y": 68,
           "detail": "사건철과 대조 근거를 붙여 보호기관에 관련 부분만 조회한다.",
           "evidenceId": "E09",
           "method": "official_record",
-          "requires": ["E07"],
-          "requiresAny": [["E08"], ["E06"]]
+          "requires": [
+            "E07"
+          ],
+          "requiresAny": [
+            [
+              "E08"
+            ],
+            [
+              "E06"
+            ]
+          ]
         }
       ]
     },
@@ -246,10 +270,10 @@
           "detail": "벽시계 아래에 교대 근무 시간이 적혀 있다. 업무 시간은 접수대의 열람본에서 대조할 수 있다."
         },
         {
-          "id": "clinic-ledger",
-          "label": "접수대 업무 기록",
-          "x": 40,
-          "y": 60,
+          "id": "duty",
+          "label": "근무 일지 열람본",
+          "x": 80,
+          "y": 50,
           "detail": "진료소 접수대의 업무용 열람본이다.",
           "evidenceId": "E05",
           "method": "inspection"

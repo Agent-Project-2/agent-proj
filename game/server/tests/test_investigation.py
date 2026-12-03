@@ -46,7 +46,7 @@ def visible(session):
 
 def test_site_inspection_acquires_evidence_with_route(act, session, contract):
     act("travel", "office")
-    result = act("inspect", "incident-report")
+    result = act("inspect", "scene-report")
 
     assert result["evidenceId"] == "E02"
     assert result["message"]
@@ -54,7 +54,7 @@ def test_site_inspection_acquires_evidence_with_route(act, session, contract):
     assert acquired["title"] == "초동 사망 조사 기록"
     assert acquired["acquired"] == {
         "eventId": result["eventId"],
-        "sourceId": "incident-report",
+        "sourceId": "scene-report",
         "locationId": "office",
         "gameMinute": 848,
         "method": "inspection",
@@ -65,26 +65,26 @@ def test_site_inspection_acquires_evidence_with_route(act, session, contract):
 
 def test_archive_records_use_official_record_method(act, session):
     act("travel", "archive")
-    act("inspect", "call-log")
+    act("inspect", "call")
     assert evidence(session)["E04"]["acquired"]["method"] == "official_record"
 
 
 def test_locked_clue_is_hidden_until_requirement_is_met(act, session):
     act("travel", "office")
-    assert "recorder" not in visible(session)
+    assert "tape" not in visible(session)
     before = (session.game_minute, session.state_version)
-    assert act("inspect", "recorder")["error"]["code"] == "UNAVAILABLE"
+    assert act("inspect", "tape")["error"]["code"] == "UNAVAILABLE"
     assert (session.game_minute, session.state_version) == before
 
-    act("inspect", "incident-report")
-    assert "recorder" in visible(session)
-    assert act("inspect", "recorder")["evidenceId"] == "E11"
+    act("inspect", "scene-report")
+    assert "tape" in visible(session)
+    assert act("inspect", "tape")["evidenceId"] == "E11"
     assert "E11" in evidence(session)
 
 
 def test_alternative_requirements_unlock_protection_inquiry(act, session):
     act("travel", "archive")
-    act("inspect", "missing-file")
+    act("inspect", "old-file")
     assert "protection-inquiry" not in visible(session)
     act("inspect", "death-inquiry")
     assert "protection-inquiry" in visible(session)
@@ -93,14 +93,14 @@ def test_alternative_requirements_unlock_protection_inquiry(act, session):
 
 def test_letter_archive_needs_both_case_file_and_threat_letter(act, session):
     act("travel", "archive")
-    act("inspect", "missing-file")
-    assert "letter-archive" not in visible(session)
+    act("inspect", "old-file")
+    assert "letter-copy" not in visible(session)
     act("travel", "office")
-    act("inspect", "pass-card")
+    act("inspect", "pass")
     act("inspect", "envelope")
     act("travel", "archive")
-    assert "letter-archive" in visible(session)
-    act("inspect", "letter-archive")
+    assert "letter-copy" in visible(session)
+    act("inspect", "letter-copy")
     assert "E08" in evidence(session)
     # E08로 보호기관 조회의 다른 조건도 열린다.
     assert "protection-inquiry" in visible(session)
@@ -108,9 +108,9 @@ def test_letter_archive_needs_both_case_file_and_threat_letter(act, session):
 
 def test_repeat_inspection_does_not_duplicate_evidence_or_time(act, session):
     act("travel", "office")
-    first = act("inspect", "pass-card")
+    first = act("inspect", "pass")
     state = (session.game_minute, session.state_version, len(evidence(session)))
-    again = act("inspect", "pass-card")
+    again = act("inspect", "pass")
     assert again["evidenceId"] == "E03" and "eventId" not in again
     assert (session.game_minute, session.state_version, len(evidence(session))) == state
     assert evidence(session)["E03"]["acquired"]["eventId"] == first["eventId"]
@@ -118,12 +118,12 @@ def test_repeat_inspection_does_not_duplicate_evidence_or_time(act, session):
 
 def test_same_evidence_from_another_route_keeps_first_acquisition(act, session):
     act("travel", "clinic")
-    act("inspect", "clinic-ledger")
+    act("inspect", "duty")
     first = copy.deepcopy(evidence(session)["E05"])
 
     act("travel", "archive")
-    act("inspect", "call-log")
-    result = act("inspect", "clinic-reply")
+    act("inspect", "call")
+    result = act("inspect", "clinic-copy")
     assert result["evidenceId"] == "E05"
     assert evidence(session)["E05"] == first
     assert [item for item in session.public_state()["evidence"] if item["id"] == "E05"] == [first]
@@ -131,7 +131,7 @@ def test_same_evidence_from_another_route_keeps_first_acquisition(act, session):
 
 
 def test_dispatch_file_rereads_initial_confession(act, session):
-    result = act("inspect", "dispatch-file")
+    result = act("inspect", "dispatch")
     assert result["evidenceId"] == "E01"
     assert evidence(session)["E01"]["acquired"]["method"] == "dispatch"
 
@@ -143,7 +143,7 @@ def test_replayed_inspection_does_not_acquire_twice(session):
         "action": {"type": "travel", "locationId": "archive"},
     }
     session.act(payload)
-    inspect = {**payload, "requestId": "r-2", "action": {"type": "inspect", "objectId": "call-log"}}
+    inspect = {**payload, "requestId": "r-2", "action": {"type": "inspect", "objectId": "call"}}
     first = session.act(inspect)
     again = session.act(inspect)
     assert again == {**first, "replayed": True}
@@ -154,16 +154,16 @@ def test_uncooperative_official_route_reaches_true_evidence(act, session):
     """모든 NPC가 비협조해도(응답기 없이) 공식 경로로 True 판정 근거를 모은다."""
     route = [
         ("travel", "office"),
-        ("inspect", "incident-report"),
-        ("inspect", "pass-card"),
-        ("inspect", "recorder"),
+        ("inspect", "scene-report"),
+        ("inspect", "pass"),
+        ("inspect", "tape"),
         ("travel", "archive"),
-        ("inspect", "call-log"),
+        ("inspect", "call"),
         ("inspect", "death-inquiry"),
-        ("inspect", "missing-file"),
+        ("inspect", "old-file"),
         ("inspect", "protection-inquiry"),
         ("inspect", "forensic-reply"),
-        ("inspect", "clinic-reply"),
+        ("inspect", "clinic-copy"),
     ]
     for action_type, target in route:
         assert act(action_type, target)["status"] == "accepted"
@@ -186,10 +186,10 @@ def test_public_state_hides_case_only_fields_and_unacquired_evidence(act, sessio
 
 def test_snapshot_restores_evidence_and_unlocks(act, session, case):
     act("travel", "office")
-    act("inspect", "incident-report")
+    act("inspect", "scene-report")
     restored = GameSession.from_snapshot(case, session.to_snapshot())
     assert restored.public_state() == session.public_state()
-    assert "recorder" in visible(restored)
+    assert "tape" in visible(restored)
 
 
 def load_raw():
@@ -215,7 +215,7 @@ def office_object(raw, object_id):
 )
 def test_invalid_object_evidence_data_is_rejected(change, message):
     raw = load_raw()
-    change(office_object(raw, "recorder"))
+    change(office_object(raw, "tape"))
     with pytest.raises(CaseDataError, match=message):
         parse_case(raw)
 

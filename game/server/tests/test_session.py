@@ -48,7 +48,7 @@ def test_public_state_lists_observable_residents_and_only_current_objects(sessio
     places = {place["id"]: place for place in state["places"]}
     assert places["square"]["residents"] == ["dohyeon"]
     assert places["office"]["residents"] == []
-    assert [obj["id"] for obj in places["square"]["objects"]] == ["poster", "dispatch-file"]
+    assert [obj["id"] for obj in places["square"]["objects"]] == ["poster", "dispatch"]
     assert all(place["objects"] == [] for key, place in places.items() if key != "square")
 
 
