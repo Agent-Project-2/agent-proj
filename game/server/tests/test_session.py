@@ -48,7 +48,7 @@ def test_public_state_lists_observable_residents_and_only_current_objects(sessio
     places = {place["id"]: place for place in state["places"]}
     assert places["square"]["residents"] == ["dohyeon"]
     assert places["office"]["residents"] == []
-    assert [obj["id"] for obj in places["square"]["objects"]] == ["poster"]
+    assert [obj["id"] for obj in places["square"]["objects"]] == ["poster", "dispatch-file"]
     assert all(place["objects"] == [] for key, place in places.items() if key != "square")
 
 
@@ -89,9 +89,13 @@ def test_inspect_object_once_and_reinspect_without_new_event(session):
     assert again["message"] == first["message"]
     assert session.game_minute == 843
     square = session.public_state()["places"][0]
-    assert square["objects"] == [
-        {"id": "poster", "label": "실종 전단", "x": 17, "y": 55, "inspected": True}
-    ]
+    assert square["objects"][0] == {
+        "id": "poster",
+        "label": "실종 전단",
+        "x": 17,
+        "y": 55,
+        "inspected": True,
+    }
 
 
 def test_inspect_object_at_other_place_is_unavailable(session):

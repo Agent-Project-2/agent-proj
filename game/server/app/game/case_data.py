@@ -12,6 +12,8 @@ from typing import Any, Mapping
 
 DATA_DIR = Path(__file__).with_name("data")
 MINUTES_PER_DAY = 1440
+# 계약 EvidenceAcquisition.method 중 조사 대상이 쓰는 값. 자발적 제공은 NPC 행동 요청(#16)으로 처리한다.
+ACQUISITION_METHODS = frozenset({"dispatch", "inspection", "official_record"})
 
 
 @dataclass(frozen=True)
@@ -80,6 +82,27 @@ def _check_schedule(resident_id: str, slots: list[ScheduleSlot], place_ids: set[
         raise CaseDataError(f"{resident_id}: 일정이 하루 끝까지 이어지지 않습니다.")
 
 
+def _check_object(obj: Mapping[str, Any], evidence: Mapping[str, Any]) -> None:
+    """조사 대상의 증거·획득 방식·해금 조건이 사건 정의와 맞는지 확인한다."""
+    groups = [obj.get("requires", []), *obj.get("requiresAny", [])]
+    if "requiresAny" in obj and not obj["requiresAny"]:
+        raise CaseDataError(f"{obj['id']}: requiresAny가 비어 있습니다.")
+    unknown = [item for group in groups for item in group if item not in evidence]
+    if unknown:
+        raise CaseDataError(f"{obj['id']}: 정의되지 않은 해금 증거 {unknown}")
+    evidence_id = obj.get("evidenceId")
+    if evidence_id is None:
+        if "method" in obj:
+            raise CaseDataError(f"{obj['id']}: 증거 없는 대상에 획득 방식이 있습니다.")
+        return
+    if evidence_id not in evidence:
+        raise CaseDataError(f"{obj['id']}: 정의되지 않은 증거 {evidence_id}")
+    if obj.get("method") not in ACQUISITION_METHODS:
+        raise CaseDataError(f"{obj['id']}: 획득 방식이 올바르지 않습니다.")
+    if any(evidence_id in group for group in groups):
+        raise CaseDataError(f"{obj['id']}: 자기 증거를 해금 조건으로 쓸 수 없습니다.")
+
+
 def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
     place_ids = {place["id"] for place in raw["places"]}
     if len(place_ids) != len(raw["places"]):
@@ -92,6 +115,9 @@ def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
     missing = [item for item in raw["initialEvidence"] if item not in raw["evidence"]]
     if missing:
         raise CaseDataError(f"초기 증거 정의가 없습니다: {missing}")
+    for place in raw["places"]:
+        for obj in place["objects"]:
+            _check_object(obj, raw["evidence"])
 
     residents = []
     for npc in raw["residents"]:
