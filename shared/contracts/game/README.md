@@ -29,4 +29,4 @@ B(윤청우)가 작성하는 게임 세션·시간·증거·행동·게임 도�
 
 - TodoList 1-19: 게임 도구 Mock은 `game/server/app/mcp/game_tools.py`, 예시 회귀 검사는 `game/server/tests/test_contract_examples.py`에 있다([PR #56](https://github.com/Agent-Project-2/agent-proj/pull/56)). 서버와 공통 계약의 차이·수정 필요 사항은 [server-contract-gaps.md](server-contract-gaps.md)에 따로 정리했다.
 - TodoList 1-20(공동): E01 외 증거 9종↔16종 매핑, 보호 자료 공개 범위, 도구 결과의 MCP 전송 형식, 운영 버전 필드를 A와 함께 확정한다.
-- 실제 MCP 서버 등록·전송은 #12, NPC 도구 연동은 #14에서 검증한다. 이 폴더의 MCP 예시는 계약 예시이며 실제 MCP 호출 결과가 아니다.
+- 실제 MCP 서버는 `game/server/app/mcp/server.py`(#12)다. 이 폴더의 MCP 예시는 계약 예시이며, 실제 stdio 호출 검증은 `game/server/tests/test_mcp_server.py`에 있다. NPC 도구 연동은 #14에서 검증한다.

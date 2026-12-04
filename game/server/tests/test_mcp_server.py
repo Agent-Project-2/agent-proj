@@ -1,0 +1,333 @@
+"""#12 실제 MCP 서버(TodoList 3-8~3-12).
+
+공식 MCP SDK 클라이언트로 `python -m app.mcp.server`를 stdio 하위 프로세스로 띄워 실제 프로토콜
+(initialize → tools/list → tools/call)로 호출한다. 결과는 공통 계약 스키마로 확인하고, 같은 SQLite
+파일을 쓰는 HTTP 서버와 상태가 이어지는지도 본다.
+"""
+
+import asyncio
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from app.api.routes import COOKIE_NAME
+from app.game.session import GameSession
+from app.game.store import SessionStore
+from app.main import create_app
+from app.mcp.server import GRANT_META_KEY, GRANTS_ENV, GrantError, contract_tools, parse_grants
+from fastapi.testclient import TestClient
+from mcp import ClientSession, MCPError, StdioServerParameters, stdio_client
+
+SERVER_DIR = Path(__file__).resolve().parents[1]
+SESSION_ID = "mcp-session"
+TOKENS = {
+    "investigator": "tok-investigator-0001",
+    "harin": "tok-npc-harin-0001",
+    "other": "tok-other-session-0001",
+}
+GRANTS = {
+    TOKENS["investigator"]: {"sessionId": SESSION_ID, "role": "investigator"},
+    TOKENS["harin"]: {"sessionId": SESSION_ID, "role": "npc", "npcId": "harin"},
+    TOKENS["other"]: {"sessionId": "missing-session", "role": "investigator"},
+}
+
+
+@pytest.fixture
+def db_path(tmp_path, case):
+    """E01·E02·E03을 확보하고 기록관에 선 조사관 세션을 미리 저장한다."""
+    path = tmp_path / "game.sqlite3"
+    store = SessionStore(path)
+    session = GameSession.new(case, SESSION_ID)
+    steps = [
+        {"type": "travel", "locationId": "office"},
+        {"type": "inspect", "objectId": "scene-report"},
+        {"type": "inspect", "objectId": "pass"},
+        {"type": "travel", "locationId": "archive"},
+    ]
+    for index, action in enumerate(steps):
+        payload = {"sessionId": SESSION_ID, "requestId": f"setup-{index}", "action": action}
+        assert session.act(payload)["status"] == "accepted"
+    store.save(session)
+    store.close()
+    return path
+
+
+def run_client(db_path, script, *, mock_responder=True):
+    """MCP 서버 프로세스를 띄우고 script(session, call)을 실행한 결과를 돌려준다."""
+    env = {
+        **os.environ,
+        GRANTS_ENV: json.dumps(GRANTS),
+        "GAME_DB_PATH": str(db_path),
+        "GAME_MOCK_RESPONDER": "1" if mock_responder else "0",
+    }
+    parameters = StdioServerParameters(
+        command=sys.executable, args=["-m", "app.mcp.server"], cwd=SERVER_DIR, env=env
+    )
+
+    async def main():
+        async with stdio_client(parameters) as (read, write):
+            async with ClientSession(read, write, read_timeout_seconds=10.0) as session:
+                await session.initialize()
+
+                async def call(name, arguments, who="investigator"):
+                    meta = {GRANT_META_KEY: TOKENS[who]} if who else None
+                    result = await session.call_tool(name, arguments, meta=meta)
+                    return result.is_error, result.structured_content
+
+                return await script(session, call)
+
+    return asyncio.run(main())
+
+
+def stored(case, db_path):
+    store = SessionStore(db_path)
+    try:
+        return store.load(case, SESSION_ID)
+    finally:
+        store.close()
+
+
+def test_tools_list_matches_contract_arguments(db_path):
+    async def script(session, call):
+        return (await session.list_tools()).tools
+
+    tools = {tool.name: tool for tool in run_client(db_path, script)}
+    assert set(tools) == {
+        "get_world_state",
+        "get_accessible_evidence",
+        "present_evidence",
+        "get_investigation_records",
+        "add_investigation_record",
+    }
+    expected = {tool.name: tool.input_schema for tool in contract_tools()}
+    assert {name: tool.input_schema for name, tool in tools.items()} == expected
+
+
+def test_investigator_reads_world_and_evidence_over_mcp(db_path, contract):
+    async def script(session, call):
+        return [
+            await call("get_world_state", {"sessionId": SESSION_ID}),
+            await call("get_accessible_evidence", {"sessionId": SESSION_ID}),
+            await call("get_accessible_evidence", {"sessionId": SESSION_ID, "evidenceId": "E09"}),
+        ]
+
+    world, evidence, hidden = run_client(db_path, script)
+    assert world[0] is False
+    contract(world[1], "WorldState")
+    assert world[1]["locationId"] == "archive"
+    assert evidence[0] is False
+    assert [item["id"] for item in evidence[1]["evidence"]] == ["E01", "E02", "E03"]
+    assert "acquired" not in evidence[1]["evidence"][0]
+    # 미획득 증거는 업무 거절이며 제목·내용을 드러내지 않는다.
+    assert hidden[0] is True
+    assert hidden[1]["code"] == "EVIDENCE_NOT_ACQUIRED"
+    assert "출생" not in json.dumps(hidden[1], ensure_ascii=False)
+
+
+def test_record_tool_writes_once_and_http_sees_it(db_path, case, contract):
+    before = stored(case, db_path).state_version
+    arguments = {
+        "sessionId": SESSION_ID,
+        "requestId": "mcp-note-1",
+        "causationEventId": "ev-4",
+        "record": {
+            "kind": "link",
+            "summary": "출입증과 조사표는 같은 현장에서 나왔다.",
+            "basisRefs": [{"type": "evidence", "id": "E02"}, {"type": "evidence", "id": "E03"}],
+        },
+    }
+
+    async def script(session, call):
+        first = await call("add_investigation_record", arguments)
+        again = await call("add_investigation_record", arguments)
+        listed = await call("get_investigation_records", {"sessionId": SESSION_ID})
+        return first, again, listed
+
+    first, again, listed = run_client(db_path, script)
+    assert first[0] is False
+    contract(first[1], "WriteReceipt", schema="mcp")
+    assert first[1] == {
+        "status": "accepted",
+        "requestId": "mcp-note-1",
+        "eventId": "note-1",
+        "replayed": False,
+    }
+    assert again[1]["replayed"] is True
+    assert [r["id"] for r in listed[1]["records"]].count("note-1") == 1
+    for record in listed[1]["records"]:
+        contract(record, "NotebookRecord")
+
+    # 같은 파일을 쓰는 HTTP 서버에서 MCP 기록이 보이고, 상태 버전은 한 번만 올랐다.
+    assert stored(case, db_path).state_version == before + 1
+    with TestClient(create_app(db_path)) as client:
+        client.cookies.set(COOKIE_NAME, SESSION_ID)
+        ids = [r["id"] for r in client.get("/api/notebook").json()["records"]]
+    assert "note-1" in ids
+
+
+def test_present_evidence_applies_with_responder(db_path, case, contract):
+    async def script(session, call):
+        return await call(
+            "present_evidence",
+            {
+                "sessionId": SESSION_ID,
+                "requestId": "mcp-present",
+                "npcId": "seoyun",
+                "evidenceId": "E02",
+            },
+        )
+
+    is_error, value = run_client(db_path, script)
+    assert is_error is False
+    contract(value, "ActionResult")
+    assert value["status"] == "accepted"
+    assert value["message"].startswith("[Mock 응답]")
+    assert (
+        stored(case, db_path).public_state()["interviews"]["seoyun"][0]["presentedEvidenceId"]
+        == "E02"
+    )
+
+
+def test_responder_failure_is_error_and_not_saved(db_path, case):
+    before = stored(case, db_path).to_snapshot()
+
+    async def script(session, call):
+        return await call(
+            "present_evidence",
+            {
+                "sessionId": SESSION_ID,
+                "requestId": "mcp-fail",
+                "npcId": "seoyun",
+                "evidenceId": "E02",
+            },
+        )
+
+    is_error, value = run_client(db_path, script, mock_responder=False)
+    assert is_error is True
+    assert value["status"] == "failed"
+    assert value["error"]["code"] == "RESPONSE_UNAVAILABLE"
+    assert stored(case, db_path).to_snapshot() == before
+
+
+def test_rule_rejection_is_error_result(db_path):
+    async def script(session, call):
+        return await call(
+            "present_evidence",
+            {
+                "sessionId": SESSION_ID,
+                "requestId": "mcp-unowned",
+                "npcId": "seoyun",
+                "evidenceId": "E09",
+            },
+        )
+
+    is_error, value = run_client(db_path, script)
+    assert is_error is True
+    assert value["status"] == "rejected"
+    assert value["error"]["code"] == "EVIDENCE_NOT_ACQUIRED"
+
+
+def test_permissions_and_session_are_checked_without_leaks(db_path, case):
+    before = stored(case, db_path).to_snapshot()
+
+    async def script(session, call):
+        return {
+            "npc_notebook": await call(
+                "get_investigation_records", {"sessionId": SESSION_ID}, "harin"
+            ),
+            "npc_present": await call(
+                "present_evidence",
+                {"sessionId": SESSION_ID, "requestId": "x", "npcId": "seoyun", "evidenceId": "E01"},
+                "harin",
+            ),
+            "npc_evidence": await call(
+                "get_accessible_evidence", {"sessionId": SESSION_ID}, "harin"
+            ),
+            "npc_world": await call("get_world_state", {"sessionId": SESSION_ID}, "harin"),
+            "no_grant": await call("get_world_state", {"sessionId": SESSION_ID}, None),
+            "other_session_arg": await call("get_world_state", {"sessionId": "someone-else"}),
+            "grant_without_session": await call(
+                "get_world_state", {"sessionId": "missing-session"}, "other"
+            ),
+            "bad_args": await call("get_world_state", {"sessionId": SESSION_ID, "extra": "1"}),
+        }
+
+    results = run_client(db_path, script)
+    codes = {name: value.get("code") for name, (_, value) in results.items()}
+    assert codes["npc_notebook"] == "FORBIDDEN"
+    assert codes["npc_present"] == "FORBIDDEN"
+    assert codes["no_grant"] == "FORBIDDEN"
+    assert codes["other_session_arg"] == "SESSION_MISMATCH"
+    assert codes["grant_without_session"] == "SESSION_MISMATCH"
+    assert codes["bad_args"] == "INVALID_REQUEST"
+    assert all(results[name][0] for name in codes if codes[name])
+    # NPC는 공유 승인 전 증거가 없고, 자기 위치와 자신만 본다.
+    assert results["npc_evidence"][1] == {"evidence": []}
+    assert results["npc_world"][1]["residentIds"] == ["harin"]
+    assert stored(case, db_path).to_snapshot() == before
+
+
+def test_unknown_tool_is_protocol_error(db_path):
+    async def script(session, call):
+        try:
+            await call("delete_case", {"sessionId": SESSION_ID})
+        except MCPError as exc:
+            return exc.message
+        return None
+
+    assert run_client(db_path, script) == "unknown_tool"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "not json",
+        "{}",
+        json.dumps({"short": {"sessionId": "s", "role": "investigator"}}),
+        json.dumps({"long-enough": {"sessionId": "bad id", "role": "investigator"}}),
+        json.dumps({"long-enough": {"sessionId": "s", "role": "npc"}}),
+        json.dumps({"long-enough": {"sessionId": "s", "role": "admin"}}),
+        json.dumps({"long-enough": {"sessionId": "s", "role": "investigator", "npcId": "harin"}}),
+    ],
+)
+def test_invalid_grants_are_refused(raw):
+    with pytest.raises(GrantError):
+        parse_grants(raw)
+
+
+def test_server_refuses_to_start_without_grants(db_path):
+    env = {**os.environ, "GAME_DB_PATH": str(db_path)}
+    env.pop(GRANTS_ENV, None)
+    done = subprocess.run(
+        [sys.executable, "-m", "app.mcp.server"],
+        cwd=SERVER_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert done.returncode != 0
+    assert GRANTS_ENV in done.stderr
+
+
+def test_exclusive_transaction_rolls_back_on_error(db_path, case):
+    """도구 처리 중 예외가 나면 저장하지 않는다. 다른 프로세스의 갱신도 덮어쓰지 않는다."""
+    store = SessionStore(db_path)
+    before = store.load(case, SESSION_ID).to_snapshot()
+    with pytest.raises(RuntimeError), store.exclusive():
+        session = store.load(case, SESSION_ID)
+        session.act(
+            {
+                "sessionId": SESSION_ID,
+                "requestId": "rollback",
+                "action": {"type": "travel", "locationId": "cafe"},
+            }
+        )
+        store.save(session)
+        raise RuntimeError("처리 중 장애")
+    assert store.load(case, SESSION_ID).to_snapshot() == before
+    store.close()

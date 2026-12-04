@@ -60,7 +60,7 @@ def create_router(
     @router.get("/session")
     def get_session(request: Request) -> JSONResponse:
         """현재 세션을 복원한다. 쿠키가 없거나 복원할 수 없으면 새 세션을 시작한다."""
-        with lock:
+        with lock, store.exclusive():
             session = current(request)
             created = session is None
             if created:
@@ -73,7 +73,7 @@ def create_router(
     @router.post("/session")
     def reset_session(request: Request) -> JSONResponse:
         """새 조사: 같은 초기 조건으로 새 세션을 만들고 이전 세션 기록을 지운다."""
-        with lock:
+        with lock, store.exclusive():
             session = start(current(request))
             response = _json(200, session.public_state())
         _set_cookie(response, session.session_id)
@@ -110,7 +110,7 @@ def create_router(
         body, failure = await read_json(request)
         if failure is not None:
             return failure
-        with lock:
+        with lock, store.exclusive():
             session = current(request)
             if session is None:
                 return mismatch()
@@ -150,7 +150,7 @@ def create_router(
         body, failure = await read_json(request)
         if failure is not None:
             return failure
-        with lock:
+        with lock, store.exclusive():
             session = current(request)
             if session is None:
                 return mismatch()
