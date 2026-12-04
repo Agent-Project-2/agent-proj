@@ -6,9 +6,11 @@ import { panSpeed } from "../src/features/investigation/edge-pan.js";
 import {
   clock,
   esc,
+  exteriorArt,
   fieldView,
   interview,
   notebook,
+  sceneArt,
   startView,
   when,
 } from "../src/features/investigation/view.js";
@@ -95,4 +97,18 @@ test("면담 창은 증거 제시 의도에서 확보 증거 목록을 보인다
   const html = interview(state, ui({ npcId: npc.id, intent: "present_evidence" }));
   assert.match(html, /id="evidence-select"/);
   for (const e of state.evidence) assert.match(html, new RegExp(`value="${e.id}"`));
+});
+
+test("sceneArt layers PR #50 reveals only for opened objects", () => {
+  const place = { id: "office", objects: [{ id: "scene-report" }, { id: "tape" }] };
+  const html = sceneArt(place);
+  assert.match(html, /assets\/case-01\/locations\/office\.png/u);
+  assert.match(html, /reveals\/tape\.png/u);
+  assert.doesNotMatch(html, /envelope/u);
+  assert.doesNotMatch(sceneArt({ id: "office", objects: [] }), /reveals/u);
+});
+
+test("exteriorArt uses the square scene for the outdoor square", () => {
+  assert.match(exteriorArt({ id: "square", name: "광장" }), /locations\/square\.png/u);
+  assert.match(exteriorArt({ id: "cafe", name: "카페" }), /exteriors\/cafe\.png/u);
 });
