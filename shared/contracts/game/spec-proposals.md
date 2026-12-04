@@ -149,15 +149,19 @@ A가 먼저 제안하는 편이 맞는 항목은 7절에 보류로 모았다.
 ### 4-3. 커서 조회(NPC 모듈용)
 
 - 요청: `afterSequence`(이 값 초과부터, 처음엔 0), `limit`(기본 50, 최대 200)
-- 응답: `{ "events": [...], "lastSequence": n, "hasMore": bool, "latestSequence": m }`
-  - `lastSequence`: 이번에 돌려준 마지막 순번. 돌려준 이벤트가 없으면 `afterSequence`
+- 응답: `{ "events": [...], "lastSequence": n | null, "nextAfterSequence": k, "hasMore": bool, "latestSequence": m }`
+  - `lastSequence`: 이번에 **돌려준** 마지막 이벤트의 순번. 돌려준 이벤트가 없으면 `null`
+  - `nextAfterSequence`: 서버가 **검사를 마친** 마지막 순번. 돌려준 이벤트와 조회 주체가 볼 수 없어 걸러진 이벤트를 모두 포함한다. 검사한 이벤트가 없으면 `afterSequence`
+  - `hasMore`: `nextAfterSequence < latestSequence`
   - `latestSequence`: 세션 전체의 현재 마지막 순번
-- 조회 주체가 볼 수 있는 이벤트만 돌려준다. 걸러진 이벤트의 순번은 건너뛰지만 커서는 그 순번까지 전진한다. NPC가 어떤 이벤트를 관찰하는지는 7절에서 A와 정한다.
+- 조회 주체가 볼 수 있는 이벤트만 돌려준다. 걸러진 이벤트도 검사한 것으로 보아 `nextAfterSequence`는 그 순번까지 전진한다. NPC가 어떤 이벤트를 관찰하는지는 7절에서 A와 정한다.
+- 소비자는 `lastSequence`가 아니라 `nextAfterSequence`를 저장하고 다음 요청의 `afterSequence`로 보낸다. 빈 페이지(`events`가 빈 배열)에서도 같다. `lastSequence`는 처리 확인·기록용이며 커서로 쓰지 않는다.
+- 예: 커서 10 뒤의 11~12가 모두 볼 수 없는 이벤트이고 최신 순번이 12면 `{ "events": [], "lastSequence": null, "nextAfterSequence": 12, "hasMore": false, "latestSequence": 12 }`를 돌려주고, 소비자는 12를 저장한다.
 - `afterSequence`가 `latestSequence`보다 크면 `STALE_STATE`다. 소비자가 저장한 순번이 게임 상태보다 앞선 경우로, 처리 방법은 7절의 저장·복원 제안에서 정한다.
 
 ### 4-4. 전달 보장
 
-- 최소 1회 전달이다. 소비자는 `eventId`로 중복을 거르고, 처리한 마지막 순번을 자기 상태에 저장한다.
+- 최소 1회 전달이다. 소비자는 `eventId`로 중복을 거르고, 받은 이벤트를 처리한 뒤 응답의 `nextAfterSequence`를 자기 상태에 저장한다.
 - 서버는 같은 이벤트를 두 번 만들지 않는다. A의 NPC 로직은 게임 이벤트를 새로 만들지 않고 서버 이벤트를 근거로 기억을 반영한다(AGENTS.md 구현 경계).
 
 ## 5. 게임 스냅샷 버전
@@ -189,3 +193,4 @@ A가 먼저 제안하는 편이 맞는 항목은 7절에 보류로 모았다.
 4. 4-2: `eventId`를 무작위 값으로 바꾸고 예시를 다시 생성하는 데 동의하는가?
 5. 5절: 게임 스냅샷을 v2로 올리고 v1 저장본을 변환해 읽는 데 동의하는가?
 6. 6절: `contractVersion`의 시작 값과 위치.
+7. 4-3: 커서 조회에서 반환한 마지막 순번(`lastSequence`)과 검사 완료 지점(`nextAfterSequence`)을 나누고, 소비자가 빈 페이지에서도 `nextAfterSequence`를 저장하는 방식에 동의하는가?
