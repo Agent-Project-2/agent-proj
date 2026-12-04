@@ -415,5 +415,194 @@
       "eventTime": "20년 전 (공판)",
       "detail": "열 살 윤하린이 강문식이 아이에게 위해를 가하는 것을 봤다고 서명한 진술서와 공판 인용이다. 진술이 최초 문답과 왜 달라졌는지는 적혀 있지 않다."
     }
+  },
+  "deduction": {
+    "note": "CASE 01 판정 규칙 초안. 주장·정답 ID는 A의 deduction.json 예시, 근거 조합은 docs/game-design/cases/case-01/investigation.md '최종 추리와 기본 엔딩'을 따른다. 오답 선택지 문구는 B 초안이며 TodoList 1-9 공동 검토 대상이다.",
+    "currentClaims": ["culprit", "method", "motive", "victim"],
+    "badCulprit": "dohyeon",
+    "claims": [
+      {
+        "claimType": "culprit",
+        "label": "범인",
+        "question": "박윤재의 마지막 낙상을 일으킨 사람은 누구인가?",
+        "options": [
+          {
+            "id": "dohyeon",
+            "label": "강도현"
+          },
+          {
+            "id": "seoyun",
+            "label": "한서윤"
+          },
+          {
+            "id": "harin",
+            "label": "윤하린"
+          },
+          {
+            "id": "jaehyeon",
+            "label": "이재현"
+          }
+        ],
+        "answer": "harin",
+        "proofs": [["E11", "E12", "E05"]]
+      },
+      {
+        "claimType": "method",
+        "label": "범행 방법",
+        "question": "사망에 이른 경위는 무엇인가?",
+        "options": [
+          {
+            "id": "push-fall",
+            "label": "밀침으로 인한 낙상"
+          },
+          {
+            "id": "blunt-blow",
+            "label": "둔기에 의한 가격"
+          },
+          {
+            "id": "strangle",
+            "label": "목을 조름"
+          },
+          {
+            "id": "solo-fall",
+            "label": "혼자 넘어진 사고"
+          }
+        ],
+        "answer": "push-fall",
+        "proofs": [["E11", "E12", "E05"]]
+      },
+      {
+        "claimType": "motive",
+        "label": "동기",
+        "question": "범인은 왜 그렇게 행동했는가?",
+        "options": [
+          {
+            "id": "prevent-disclosure",
+            "label": "협박 자료 공개를 막으려 함"
+          },
+          {
+            "id": "robbery",
+            "label": "금품을 노림"
+          },
+          {
+            "id": "revenge",
+            "label": "과거 사건에 대한 복수"
+          },
+          {
+            "id": "old-quarrel",
+            "label": "오래된 개인 다툼"
+          }
+        ],
+        "answer": "prevent-disclosure",
+        "proofs": [["E10"], ["E11"]],
+        "requiresProven": "culprit"
+      },
+      {
+        "claimType": "victim",
+        "label": "피해자 신원",
+        "question": "구 마을 사무소에서 숨진 사람은 누구인가?",
+        "options": [
+          {
+            "id": "jiwoo",
+            "label": "한지우"
+          },
+          {
+            "id": "yoonjae",
+            "label": "박윤재"
+          }
+        ],
+        "answer": "yoonjae",
+        "proofs": [["E06"]]
+      },
+      {
+        "claimType": "pastIncident",
+        "label": "20년 전 실종 사건",
+        "question": "스무 해 전 한지우에게 무슨 일이 있었는가?",
+        "options": [
+          {
+            "id": "jiwoo-killed",
+            "label": "실종 당일 살해되었다"
+          },
+          {
+            "id": "jiwoo-survived",
+            "label": "살아서 보호 인계되었다"
+          },
+          {
+            "id": "jiwoo-ran-away",
+            "label": "스스로 마을을 떠났다"
+          }
+        ],
+        "answer": "jiwoo-survived",
+        "proofs": [["E07", "E09"]]
+      },
+      {
+        "claimType": "actualIdentity",
+        "label": "실제 한지우",
+        "question": "지금 한지우는 누구인가?",
+        "options": [
+          {
+            "id": "yoonjae",
+            "label": "사망자 박윤재"
+          },
+          {
+            "id": "dohyeon",
+            "label": "강도현"
+          },
+          {
+            "id": "jaehyeon",
+            "label": "이재현"
+          },
+          {
+            "id": "unknown-elsewhere",
+            "label": "마을 밖의 다른 사람"
+          }
+        ],
+        "answer": "jaehyeon",
+        "proofs": [["E09"]]
+      },
+      {
+        "claimType": "protectionMotive",
+        "label": "도현의 자백 이유",
+        "question": "강도현은 왜 자백했는가?",
+        "options": [
+          {
+            "id": "own-guilt",
+            "label": "실제로 범행했기 때문"
+          },
+          {
+            "id": "protect-jaehyeon",
+            "label": "이재현을 보호하려고"
+          },
+          {
+            "id": "protect-harin",
+            "label": "윤하린을 보호하려고"
+          },
+          {
+            "id": "pressure",
+            "label": "누군가의 강요로"
+          }
+        ],
+        "answer": "protect-jaehyeon",
+        "proofs": [["E01", "E03", "E04"]]
+      }
+    ],
+    "endings": {
+      "true": {
+        "title": "아무도 죽지 않았던 날",
+        "text": "현재 사건의 책임과 경위, 스무 해 전 실종의 진실, 도현의 자백 이유까지 근거로 입증했다. 사건은 공식 보고되고 과거 판결은 다시 검토된다."
+      },
+      "normal": {
+        "title": "해결되었으나 끝나지 않은 사건",
+        "text": "현재 사건의 책임자와 경위, 동기, 피해자를 근거로 입증했다. 과거 사건과 자백의 이유는 아직 보고서에 남기지 못했다."
+      },
+      "bad": {
+        "title": "아버지와 아들",
+        "text": "자백서에 기대어 강도현을 범인으로 보고했다. 오래된 오판이 다시 되풀이될지 모른다."
+      },
+      "incomplete": {
+        "title": "증명하지 못한 진실",
+        "text": "제출한 근거로는 현재 사건의 책임을 입증하지 못했다. 사건은 유보되고 확인된 사실만 기록에 남는다."
+      }
+    }
   }
 }

@@ -14,6 +14,17 @@ DATA_DIR = Path(__file__).with_name("data")
 MINUTES_PER_DAY = 1440
 # 계약 EvidenceAcquisition.method 중 조사 대상이 쓰는 값. 자발적 제공은 NPC 행동 요청(#16)으로 처리한다.
 ACQUISITION_METHODS = frozenset({"dispatch", "inspection", "official_record"})
+# 계약 Deduction.claims[].claimType과 Verdict.ending의 값.
+CLAIM_TYPES = (
+    "culprit",
+    "method",
+    "motive",
+    "victim",
+    "pastIncident",
+    "actualIdentity",
+    "protectionMotive",
+)
+ENDINGS = ("true", "normal", "bad", "incomplete")
 
 
 @dataclass(frozen=True)
@@ -36,6 +47,40 @@ class Resident:
 
 
 @dataclass(frozen=True)
+class ClaimRule:
+    """주장 하나의 정답과 인정하는 근거 조합. 정답·조합은 서버 밖으로 내보내지 않는다."""
+
+    claim_type: str
+    label: str
+    question: str
+    options: tuple[Mapping[str, str], ...]
+    answer: str
+    proofs: tuple[frozenset[str], ...]
+    requires_proven: str | None
+
+
+@dataclass(frozen=True)
+class DeductionRules:
+    claims: Mapping[str, ClaimRule]
+    current_claims: tuple[str, ...]
+    bad_culprit: str
+    endings: Mapping[str, Mapping[str, str]]
+
+    def public_options(self) -> list[dict[str, Any]]:
+        """화면에 보여 줄 주장·선택지. 정답과 근거 조합은 넣지 않는다."""
+        return [
+            {
+                "claimType": rule.claim_type,
+                "label": rule.label,
+                "question": rule.question,
+                "current": rule.claim_type in self.current_claims,
+                "options": [dict(option) for option in rule.options],
+            }
+            for rule in self.claims.values()
+        ]
+
+
+@dataclass(frozen=True)
 class CaseDefinition:
     case_id: str
     case_version: str
@@ -49,6 +94,7 @@ class CaseDefinition:
     places: tuple[Mapping[str, Any], ...]
     residents: tuple[Resident, ...]
     evidence: Mapping[str, Mapping[str, str]]
+    deduction: DeductionRules
 
     def place(self, location_id: str) -> Mapping[str, Any] | None:
         return next((place for place in self.places if place["id"] == location_id), None)
@@ -101,6 +147,52 @@ def _check_object(obj: Mapping[str, Any], evidence: Mapping[str, Any]) -> None:
         raise CaseDataError(f"{obj['id']}: 획득 방식이 올바르지 않습니다.")
     if any(evidence_id in group for group in groups):
         raise CaseDataError(f"{obj['id']}: 자기 증거를 해금 조건으로 쓸 수 없습니다.")
+
+
+def _parse_deduction(raw: Mapping[str, Any], evidence: Mapping[str, Any]) -> DeductionRules:
+    """판정 규칙이 계약의 주장 종류·엔딩을 모두 덮고 정의된 증거만 쓰는지 확인한다."""
+    claims = {}
+    for item in raw["claims"]:
+        claim_type = item["claimType"]
+        if claim_type not in CLAIM_TYPES or claim_type in claims:
+            raise CaseDataError(f"판정: 주장 종류 {claim_type}가 올바르지 않거나 중복됩니다.")
+        option_ids = [option["id"] for option in item["options"]]
+        if len(set(option_ids)) != len(option_ids) or item["answer"] not in option_ids:
+            raise CaseDataError(f"판정: {claim_type}의 선택지와 정답이 맞지 않습니다.")
+        if not item["proofs"] or any(not proof for proof in item["proofs"]):
+            raise CaseDataError(f"판정: {claim_type}에 근거 조합이 없습니다.")
+        unknown = [eid for proof in item["proofs"] for eid in proof if eid not in evidence]
+        if unknown:
+            raise CaseDataError(f"판정: {claim_type}에 정의되지 않은 증거 {unknown}")
+        claims[claim_type] = ClaimRule(
+            claim_type=claim_type,
+            label=item["label"],
+            question=item["question"],
+            options=_freeze(item["options"]),
+            answer=item["answer"],
+            proofs=tuple(frozenset(proof) for proof in item["proofs"]),
+            requires_proven=item.get("requiresProven"),
+        )
+    if set(claims) != set(CLAIM_TYPES):
+        raise CaseDataError("판정: 모든 주장 종류의 규칙이 필요합니다.")
+    for rule in claims.values():
+        if rule.requires_proven not in (None, *claims) or rule.requires_proven == rule.claim_type:
+            raise CaseDataError(f"판정: {rule.claim_type}의 선행 주장이 올바르지 않습니다.")
+    current = tuple(raw["currentClaims"])
+    if not current or not set(current) <= set(claims):
+        raise CaseDataError("판정: 현재 사건 주장이 올바르지 않습니다.")
+    if raw["badCulprit"] not in [option["id"] for option in claims["culprit"].options]:
+        raise CaseDataError("판정: Bad 엔딩의 범인 선택지가 없습니다.")
+    if set(raw["endings"]) != set(ENDINGS):
+        raise CaseDataError("판정: 네 가지 기본 엔딩 문구가 필요합니다.")
+    return DeductionRules(
+        claims=MappingProxyType(
+            dict(sorted(claims.items(), key=lambda i: CLAIM_TYPES.index(i[0])))
+        ),
+        current_claims=current,
+        bad_culprit=raw["badCulprit"],
+        endings=_freeze(raw["endings"]),
+    )
 
 
 def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
@@ -158,6 +250,7 @@ def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
         places=_freeze(raw["places"]),
         residents=tuple(residents),
         evidence=_freeze(raw["evidence"]),
+        deduction=_parse_deduction(raw["deduction"], raw["evidence"]),
     )
 
 
