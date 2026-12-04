@@ -22,7 +22,9 @@ from app.game.case_data import CLAIM_TYPES, CaseDefinition
 from app.game.deduction import judge
 from app.game.schedule import placement_at
 
-SNAPSHOT_VERSION = 1
+# 2: 요청 기록(receipts)을 행동 주체별로 나눴다(서버·계약 차이 1-2). 1은 조사관 기록으로 옮겨 읽는다.
+SNAPSHOT_VERSION = 2
+INVESTIGATOR = "investigator"
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$")
 MAX_TEXT_LENGTH = 240
 MAX_SUMMARY_LENGTH = 2000
@@ -166,7 +168,7 @@ class GameSession:
                 "inspected": [],
                 "interviews": {},
                 "events": [],
-                "receipts": {},
+                "receipts": {INVESTIGATOR: {}},
                 "records": [],
                 "verdict": None,
             },
@@ -187,7 +189,8 @@ class GameSession:
 
     @classmethod
     def from_snapshot(cls, case: CaseDefinition, snapshot: Mapping[str, Any]) -> "GameSession":
-        if snapshot.get("snapshotVersion") != SNAPSHOT_VERSION:
+        version = snapshot.get("snapshotVersion")
+        if version not in (1, SNAPSHOT_VERSION):
             raise SnapshotError("지원하지 않는 저장본 버전입니다.")
         if (snapshot.get("caseId"), snapshot.get("caseVersion")) != (
             case.case_id,
@@ -198,6 +201,9 @@ class GameSession:
         # 수첩·판정 이전의 저장본도 그대로 이어서 쓸 수 있게 빈 값으로 채운다.
         state.setdefault("records", [])
         state.setdefault("verdict", None)
+        if version == 1:
+            # 버전 1에는 조사관 행동만 있었다.
+            state["receipts"] = {INVESTIGATOR: state["receipts"]}
         return cls(case, snapshot["sessionId"], state)
 
     # ---------- 공개 상태 ----------
@@ -234,6 +240,26 @@ class GameSession:
     @property
     def verdict(self) -> dict[str, Any] | None:
         return copy.deepcopy(self._state["verdict"])
+
+    def evidence_records(self) -> list[dict[str, Any]]:
+        """확보한 증거의 계약 EvidenceRecord. 서버가 사건 시각 순서를 비교할 때 쓴다(차이 2-8).
+
+        구조화 시각은 사건 원본에서 읽는다. 공개 상태(PublicSession)에는 아직 넣지 않는다.
+        """
+        records = []
+        for item in self._state["evidence"].values():
+            source = self.case.evidence[item["id"]]
+            record = {
+                "view": {
+                    key: item[key] for key in ("id", "title", "source", "eventTime", "detail")
+                },
+                "eventTime": dict(source["eventAt"]),
+                "acquired": dict(item["acquired"]),
+            }
+            if "recordedAt" in source:
+                record["recordedTime"] = dict(source["recordedAt"])
+            records.append(record)
+        return records
 
     def _owned_basis(self) -> set[tuple[str, str]]:
         """이 세션에서 플레이어에게 공개된 근거. 진술 ID는 공개 면담 기록의 이벤트 ID다."""
@@ -277,7 +303,11 @@ class GameSession:
         # 정렬은 안정적이므로 같은 시각에서는 증거 → 진술 → 플레이어 기록 순서를 유지한다.
         return copy.deepcopy(sorted(records, key=lambda record: record["gameMinute"]))
 
-    def add_record(self, arguments: Any) -> dict[str, Any]:
+    def _receipts(self, actor: str) -> dict[str, Any]:
+        """행동 주체별 요청 기록. 계약의 중복 처리 키는 (sessionId, actorId, requestId)다."""
+        return self._state["receipts"].setdefault(actor, {})
+
+    def add_record(self, arguments: Any, actor: str = INVESTIGATOR) -> dict[str, Any]:
         """계약 add_investigation_record 인자를 검증해 한 번만 저장하고 WriteReceipt를 돌려준다.
 
         형식·세션 오류는 RecordRequestError를 던진다. 규칙상 거절은 요청 기록에 남겨 재전송에
@@ -324,7 +354,7 @@ class GameSession:
             ensure_ascii=False,
             sort_keys=True,
         )
-        prior = self._state["receipts"].get(request_id)
+        prior = self._receipts(actor).get(request_id)
         if prior is not None:
             if prior["key"] != key:
                 return {"requestId": request_id, **_rejected("REQUEST_CONFLICT")}
@@ -359,7 +389,7 @@ class GameSession:
                 "eventId": record_id,
                 "replayed": False,
             }
-        self._state["receipts"][request_id] = {"key": key, "result": copy.deepcopy(result)}
+        self._receipts(actor)[request_id] = {"key": key, "result": copy.deepcopy(result)}
         return result
 
     def _visible_objects(self, place: Mapping[str, Any]) -> list[Mapping[str, Any]]:
@@ -441,8 +471,14 @@ class GameSession:
 
     # ---------- 행동 처리 ----------
 
-    def act(self, request: Any, responder: Responder | None = None) -> dict[str, Any]:
-        """계약 ActionRequest를 검증해 한 번만 반영하고 ActionResult를 돌려준다."""
+    def act(
+        self, request: Any, responder: Responder | None = None, actor: str = INVESTIGATOR
+    ) -> dict[str, Any]:
+        """계약 ActionRequest를 검증해 한 번만 반영하고 ActionResult를 돌려준다.
+
+        actor는 인증된 행동 주체다. 같은 요청 ID라도 주체가 다르면 별개의 요청이다.
+        지금 플레이어 행동의 주체는 조사관뿐이다. NPC 행동 요청은 #14·#16에서 연결한다.
+        """
         if not isinstance(request, dict) or not set(request) <= {
             "sessionId",
             "requestId",
@@ -463,7 +499,7 @@ class GameSession:
             return _rejected("INVALID_REQUEST")
 
         key = json.dumps([action, expected], ensure_ascii=False, sort_keys=True)
-        prior = self._state["receipts"].get(request_id)
+        prior = self._receipts(actor).get(request_id)
         if prior is not None:
             if prior["key"] != key:
                 return {"requestId": request_id, **_rejected("REQUEST_CONFLICT")}
@@ -473,7 +509,7 @@ class GameSession:
 
         result = {"requestId": request_id, **self._apply(action, request_id, responder)}
         if result["status"] != "failed":
-            self._state["receipts"][request_id] = {"key": key, "result": copy.deepcopy(result)}
+            self._receipts(actor)[request_id] = {"key": key, "result": copy.deepcopy(result)}
         return result
 
     def _apply(
@@ -587,7 +623,12 @@ class GameSession:
             except Exception:  # noqa: BLE001 - 응답기 장애는 상태를 바꾸지 않는 실패로 처리
                 statement = None
         if not isinstance(statement, str) or not statement.strip():
-            return {"status": "failed", "error": error("RESPONSE_UNAVAILABLE")}
+            # 응답기 장애는 게임 상태에 적용 요청을 보내기 전 실패다(서버·계약 차이 1-5).
+            return {
+                "status": "failed",
+                "error": error("RESPONSE_UNAVAILABLE"),
+                "application": "not_sent",
+            }
         statement = statement.strip()[:2000]
 
         self._advance("interview")

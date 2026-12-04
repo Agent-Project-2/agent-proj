@@ -128,6 +128,53 @@ def _check_schedule(resident_id: str, slots: list[ScheduleSlot], place_ids: set[
         raise CaseDataError(f"{resident_id}: 일정이 하루 끝까지 이어지지 않습니다.")
 
 
+def check_time_point(point: Any) -> bool:
+    """계약 core TimePoint(label·day·range) 형식인지 확인한다."""
+    if not isinstance(point, Mapping):
+        return False
+    kind = point.get("kind")
+
+    def minute(value: Any) -> bool:
+        return (
+            isinstance(value, int) and not isinstance(value, bool) and 0 <= value < MINUTES_PER_DAY
+        )
+
+    def offset(value: Any) -> bool:
+        return isinstance(value, int) and not isinstance(value, bool)
+
+    if kind == "label":
+        label = point.get("label")
+        return (
+            set(point) == {"kind", "label"}
+            and isinstance(label, str)
+            and 0 < len(label.strip()) <= 120
+        )
+    if kind == "day":
+        return (
+            set(point) == {"kind", "dayOffset", "minute"}
+            and offset(point["dayOffset"])
+            and minute(point["minute"])
+        )
+    if kind == "range":
+        return (
+            set(point) == {"kind", "dayOffset", "fromMinute", "toMinute"}
+            and offset(point["dayOffset"])
+            and minute(point["fromMinute"])
+            and minute(point["toMinute"])
+            and point["fromMinute"] <= point["toMinute"]
+        )
+    return False
+
+
+def time_order(point: Mapping[str, Any]) -> tuple[int, int] | None:
+    """시각을 비교할 수 있는 (일 차이, 시작 분). 순서를 정할 수 없는 label은 None이다."""
+    if point["kind"] == "day":
+        return (point["dayOffset"], point["minute"])
+    if point["kind"] == "range":
+        return (point["dayOffset"], point["fromMinute"])
+    return None
+
+
 def _check_object(obj: Mapping[str, Any], evidence: Mapping[str, Any]) -> None:
     """조사 대상의 증거·획득 방식·해금 조건이 사건 정의와 맞는지 확인한다."""
     groups = [obj.get("requires", []), *obj.get("requiresAny", [])]
@@ -204,6 +251,13 @@ def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
     object_ids = [obj["id"] for place in raw["places"] for obj in place["objects"]]
     if len(set(object_ids)) != len(object_ids):
         raise CaseDataError("조사 대상 ID가 중복됩니다.")
+    for evidence_id, item in raw["evidence"].items():
+        if not check_time_point(item.get("eventAt")):
+            raise CaseDataError(f"{evidence_id}: 사건 시각(eventAt)이 TimePoint 형식이 아닙니다.")
+        if "recordedAt" in item and not check_time_point(item["recordedAt"]):
+            raise CaseDataError(
+                f"{evidence_id}: 기록 시각(recordedAt)이 TimePoint 형식이 아닙니다."
+            )
     missing = [item for item in raw["initialEvidence"] if item not in raw["evidence"]]
     if missing:
         raise CaseDataError(f"초기 증거 정의가 없습니다: {missing}")
