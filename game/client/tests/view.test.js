@@ -8,6 +8,7 @@ import {
   esc,
   fieldView,
   interview,
+  newlyOpened,
   notebook,
   startView,
   when,
@@ -95,4 +96,41 @@ test("면담 창은 증거 제시 의도에서 확보 증거 목록을 보인다
   const html = interview(state, ui({ npcId: npc.id, intent: "present_evidence" }));
   assert.match(html, /id="evidence-select"/);
   for (const e of state.evidence) assert.match(html, new RegExp(`value="${e.id}"`));
+});
+
+test("조사 뒤 현재 장소에서 새로 열린 대상만 알린다", () => {
+  const state = fresh();
+  const place = state.places.find((p) => p.id === state.locationId);
+  const before = place.objects.map((o) => o.id);
+  assert.deepEqual(newlyOpened(before, state), []);
+  place.objects.push({ id: "envelope", label: "접힌 봉투", x: 1, y: 1, inspected: false });
+  assert.deepEqual(newlyOpened(before, state), ["접힌 봉투"]);
+});
+
+test("수사 목표는 서버 면담 기록의 제시 증거로 진행한다", () => {
+  const state = fresh();
+  assert.match(fieldView(state, ui()), /기록관에서 전날의 통화 자료/);
+  state.evidence.push({
+    ...state.evidence[0],
+    id: "E04",
+    title: "19시 통화 기록",
+    eventTime: "전날 19:00",
+  });
+  assert.match(fieldView(state, ui()), /강도현에게 통화 기록을 제시하세요/);
+  state.interviews.dohyeon = [
+    {
+      eventId: "ev-9",
+      sourceId: "dohyeon",
+      gameMinute: 900,
+      kind: "testimony",
+      intent: "present_evidence",
+      question: null,
+      presentedEvidenceId: "E04",
+      text: "그 시각은…",
+    },
+  ];
+  assert.match(fieldView(state, ui()), /수첩에서 대조하세요/);
+  const npc = state.residents.find((n) => n.id === "dohyeon");
+  state.locationId = npc.locationId;
+  assert.match(interview(state, ui({ npcId: "dohyeon" })), /제시한 증거의 사건 시각 · 전날 19:00/);
 });
