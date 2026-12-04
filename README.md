@@ -38,29 +38,103 @@ ai-detective-game/
 └── .gitignore
 ```
 
-## 게임 서버 실행 (#7 진행 중)
+## 게임 실행 (B 작성 초안, #18 4-5)
 
-B(윤청우)의 게임 서버는 `game/server`에 있다. 세션 생성·조회·초기화, SQLite 저장·복원, 이동·시간·이벤트, 규칙 기반 NPC 일정과 행동 검증, 현장 조사·기록관 조회의 증거 획득과 단서 해금, 수첩의 연결·모순·추론 기록(#6), 최종 추리 판정과 기본 엔딩 4종(#15)을 제공한다. `game/client`의 기본 화면 Mock(#24)과 수첩·최종 보고 화면(#13)을 같은 주소에서 제공한다. 확정 아트(#24), NPC 응답(#10), NPC 자발적 증거 제공·진술 근거 채점(#16)과 적응형 엔딩 반응(#39) 연동은 후속 작업이다. [uv](https://docs.astral.sh/uv/)와 Python 3.12가 필요하다.
+B(윤청우)의 게임 서버(`game/server`)와 화면(`game/client`)을 설치·실행·초기화·검사하는 절차다. AI 환경변수·Skills·실패 복구 절차(4-4)는 A(김민경)가 작성하고, 두 절차는 상대가 새 환경에서 재현한다(4-6). 이 절차는 아래 명령을 깨끗한 체크아웃에서 실행해 확인했으며, 실제 NPC 응답(#10)과 에이전트 연동(#16)이 연결되기 전 상태다.
+
+**현재 제공 기능**: 세션 생성·조회·초기화, SQLite 저장·복원, 이동·시간·이벤트, 규칙 기반 NPC 일정과 행동 검증(#7), 현장 조사·기록관 조회의 증거 획득과 단서 해금, 수첩의 연결·모순·추론 기록(#6), 최종 추리 판정과 기본 엔딩 4종(#15), 게임 MCP 서버(#12), 기본 화면 Mock(#24)과 수첩·최종 보고 화면(#13). 확정 아트(#24), NPC 응답(#10), NPC 자발적 증거 제공·진술 근거 채점(#16)과 적응형 엔딩 반응(#39)은 후속 작업이다.
+
+### 1. 선행 조건
+
+| 도구                             | 버전 | 용도                    |
+| -------------------------------- | ---- | ----------------------- |
+| [uv](https://docs.astral.sh/uv/) | 최신 | 게임 서버 의존성·실행   |
+| Python                           | 3.12 | 게임 서버(uv가 준비)    |
+| Node.js                          | 24   | 화면 테스트·저장소 검사 |
+| Chromium 계열 브라우저           | 최신 | 화면 확인               |
+
+### 2. 설치
+
+저장소 최상위에서 실행한다. `--locked`는 `uv.lock`과 다른 버전을 설치하지 않는다.
 
 ```sh
 uv sync --project game/server --locked
-cd game/server
-uv run --locked python -m pytest
-uv run --locked python -m app.main
 ```
 
-NPC 응답(#10)을 연결하기 전 화면 흐름은 `GAME_MOCK_RESPONDER=1 uv run --locked python -m app.main`으로 확인한다. 면담 답변 앞에 `[Mock 응답]`이 붙으며 실제 AI 응답이 아니다. 브라우저에서 `http://127.0.0.1:8000/`을 열면 시작 → 마을 지도 → 현장 조사 → 면담 → 수사 수첩으로 이동할 수 있다. 화면 함수 테스트는 저장소 최상위에서 `npm --prefix game/client test`로 실행한다(Node.js 24).
+### 3. 실행
 
-기본 주소는 `http://127.0.0.1:8000`이고 `HOST`·`PORT`·`GAME_DB_PATH`(기본 `game/server/data/game.sqlite3`)로 바꿀 수 있다. `GET /api/session`은 쿠키의 세션을 복원하거나 새로 시작하고, `POST /api/session`은 같은 초기 조건으로 새 조사를 시작하며, `POST /api/actions`는 `{sessionId, requestId, action}`을 검증해 `{result, state}`를 돌려준다. 최종 보고는 같은 경로의 `submit_deduction` 행동이며 판정 결과 `verdict`를 함께 돌려준다. `GET/POST /api/notebook`은 수첩 기록을 조회·추가하고(본문은 MCP `add_investigation_record` 인자와 같다), `GET /api/deduction`은 최종 보고 화면의 주장·선택지와 이미 내린 판정을 돌려준다. 선택지에는 정답·근거 조합을 넣지 않는다. 계약은 [#5 공통 계약 초안](shared/contracts/npc/README.md)을 따른다.
+NPC 응답(#10)을 연결하기 전에는 Mock 응답기로 화면 흐름을 확인한다. 면담 답변 앞에 `[Mock 응답]`이 붙으며 실제 AI 응답이 아니다.
 
-`game/server/app/mcp/game_tools.py`는 게임 MCP 도구 `get_world_state`·`get_accessible_evidence`·`present_evidence`·`get_investigation_records`·`add_investigation_record`의 계약 Mock이다(#5 1-19, #6 2-3). MCP 전송 없이 계약 `Call`을 받아 같은 세션 규칙으로 `Result`를 돌려준다.
+```sh
+cd game/server
+GAME_MOCK_RESPONDER=1 uv run --locked python -m app.main
+```
 
-`game/server/app/mcp/server.py`는 이 도구들을 공식 MCP Python SDK(`mcp==2.3.0`, A의 `agent`와 같은 버전)의 stdio 서버로 제공한다(#12). 호출 주체는 서버를 띄울 때 받은 `GAME_MCP_GRANTS`(`{토큰: {"sessionId", "role": "investigator"|"npc", "npcId"?}}`)와 호출의 `_meta["agent-proj/game-grant"]` 토큰으로 정한다. 결과 값은 `structuredContent`에 담고, 업무 거절은 `isError: true`로 표시한다. HTTP 서버와 같은 `GAME_DB_PATH`를 쓰며, 쓰기는 SQLite 잠금 트랜잭션으로 프로세스 사이에서 직렬화한다. NPC 도구 등록(#14)과 토큰 발급 방식은 1-20 공동 결정 대상이다.
+브라우저에서 `http://127.0.0.1:8000/`을 열면 시작 → 마을 지도 → 현장 조사 → 면담 → 수사 수첩 → 최종 보고로 이동할 수 있다. `GAME_MOCK_RESPONDER`를 주지 않으면 면담·증거 제시는 "주민이 대답하지 못했습니다"와 함께 다시 시도 버튼을 보여 주고 상태를 바꾸지 않는다.
 
-````sh
+| 환경변수              | 기본값                          | 설명                                                   |
+| --------------------- | ------------------------------- | ------------------------------------------------------ |
+| `HOST`                | `127.0.0.1`                     | 게임 서버 주소                                         |
+| `PORT`                | `8000`                          | 게임 서버 포트                                         |
+| `GAME_DB_PATH`        | `game/server/data/game.sqlite3` | 세션 저장 파일. HTTP·MCP 서버가 같은 파일을 쓸 수 있다 |
+| `GAME_MOCK_RESPONDER` | 없음                            | `1`이면 고정 Mock 응답기 사용                          |
+| `GAME_MCP_GRANTS`     | 없음(MCP 서버 필수)             | MCP 호출 토큰과 세션·역할 대응(아래 5절)               |
+
+세션 파일(`*.sqlite3`)은 Git에 올리지 않는다. 게임 서버에는 API 키가 필요하지 않다.
+
+### 4. 새 세션과 초기화
+
+- **새 세션·이어가기**: 첫 접속 시 서버가 새 세션을 만들고 쿠키로 기억한다. 새로고침하거나 서버를 다시 시작해도 같은 브라우저는 "조사 이어가기"로 저장된 상태를 복원한다.
+- **초기화**: 시작 화면·수첩·판정 결과 화면의 "새 조사"를 누르고 확인하면 같은 초기 조건(광장, 14:00)으로 새 세션을 시작한다. 이 브라우저의 이전 세션 기록은 저장 파일에서 지워지며 되돌릴 수 없다.
+- **저장 파일 전체 삭제**: 서버를 먼저 끈 뒤 `GAME_DB_PATH` 파일과 같은 이름의 `-wal`·`-shm` 파일을 지운다. 실행 중에 지우면 쓰기가 `readonly database` 오류로 실패한다.
+
+HTTP 경로는 다음과 같다. 계약은 [#5 공통 계약 초안](shared/contracts/npc/README.md)과 [게임 측 예시](shared/contracts/game/README.md)를 따른다.
+
+| 경로                     | 설명                                                                                                                                      |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/session`       | 쿠키의 세션을 복원하거나 새로 시작한다                                                                                                    |
+| `POST /api/session`      | 같은 초기 조건으로 새 조사를 시작한다                                                                                                     |
+| `POST /api/actions`      | `{sessionId, requestId, action}`을 검증해 `{result, state}`를 돌려준다. 최종 보고는 `submit_deduction` 행동이며 `verdict`를 함께 돌려준다 |
+| `GET/POST /api/notebook` | 수첩 기록을 조회·추가한다. 본문은 MCP `add_investigation_record` 인자와 같다                                                              |
+| `GET /api/deduction`     | 최종 보고 화면의 주장·선택지와 이미 내린 판정. 정답·근거 조합은 넣지 않는다                                                               |
+
+### 5. 게임 MCP 서버
+
+`game/server/app/mcp/server.py`는 게임 도구 `get_world_state`·`get_accessible_evidence`·`present_evidence`·`get_investigation_records`·`add_investigation_record`를 공식 MCP Python SDK(`mcp==2.3.0`, A의 `agent`와 같은 버전)의 stdio 서버로 제공한다(#12). 업무 규칙은 HTTP와 같은 `game_tools.py`·`GameSession`을 쓴다.
+
+```sh
 cd game/server
 GAME_MCP_GRANTS='{"<8자 이상 토큰>": {"sessionId": "<세션 ID>", "role": "investigator"}}' uv run --locked python -m app.mcp.server
-``` 계약 예시와 서버 동작은 `game/server/tests/test_contract_examples.py`가 비교하고, 서버와 공통 계약의 차이는 [서버·계약 차이 정리](shared/contracts/game/server-contract-gaps.md)에 있다.
+```
+
+- `<세션 ID>`는 같은 `GAME_DB_PATH`를 쓰는 HTTP 서버의 `GET /api/session` 응답의 `sessionId`다. NPC 역할은 `{"sessionId", "role": "npc", "npcId"}`로 준다.
+- 클라이언트는 호출의 `_meta["agent-proj/game-grant"]`에 토큰을 넣는다. 결과 값은 `structuredContent`에 있고, 업무 거절은 `isError: true`다.
+- 쓰기는 SQLite 잠금 트랜잭션으로 HTTP 서버와 직렬화한다. NPC 도구 등록(#14)과 토큰 발급 방식은 1-20 공동 결정 대상이다.
+
+### 6. 테스트와 검사
+
+```sh
+cd game/server
+uv run --locked python -m pytest
+```
+
+```sh
+npm --prefix game/client test
+```
+
+서버 테스트는 실제 MCP 서버 프로세스를 stdio로 띄우는 검사(`test_mcp_server.py`)를 포함한다. 계약 예시와 서버 동작은 `test_contract_examples.py`가 비교하고, 서버와 공통 계약의 차이는 [서버·계약 차이 정리](shared/contracts/game/server-contract-gaps.md)에 있다. 저장소 공통 검사는 아래 [저장소 검사](#저장소-검사)를 따른다.
+
+### 7. 문제 해결
+
+| 증상                                             | 원인과 조치                                                                                                      |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `address already in use`                         | 같은 포트의 서버가 실행 중이다. 기존 서버를 끄거나 `PORT=8001`처럼 다른 포트를 쓴다                              |
+| `uv.lock` 관련 설치 실패                         | 저장소 최상위에서 `uv sync --project game/server --locked`를 다시 실행한다. 잠금 파일을 직접 고치지 않는다       |
+| 면담에서 "주민이 대답하지 못했습니다"            | 응답기가 연결되지 않았다. Mock 확인은 `GAME_MOCK_RESPONDER=1`로 다시 실행한다. 다시 시도는 같은 요청 ID로 보낸다 |
+| "세션을 다시 연결해 주세요"                      | 다른 탭에서 새 조사를 시작해 세션이 바뀌었다. 다시 시도를 누르면 현재 세션을 불러온다                            |
+| "조사 서버에 연결할 수 없습니다"                 | 서버가 꺼졌거나 주소가 다르다. 서버 실행 후 "다시 연결"을 누른다                                                 |
+| `readonly database`·`database is locked`         | 실행 중에 저장 파일을 지웠거나 다른 프로세스가 오래 잠갔다. 서버를 모두 끄고 다시 시작한다                       |
+| MCP 서버가 `GAME_MCP_GRANTS가 필요합니다`로 종료 | 5절의 형식으로 토큰을 준다. 토큰은 8자 이상, 역할은 `investigator` 또는 `npc`(`npcId` 필수)다                    |
 
 ## 저장소 검사
 
@@ -72,4 +146,4 @@ python -m pip install -r scripts/requirements-dev.txt
 npm --prefix scripts run check
 python -m ruff check --config scripts/pyproject.toml .
 python -m ruff format --check --config scripts/pyproject.toml .
-````
+```

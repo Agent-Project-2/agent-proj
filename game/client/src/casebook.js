@@ -203,12 +203,18 @@ async function send(action, onSuccess, requestId = newRequestId()) {
       body: JSON.stringify({ sessionId: state.sessionId, requestId, action }),
       signal: AbortSignal.timeout(10000),
     });
-    if (response.status >= 500) throw new Error("connection");
-    const { state: updated, result } = await response.json();
+    // 응답기 장애(503)도 {result, state}를 돌려준다. 본문이 없을 때만 연결 실패로 본다.
+    const body = await response.json().catch(() => null);
+    if (!body?.result) throw new Error("connection");
+    const { state: updated, result } = body;
     if (updated) state = updated;
     if (result.status === "accepted") {
       onSuccess(result);
       say(result.message);
+    } else if (result.status === "failed") {
+      // 적용 전 실패(application: not_sent)는 같은 요청 ID로 다시 보낼 수 있다.
+      repeat = () => send(action, onSuccess, requestId);
+      notice("주민이 대답하지 못했습니다", result.error.message);
     } else {
       const expired = result.error.code === "SESSION_MISMATCH";
       const speaker = state.residents.find((npc) => npc.id === ui.npcId);
