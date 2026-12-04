@@ -833,3 +833,158 @@ dialog::backdrop {
     flex-wrap: wrap;
   }
 }
+/* 수첩 기록·타임라인·최종 보고(#13) */
+.head-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.note-form,
+.report-body {
+  display: grid;
+  gap: 0.75rem;
+}
+.note-form {
+  padding: 0.9rem 0 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.note-form fieldset,
+.report .claim {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  min-width: 0;
+}
+.note-form legend,
+.report .claim legend {
+  font-size: 0.85rem;
+  font-weight: bold;
+  padding-inline: 0.25rem;
+}
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.2rem;
+}
+.kinds label {
+  display: flex;
+  gap: 0.35rem;
+  align-items: baseline;
+}
+.kinds small,
+.claim legend small {
+  color: var(--quiet);
+  font-weight: normal;
+}
+.basis-list {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 14rem;
+  overflow: auto;
+  font-size: 0.88rem;
+}
+.basis-list label {
+  display: flex;
+  gap: 0.4rem;
+  align-items: baseline;
+}
+.note-form textarea,
+.report select {
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  background: #fffef7;
+  color: var(--ink);
+  border: 1px solid #899b87;
+  border-radius: 2px;
+  padding: 0.5rem;
+}
+.note-form > label {
+  font-size: 0.82rem;
+  font-weight: bold;
+}
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.refs {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--quiet);
+  font-size: 0.84rem;
+}
+.note-contradiction header strong {
+  color: #8a3b2a;
+}
+.note-link header strong {
+  color: #3d5f7a;
+}
+.event span small {
+  display: block;
+  color: var(--quiet);
+}
+.report {
+  max-width: 800px;
+  margin-inline: auto;
+}
+.report-body {
+  padding: 1rem 1.2rem 1.3rem;
+}
+.report .claim {
+  display: grid;
+  gap: 0.4rem;
+}
+.report .claim.extended {
+  background: #f1f1e6;
+}
+.report .claim > label {
+  font-size: 0.9rem;
+}
+.report details summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: #425b49;
+}
+.claim-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.claim-results li {
+  display: grid;
+  grid-template-columns: 9rem 6rem minmax(0, 1fr);
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--line);
+  align-items: baseline;
+}
+.claim-results small {
+  color: var(--quiet);
+}
+.claim-proven span {
+  color: #2f6a3e;
+  font-weight: bold;
+}
+.claim-unproven span {
+  color: #8a3b2a;
+  font-weight: bold;
+}
+.verdict h2 {
+  font-size: 1rem;
+  margin: 0.5rem 0 0;
+}
+.reaction {
+  color: var(--quiet);
+  font-size: 0.85rem;
+}
+@media (max-width: 560px) {
+  .claim-results li {
+    grid-template-columns: 1fr auto;
+  }
+  .claim-results small {
+    grid-column: 1 / -1;
+  }
+}
