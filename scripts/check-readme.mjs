@@ -32,7 +32,8 @@ function parse(source) {
     const hasSeparator = /^\|(?:\s*:?-+:?\s*\|)+\s*$/u.test(lines[i + 1] ?? "");
     if (isTableRow && hasSeparator) {
       const cells = (row) => {
-        const columns = row.trim().slice(1, -1).split("|");
+        const trimmed = row.trim();
+        const columns = trimmed.slice(1, -1).split("|");
         return columns.map((cell) => cell.trim());
       };
       const header = cells(line);
@@ -46,7 +47,8 @@ function parse(source) {
       i = j - 1;
     }
   }
-  const toc = source.split(/^## 목차\s*$/mu)[1]?.split(/^## /mu)[0]?.trim();
+  const tocPart = source.split(/^## 목차\s*$/mu)[1];
+  const toc = tocPart?.split(/^## /mu)[0]?.trim();
   return { headings, tables, toc };
 }
 
@@ -59,19 +61,24 @@ function fail(message) {
   console.error(`README.md: ${message}`);
   process.exitCode = 1;
 }
-if (!equal(template.headings, readme.headings)) fail("기준 제목과 순서를 유지하세요.");
-if (template.toc !== readme.toc) fail("기준 목차를 유지하세요.");
+if (!equal(template.headings, readme.headings)) {
+  fail("기준 제목과 순서를 유지하세요.");
+}
+if (template.toc !== readme.toc) {
+  fail("기준 목차를 유지하세요.");
+}
 for (const expected of template.tables) {
-  const matching = readme.tables.filter(
-    (table) => table.section === expected.section && equal(table.header, expected.header),
-  );
+  const sectionTables = readme.tables.filter((table) => table.section === expected.section);
+  const matching = sectionTables.filter((table) => equal(table.header, expected.header));
   if (matching.length !== 1) {
     fail(`${expected.section}: 필수 표 열을 유지하세요.`);
     continue;
   }
   if (expected.header[0] === "기여 분야") {
     const categories = (table) => table.rows.map((row) => row[0]);
-    if (!equal(categories(matching[0]), categories(expected))) {
+    const actualCategories = categories(matching[0]);
+    const expectedCategories = categories(expected);
+    if (!equal(actualCategories, expectedCategories)) {
       fail(`${expected.section}: 기여 분야와 순서를 유지하세요.`);
     }
   }
