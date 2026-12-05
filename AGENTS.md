@@ -10,6 +10,8 @@
 2. [PRD](PRD.md)의 목표·MVP·완료 기준, [상세 기술 요구사항](docs/technical-requirements.md)의 상태·권한·연동, [TodoList](TodoList.md)와 관련 이슈의 담당·선행 작업·완료 기준을 확인한다.
 3. [개발·검증·문서화 안내](docs/development-guide.md)에서 기술 선정, 검증 근거, 결과 보고와 최종 README 기준을 확인한다. 문서·이슈·회의록의 방향이나 상태가 다르면 확정된 근거와 차이를 먼저 확인한다.
 
+최종 README 작성·수정 시 [기준 템플릿](docs/README-template.md)과 [작성 양식 및 변경 관리](docs/development-guide.md#readme-작성-양식-및-변경-관리)를 따른다. 양식 확정 단계에서는 실제 본문을 작성하거나 기존 루트 README를 교체하지 않는다. 양측 승인 없이 포맷을 변경하지 않는다.
+
 ## 작업 시작
 
 - 승인된 작업 브랜치는 최신 `main`에서 만든다. 기존 작업 브랜치에는 관련된 변경만 포함한다.
