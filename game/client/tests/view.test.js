@@ -109,6 +109,14 @@ test("sceneArt layers PR #50 reveals only for opened objects", () => {
   assert.doesNotMatch(sceneArt({ id: "office", objects: [] }), /reveals/u);
 });
 
+test("every location image removes itself when it fails to load", () => {
+  const place = { id: "archive", name: "기록관", objects: [{ id: "envelope" }, { id: "tape" }] };
+  const html = sceneArt(place) + exteriorArt(place);
+  const images = html.match(/<img\b[^>]*>/gu);
+  assert.equal(images.length, 4);
+  for (const image of images) assert.match(image, /onerror="this\.remove\(\)"/u);
+});
+
 test("exteriorArt uses the square scene for the outdoor square", () => {
   assert.match(exteriorArt({ id: "square", name: "광장" }), /locations\/square\.png/u);
   assert.match(exteriorArt({ id: "cafe", name: "카페" }), /exteriors\/cafe\.png/u);

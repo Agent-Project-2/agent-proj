@@ -79,20 +79,29 @@ const ART_ROOT = "assets/case-01/locations";
 // PR #50 단서 레이어. 대상이 열렸을 때만 배경 위에 겹친다.
 const REVEAL_LAYERS = new Set(["tape", "envelope", "letter-copy", "clinic-copy"]);
 
+// 그림을 불러오지 못하면 그 그림만 지워 깨진 이미지 표시 없이 기존 화면(캔버스 배치·조사 버튼)을 유지한다.
+function artImage(className, path, alt = "", extra = "") {
+  return `<img class="${className}" src="${ART_ROOT}/${path}.png" alt="${alt}"${extra} onerror="this.remove()">`;
+}
+
 export function sceneArt(place) {
   const layers = place.objects
     .filter((object) => REVEAL_LAYERS.has(object.id))
-    .map(
-      (object) =>
-        `<img class="scene-art reveal" src="${ART_ROOT}/reveals/${esc(object.id)}.png" alt="" data-reveal="${esc(object.id)}">`,
+    .map((object) =>
+      artImage(
+        "scene-art reveal",
+        `reveals/${esc(object.id)}`,
+        "",
+        ` data-reveal="${esc(object.id)}"`,
+      ),
     )
     .join("");
-  return `<img class="scene-art" src="${ART_ROOT}/${esc(place.id)}.png" alt="" onerror="this.remove()">${layers}`;
+  return artImage("scene-art", esc(place.id)) + layers;
 }
 
 export function exteriorArt(place) {
   const file = place.id === "square" ? place.id : `exteriors/${place.id}`;
-  return `<img class="exterior" src="${ART_ROOT}/${esc(file)}.png" alt="${esc(place.name)} 외관" onerror="this.remove()">`;
+  return artImage("exterior", esc(file), `${esc(place.name)} 외관`);
 }
 
 function objectPin(object) {
