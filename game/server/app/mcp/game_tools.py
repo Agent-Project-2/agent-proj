@@ -146,7 +146,7 @@ def call_game_tool(
             if set(call) != {"name", "arguments"}:
                 raise ToolCallError("INVALID_REQUEST")
             try:
-                value = session.add_record(call["arguments"])
+                value = session.add_record(call["arguments"], operation=f"tool:{name}")
             except RecordRequestError as exc:
                 raise ToolCallError(exc.code) from exc
             return {"name": name, "outcome": {"kind": "ok", "value": value}}
@@ -170,7 +170,7 @@ def call_game_tool(
                     "evidenceId": arguments["evidenceId"],
                 },
             }
-            value = session.act(request, responder)
+            value = session.act(request, responder, operation=f"tool:{name}")
     except ToolCallError as exc:
         return _tool_error(name, exc.code)
     return {"name": name, "outcome": {"kind": "ok", "value": value}}
