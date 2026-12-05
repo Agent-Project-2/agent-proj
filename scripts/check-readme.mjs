@@ -28,8 +28,13 @@ function parse(source) {
       headings.push(line);
       section = line;
     }
-    if (/^\|.*\|\s*$/u.test(line) && /^\|(?:\s*:?-+:?\s*\|)+\s*$/u.test(lines[i + 1] ?? "")) {
-      const cells = (row) => row.trim().slice(1, -1).split("|").map((cell) => cell.trim());
+    const isTableRow = /^\|.*\|\s*$/u.test(line);
+    const hasSeparator = /^\|(?:\s*:?-+:?\s*\|)+\s*$/u.test(lines[i + 1] ?? "");
+    if (isTableRow && hasSeparator) {
+      const cells = (row) => {
+        const columns = row.trim().slice(1, -1).split("|");
+        return columns.map((cell) => cell.trim());
+      };
       const header = cells(line);
       const rows = [];
       let j = i + 2;
@@ -45,10 +50,10 @@ function parse(source) {
   return { headings, tables, toc };
 }
 
-const template = parse(
-  await readFile(new URL("../docs/README-template.md", import.meta.url), "utf8"),
-);
-const readme = parse(await readFile(new URL("../README.md", import.meta.url), "utf8"));
+const templateUrl = new URL("../docs/README-template.md", import.meta.url);
+const readmeUrl = new URL("../README.md", import.meta.url);
+const template = parse(await readFile(templateUrl, "utf8"));
+const readme = parse(await readFile(readmeUrl, "utf8"));
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function fail(message) {
   console.error(`README.md: ${message}`);
