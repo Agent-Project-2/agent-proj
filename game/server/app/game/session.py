@@ -90,6 +90,7 @@ def normalize_basis(refs: Any) -> list[dict[str, str]] | None:
         if (
             not isinstance(ref, dict)
             or set(ref) != {"type", "id"}
+            or not isinstance(ref["type"], str)
             or ref["type"] not in BASIS_TYPES
             or not is_id(ref["id"])
         ):
@@ -110,7 +111,12 @@ def _normalize_deduction(action: dict[str, Any]) -> dict[str, Any] | None:
         if not isinstance(claim, dict) or set(claim) != {"claimType", "valueId", "basisRefs"}:
             return None
         basis = normalize_basis(claim["basisRefs"])
-        if claim["claimType"] not in CLAIM_TYPES or not is_id(claim["valueId"]) or basis is None:
+        if (
+            not isinstance(claim["claimType"], str)
+            or claim["claimType"] not in CLAIM_TYPES
+            or not is_id(claim["valueId"])
+            or basis is None
+        ):
             return None
         normalized.append(
             {"claimType": claim["claimType"], "valueId": claim["valueId"], "basisRefs": basis}
@@ -301,6 +307,7 @@ class GameSession:
             )
             or not isinstance(record, dict)
             or set(record) != {"kind", "summary", "basisRefs"}
+            or not isinstance(record["kind"], str)
             or record["kind"] not in RECORD_KINDS
             or not isinstance(record["summary"], str)
             or not record["summary"].strip()
