@@ -45,7 +45,9 @@ function parse(source) {
   return { headings, tables, toc };
 }
 
-const template = parse(await readFile(new URL("../docs/README-template.md", import.meta.url), "utf8"));
+const template = parse(
+  await readFile(new URL("../docs/README-template.md", import.meta.url), "utf8"),
+);
 const readme = parse(await readFile(new URL("../README.md", import.meta.url), "utf8"));
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function fail(message) {
