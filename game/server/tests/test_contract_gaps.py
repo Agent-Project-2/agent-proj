@@ -134,16 +134,53 @@ def test_record_id_across_http_and_mcp_conflicts(session):
     assert session.add_record(copy.deepcopy(arguments))["replayed"] is True
 
 
-def test_receipts_saved_before_paths_replay_only_over_http(case, session):
-    """경로가 없는 기록은 MCP 서버(#68) 이전의 HTTP 요청이다. HTTP로만 재생한다."""
-    session.act(request("go", {"type": "travel", "locationId": "square"}))
-    first = present(session, "legacy", "http")
+def test_legacy_receipts_replay_only_when_origin_is_certain(case, session):
+    """#5 A 의견: 경로가 없는 옛 기록은 출처가 확실한 것만 경로를 채우고, 나머지는 재실행을 막는다.
+
+    #68의 MCP 서버도 형식 1로 저장했다. 이동은 HTTP로만 들어오지만, 증거 제시와 수첩 기록은
+    HTTP·MCP 어느 쪽인지 알 수 없다.
+    """
+    note = {
+        "sessionId": "s-1",
+        "requestId": "legacy-note",
+        "causationEventId": "ev-1",
+        "record": {
+            "kind": "inference",
+            "summary": "메모",
+            "basisRefs": [{"type": "evidence", "id": "E01"}],
+        },
+    }
+    moved = session.act(request("go", {"type": "travel", "locationId": "square"}))
+    present(session, "legacy", "http")
+    session.add_record(copy.deepcopy(note))
     snapshot = session.to_snapshot()
-    for receipt in snapshot["state"]["receipts"]["investigator"].values():
+    snapshot["snapshotVersion"] = 1
+    snapshot["state"]["receipts"] = snapshot["state"]["receipts"]["investigator"]
+    for receipt in snapshot["state"]["receipts"].values():
         del receipt["operation"]
     restored = GameSession.from_snapshot(case, snapshot)
-    assert present(restored, "legacy", "http") == {**first, "replayed": True}
-    assert present(restored, "legacy", "mcp")["error"]["code"] == "REQUEST_CONFLICT"
+    version = restored.state_version
+    records = restored.notebook_records()
+
+    # 출처가 확실한 HTTP 이동은 그대로 재생된다.
+    assert restored.act(request("go", {"type": "travel", "locationId": "square"})) == {
+        **moved,
+        "replayed": True,
+    }
+    # 출처를 모르는 증거 제시·수첩 기록은 어느 경로로 와도 재생·재실행하지 않는다.
+    for path in ("http", "mcp"):
+        assert present(restored, "legacy", path)["error"]["code"] == "REQUEST_CONFLICT"
+    assert restored.add_record(copy.deepcopy(note))["error"]["code"] == "REQUEST_CONFLICT"
+    call = {"name": "add_investigation_record", "arguments": copy.deepcopy(note)}
+    crossed = call_game_tool(restored, Principal.investigator(), call)
+    assert crossed["outcome"]["value"]["error"]["code"] == "REQUEST_CONFLICT"
+    assert restored.state_version == version
+    assert restored.notebook_records() == records
+    # 다시 저장하면 확실한 경로만 기록에 남는다.
+    receipts = restored.to_snapshot()["state"]["receipts"]["investigator"]
+    assert receipts["go"]["operation"] == "action:travel"
+    assert "operation" not in receipts["legacy"]
+    assert "operation" not in receipts["legacy-note"]
 
 
 # ---------- 1-5 적용 전 실패 표시 ----------
