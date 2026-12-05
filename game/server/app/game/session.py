@@ -1,8 +1,9 @@
 """게임 세션: 위치·시간·이벤트와 행동 검증.
 
 - 사건 정의(CaseDefinition)는 읽기 전용이고, 세션은 진행 중 바뀌는 상태만 가진다.
-- 행동은 `(sessionId, requestId)`로 한 번만 반영한다. 같은 요청의 재전송은 기존 결과를
-  `replayed: true`로 돌려주고, 같은 ID에 다른 행동이 오면 `REQUEST_CONFLICT`로 거절한다.
+- 행동은 `(sessionId, actorId, requestId)`로 한 번만 반영한다. 같은 요청의 재전송은 기존 결과를
+  `replayed: true`로 돌려주고, 같은 ID에 다른 행동이 오거나 다른 경로(HTTP·MCP)로 오면
+  `REQUEST_CONFLICT`로 거절한다. 재시도는 처음 요청한 경로로 보낸다.
 - NPC 위치·활동은 schedule 모듈의 규칙으로만 계산한다. 일상 이동은 LLM을 호출하지 않는다.
 - 면담 응답은 주입된 responder(#10 A 담당)가 만든다. 없거나 실패하면 상태를 바꾸지 않고
   `RESPONSE_UNAVAILABLE`을 돌려준다.
@@ -25,6 +26,9 @@ from app.game.schedule import placement_at
 # 2: 요청 기록(receipts)을 행동 주체별로 나눴다(서버·계약 차이 1-2). 1은 조사관 기록으로 옮겨 읽는다.
 SNAPSHOT_VERSION = 2
 INVESTIGATOR = "investigator"
+# 요청 기록의 작업 이름(operation). HTTP 행동은 `action:<type>`, MCP 도구는 `tool:<이름>`이다.
+# 같은 주체가 같은 ID를 HTTP와 MCP에 섞어 쓰면 입력이 같아도 REQUEST_CONFLICT다(#61 2절, #5 A 의견).
+HTTP_NOTEBOOK_OPERATION = "http:notebook"
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$")
 MAX_TEXT_LENGTH = 240
 MAX_SUMMARY_LENGTH = 2000
@@ -307,7 +311,23 @@ class GameSession:
         """행동 주체별 요청 기록. 계약의 중복 처리 키는 (sessionId, actorId, requestId)다."""
         return self._state["receipts"].setdefault(actor, {})
 
-    def add_record(self, arguments: Any, actor: str = INVESTIGATOR) -> dict[str, Any]:
+    @staticmethod
+    def _replay_conflicts(prior: Mapping[str, Any], operation: str, key: str) -> bool:
+        """같은 주체·ID의 기존 기록과 요청 경로나 입력이 다르면 충돌이다.
+
+        경로가 없는 기록은 MCP 서버(#68) 이전에 저장된 HTTP 요청이라 HTTP 경로로만 재생한다.
+        """
+        recorded = prior.get("operation")
+        if recorded is None:
+            return operation.startswith("tool:") or prior["key"] != key
+        return recorded != operation or prior["key"] != key
+
+    def add_record(
+        self,
+        arguments: Any,
+        actor: str = INVESTIGATOR,
+        operation: str = HTTP_NOTEBOOK_OPERATION,
+    ) -> dict[str, Any]:
         """계약 add_investigation_record 인자를 검증해 한 번만 저장하고 WriteReceipt를 돌려준다.
 
         형식·세션 오류는 RecordRequestError를 던진다. 규칙상 거절은 요청 기록에 남겨 재전송에
@@ -356,7 +376,7 @@ class GameSession:
         )
         prior = self._receipts(actor).get(request_id)
         if prior is not None:
-            if prior["key"] != key:
+            if self._replay_conflicts(prior, operation, key):
                 return {"requestId": request_id, **_rejected("REQUEST_CONFLICT")}
             result = copy.deepcopy(prior["result"])
             if result["status"] == "accepted":
@@ -389,7 +409,11 @@ class GameSession:
                 "eventId": record_id,
                 "replayed": False,
             }
-        self._receipts(actor)[request_id] = {"key": key, "result": copy.deepcopy(result)}
+        self._receipts(actor)[request_id] = {
+            "operation": operation,
+            "key": key,
+            "result": copy.deepcopy(result),
+        }
         return result
 
     def _visible_objects(self, place: Mapping[str, Any]) -> list[Mapping[str, Any]]:
@@ -472,11 +496,16 @@ class GameSession:
     # ---------- 행동 처리 ----------
 
     def act(
-        self, request: Any, responder: Responder | None = None, actor: str = INVESTIGATOR
+        self,
+        request: Any,
+        responder: Responder | None = None,
+        actor: str = INVESTIGATOR,
+        operation: str | None = None,
     ) -> dict[str, Any]:
         """계약 ActionRequest를 검증해 한 번만 반영하고 ActionResult를 돌려준다.
 
         actor는 인증된 행동 주체다. 같은 요청 ID라도 주체가 다르면 별개의 요청이다.
+        operation은 요청 경로다. 생략하면 HTTP `action:<type>`이고, MCP 도구는 `tool:<이름>`을 넘긴다.
         지금 플레이어 행동의 주체는 조사관뿐이다. NPC 행동 요청은 #14·#16에서 연결한다.
         """
         if not isinstance(request, dict) or not set(request) <= {
@@ -498,10 +527,12 @@ class GameSession:
         if not is_id(request_id) or action is None or not expected_ok:
             return _rejected("INVALID_REQUEST")
 
+        if operation is None:
+            operation = f"action:{action['type']}"
         key = json.dumps([action, expected], ensure_ascii=False, sort_keys=True)
         prior = self._receipts(actor).get(request_id)
         if prior is not None:
-            if prior["key"] != key:
+            if self._replay_conflicts(prior, operation, key):
                 return {"requestId": request_id, **_rejected("REQUEST_CONFLICT")}
             return {**copy.deepcopy(prior["result"]), "replayed": True}
         if expected is not None and expected != self.state_version:
@@ -509,7 +540,11 @@ class GameSession:
 
         result = {"requestId": request_id, **self._apply(action, request_id, responder)}
         if result["status"] != "failed":
-            self._receipts(actor)[request_id] = {"key": key, "result": copy.deepcopy(result)}
+            self._receipts(actor)[request_id] = {
+                "operation": operation,
+                "key": key,
+                "result": copy.deepcopy(result),
+            }
         return result
 
     def _apply(

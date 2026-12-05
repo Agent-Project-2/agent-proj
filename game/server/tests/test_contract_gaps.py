@@ -1,6 +1,7 @@
 """서버·계약 차이(shared/contracts/game/server-contract-gaps.md)의 B 항목 반영.
 
 - 1-2: 중복 처리 키에 행동 주체를 넣는다. 저장본 형식 2, 형식 1은 조사관 기록으로 옮겨 읽는다.
+  같은 주체가 같은 ID를 HTTP와 MCP에 섞어 쓰면 입력이 같아도 REQUEST_CONFLICT다.
 - 1-5: 응답기 장애 `failed` 결과에 `application: "not_sent"`를 넣는다.
 - 2-8: 증거의 사건·기록 시각을 계약 TimePoint로 관리하고 EvidenceRecord로 낸다.
 """
@@ -11,6 +12,7 @@ import json
 import pytest
 from app.game.case_data import DATA_DIR, CaseDataError, parse_case, time_order
 from app.game.session import SNAPSHOT_VERSION, GameSession
+from app.mcp.game_tools import Principal, call_game_tool
 
 
 @pytest.fixture
@@ -81,6 +83,69 @@ def test_version_one_snapshot_is_migrated_to_investigator(case, session):
     assert restored.to_snapshot()["snapshotVersion"] == 2
 
 
+def present(session, request_id, path):
+    """같은 증거 제시를 HTTP(act) 또는 MCP(call_game_tool) 경로로 보낸다."""
+    action = {"type": "present_evidence", "npcId": "dohyeon", "evidenceId": "E01"}
+    if path == "http":
+        return session.act(request(request_id, action), responder=lambda context: "대답")
+    call = {
+        "name": "present_evidence",
+        "arguments": {"sessionId": "s-1", "requestId": request_id, **action},
+    }
+    del call["arguments"]["type"]
+    result = call_game_tool(session, Principal.investigator(), call, lambda context: "대답")
+    outcome = result["outcome"]
+    return outcome["value"] if outcome["kind"] == "ok" else outcome
+
+
+@pytest.mark.parametrize(("first", "second"), [("http", "mcp"), ("mcp", "http")])
+def test_same_id_across_http_and_mcp_conflicts(session, first, second):
+    """#61 2절·#5 A 의견: 같은 주체의 HTTP·MCP 간 같은 ID 혼용은 입력이 같아도 충돌이다."""
+    session.act(request("go", {"type": "travel", "locationId": "square"}))
+    applied = present(session, "shown", first)
+    assert applied["status"] == "accepted"
+    version = session.state_version
+    crossed = present(session, "shown", second)
+    assert crossed["error"]["code"] == "REQUEST_CONFLICT"
+    assert session.state_version == version
+    # 처음 경로로 다시 보내면 기존 결과가 재생된다.
+    assert present(session, "shown", first) == {**applied, "replayed": True}
+
+
+def test_record_id_across_http_and_mcp_conflicts(session):
+    arguments = {
+        "sessionId": "s-1",
+        "requestId": "note-req",
+        "causationEventId": "ev-1",
+        "record": {
+            "kind": "inference",
+            "summary": "메모",
+            "basisRefs": [{"type": "evidence", "id": "E01"}],
+        },
+    }
+    session.act(request("go", TRAVEL))
+    assert session.add_record(copy.deepcopy(arguments))["status"] == "accepted"
+    call = {"name": "add_investigation_record", "arguments": copy.deepcopy(arguments)}
+    crossed = call_game_tool(session, Principal.investigator(), call)
+    assert crossed["outcome"]["value"]["error"]["code"] == "REQUEST_CONFLICT"
+    assert [r["id"] for r in session.notebook_records() if r["id"].startswith("note-")] == [
+        "note-1"
+    ]
+    assert session.add_record(copy.deepcopy(arguments))["replayed"] is True
+
+
+def test_receipts_saved_before_paths_replay_only_over_http(case, session):
+    """경로가 없는 기록은 MCP 서버(#68) 이전의 HTTP 요청이다. HTTP로만 재생한다."""
+    session.act(request("go", {"type": "travel", "locationId": "square"}))
+    first = present(session, "legacy", "http")
+    snapshot = session.to_snapshot()
+    for receipt in snapshot["state"]["receipts"]["investigator"].values():
+        del receipt["operation"]
+    restored = GameSession.from_snapshot(case, snapshot)
+    assert present(restored, "legacy", "http") == {**first, "replayed": True}
+    assert present(restored, "legacy", "mcp")["error"]["code"] == "REQUEST_CONFLICT"
+
+
 # ---------- 1-5 적용 전 실패 표시 ----------
 
 
@@ -117,6 +182,18 @@ def test_evidence_records_follow_contract_and_order_times(session, contract):
     assert time_order(records["E01"]["eventTime"]) < time_order(records["E04"]["eventTime"])
     # 자백서는 다음 날 오전에 접수됐다.
     assert time_order(records["E01"]["recordedTime"]) > time_order(records["E04"]["eventTime"])
+
+
+def test_fatal_window_lies_inside_clinic_stay(case):
+    """E05의 복귀 시각과 체류 확인 구간을 구분하고, 치명상 추정 구간(E12)이 체류 구간 안에 든다."""
+    stay = case.evidence["E05"]["eventAt"]
+    fatal = case.evidence["E12"]["eventAt"]
+    broad = case.evidence["E02"]["eventAt"]
+    assert stay == {"kind": "range", "dayOffset": -1, "fromMinute": 1185, "toMinute": 1215}
+    assert "18:30" in case.evidence["E05"]["eventTime"]
+    assert stay["fromMinute"] <= fatal["fromMinute"] <= fatal["toMinute"] <= stay["toMinute"]
+    # 초동 기록(E02)의 넓은 사망 추정은 추가 감식(E12)의 구간을 포함한다.
+    assert broad["fromMinute"] <= fatal["fromMinute"] and fatal["toMinute"] <= broad["toMinute"]
 
 
 def test_past_records_are_labels_without_order(case):
