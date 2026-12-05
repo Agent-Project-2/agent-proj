@@ -29,6 +29,27 @@ INVESTIGATOR = "investigator"
 # 요청 기록의 작업 이름(operation). HTTP 행동은 `action:<type>`, MCP 도구는 `tool:<이름>`이다.
 # 같은 주체가 같은 ID를 HTTP와 MCP에 섞어 쓰면 입력이 같아도 REQUEST_CONFLICT다(#61 2절, #5 A 의견).
 HTTP_NOTEBOOK_OPERATION = "http:notebook"
+# MCP 도구로도 들어오는 행동. 경로가 없는 옛 기록에서 이 행동은 출처를 알 수 없다.
+MCP_ACTION_TYPES = frozenset({"present_evidence"})
+
+
+def _known_operation(receipt: Mapping[str, Any]) -> str | None:
+    """경로가 없는 옛 요청 기록에서 출처가 확실한 경우만 경로를 돌려준다.
+
+    #68의 MCP 서버도 저장본 형식 1을 썼다. MCP 도구가 없는 행동(이동·조사·질문 등)은 HTTP로만
+    들어오므로 `action:<type>`이 확실하다. 증거 제시와 수첩 기록은 HTTP·MCP 어느 쪽인지 알 수 없다.
+    """
+    try:
+        key = json.loads(receipt["key"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if isinstance(key, list) and key and isinstance(key[0], dict):
+        action_type = key[0].get("type")
+        if isinstance(action_type, str) and action_type not in MCP_ACTION_TYPES:
+            return f"action:{action_type}"
+    return None
+
+
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$")
 MAX_TEXT_LENGTH = 240
 MAX_SUMMARY_LENGTH = 2000
@@ -208,6 +229,12 @@ class GameSession:
         if version == 1:
             # 버전 1에는 조사관 행동만 있었다.
             state["receipts"] = {INVESTIGATOR: state["receipts"]}
+        for receipts in state["receipts"].values():
+            for receipt in receipts.values():
+                if "operation" not in receipt:
+                    known = _known_operation(receipt)
+                    if known is not None:
+                        receipt["operation"] = known
         return cls(case, snapshot["sessionId"], state)
 
     # ---------- 공개 상태 ----------
@@ -315,12 +342,11 @@ class GameSession:
     def _replay_conflicts(prior: Mapping[str, Any], operation: str, key: str) -> bool:
         """같은 주체·ID의 기존 기록과 요청 경로나 입력이 다르면 충돌이다.
 
-        경로가 없는 기록은 MCP 서버(#68) 이전에 저장된 HTTP 요청이라 HTTP 경로로만 재생한다.
+        복원 뒤에도 경로가 없는 기록은 출처를 알 수 없다(_known_operation). 어느 경로로 와도
+        재생하거나 다시 실행하지 않고 충돌로 거절한다. 플레이어는 새 요청 ID로 다시 보낸다.
         """
         recorded = prior.get("operation")
-        if recorded is None:
-            return operation.startswith("tool:") or prior["key"] != key
-        return recorded != operation or prior["key"] != key
+        return recorded is None or recorded != operation or prior["key"] != key
 
     def add_record(
         self,
