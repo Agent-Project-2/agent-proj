@@ -23,31 +23,14 @@ from app.game.case_data import CLAIM_TYPES, CaseDefinition
 from app.game.deduction import judge
 from app.game.schedule import placement_at
 
-# 2: 요청 기록(receipts)을 행동 주체별로 나눴다(서버·계약 차이 1-2). 1은 조사관 기록으로 옮겨 읽는다.
+# 2: 요청 기록(receipts)을 행동 주체별로 나누고 요청 경로(operation)를 남긴다(서버·계약 차이 1-2).
+# 형식 1 저장본은 변환하지 않고 거부한다. 양측 모두 보존할 저장본이 없어 #76에서 합의했다(#61 5-4).
+# 거부된 저장본은 지우지 않고, 그 쿠키로 접속하면 새 세션을 시작한다.
 SNAPSHOT_VERSION = 2
 INVESTIGATOR = "investigator"
 # 요청 기록의 작업 이름(operation). HTTP 행동은 `action:<type>`, MCP 도구는 `tool:<이름>`이다.
 # 같은 주체가 같은 ID를 HTTP와 MCP에 섞어 쓰면 입력이 같아도 REQUEST_CONFLICT다(#61 2절, #5 A 의견).
 HTTP_NOTEBOOK_OPERATION = "http:notebook"
-# MCP 도구로도 들어오는 행동. 경로가 없는 옛 기록에서 이 행동은 출처를 알 수 없다.
-MCP_ACTION_TYPES = frozenset({"present_evidence"})
-
-
-def _known_operation(receipt: Mapping[str, Any]) -> str | None:
-    """경로가 없는 옛 요청 기록에서 출처가 확실한 경우만 경로를 돌려준다.
-
-    #68의 MCP 서버도 저장본 형식 1을 썼다. MCP 도구가 없는 행동(이동·조사·질문 등)은 HTTP로만
-    들어오므로 `action:<type>`이 확실하다. 증거 제시와 수첩 기록은 HTTP·MCP 어느 쪽인지 알 수 없다.
-    """
-    try:
-        key = json.loads(receipt["key"])
-    except (KeyError, TypeError, ValueError):
-        return None
-    if isinstance(key, list) and key and isinstance(key[0], dict):
-        action_type = key[0].get("type")
-        if isinstance(action_type, str) and action_type not in MCP_ACTION_TYPES:
-            return f"action:{action_type}"
-    return None
 
 
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$")
@@ -215,7 +198,7 @@ class GameSession:
     @classmethod
     def from_snapshot(cls, case: CaseDefinition, snapshot: Mapping[str, Any]) -> "GameSession":
         version = snapshot.get("snapshotVersion")
-        if version not in (1, SNAPSHOT_VERSION):
+        if version != SNAPSHOT_VERSION:
             raise SnapshotError("지원하지 않는 저장본 버전입니다.")
         if (snapshot.get("caseId"), snapshot.get("caseVersion")) != (
             case.case_id,
@@ -226,15 +209,6 @@ class GameSession:
         # 수첩·판정 이전의 저장본도 그대로 이어서 쓸 수 있게 빈 값으로 채운다.
         state.setdefault("records", [])
         state.setdefault("verdict", None)
-        if version == 1:
-            # 버전 1에는 조사관 행동만 있었다.
-            state["receipts"] = {INVESTIGATOR: state["receipts"]}
-        for receipts in state["receipts"].values():
-            for receipt in receipts.values():
-                if "operation" not in receipt:
-                    known = _known_operation(receipt)
-                    if known is not None:
-                        receipt["operation"] = known
         return cls(case, snapshot["sessionId"], state)
 
     # ---------- 공개 상태 ----------
@@ -342,8 +316,8 @@ class GameSession:
     def _replay_conflicts(prior: Mapping[str, Any], operation: str, key: str) -> bool:
         """같은 주체·ID의 기존 기록과 요청 경로나 입력이 다르면 충돌이다.
 
-        복원 뒤에도 경로가 없는 기록은 출처를 알 수 없다(_known_operation). 어느 경로로 와도
-        재생하거나 다시 실행하지 않고 충돌로 거절한다. 플레이어는 새 요청 ID로 다시 보낸다.
+        경로가 없는 기록(요청 경로를 남기기 전의 개발 중 형식 2 저장본)은 출처를 알 수 없다.
+        어느 경로로 와도 재생하거나 다시 실행하지 않고 충돌로 거절한다. 플레이어는 새 요청 ID로 다시 보낸다.
         """
         recorded = prior.get("operation")
         return recorded is None or recorded != operation or prior["key"] != key
