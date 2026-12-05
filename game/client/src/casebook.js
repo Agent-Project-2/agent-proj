@@ -6,6 +6,7 @@ import {
   esc,
   fieldView,
   interview,
+  newlyOpened,
   notebook,
   startView,
   when,
@@ -129,6 +130,9 @@ function render() {
       "<p>" +
       esc(message.text) +
       "</p>" +
+      (message.unlocked?.length
+        ? '<p class="unlocked">새로 살펴볼 대상 · ' + message.unlocked.map(esc).join(", ") + "</p>"
+        : "") +
       (message.source
         ? "<dl><dt>출처</dt><dd>" +
           esc(message.source) +
@@ -288,7 +292,7 @@ async function saveRecord(body) {
     render();
   }
 }
-function showItem(evidenceId, kicker) {
+function showItem(evidenceId, kicker, unlocked = []) {
   const e = state.evidence.find((entry) => entry.id === evidenceId);
   const at = state.places.find((p) => p.id === e.acquired.locationId);
   const person = state.residents.find((n) => n.id === e.acquired.sourceId);
@@ -303,6 +307,7 @@ function showItem(evidenceId, kicker) {
     eventTime: e.eventTime,
     acquisition,
     image: e.id,
+    unlocked,
   });
 }
 function visit(id, next) {
@@ -378,11 +383,14 @@ const handlers = {
     visit(id, () => {
       ui.page = "scene";
     }),
-  inspect: (id) =>
+  inspect: (id) => {
+    const before = state.places.find((p) => p.id === state.locationId).objects.map((o) => o.id);
     send({ type: "inspect", objectId: id }, (r) => {
-      if (r.evidenceId) showItem(r.evidenceId, "현장 조사");
-      else notice(r.title, r.message, { kicker: "현장 관찰" });
-    }),
+      const unlocked = newlyOpened(before, state);
+      if (r.evidenceId) showItem(r.evidenceId, "현장 조사", unlocked);
+      else notice(r.title, r.message, { kicker: "현장 관찰", unlocked });
+    });
+  },
   evidence: (id) => {
     showItem(id, "수첩에 보관한 증거");
     render();

@@ -55,6 +55,14 @@ export function dialogHead(title, kicker = "") {
 
 const current = (state) => state.places.find((p) => p.id === state.locationId);
 
+// 조사 뒤 현재 장소에서 새로 열린 조사 대상의 이름. 공개 상태는 현재 장소의 대상만 담으므로
+// 다른 장소에서 열린 대상은 그 장소에 갔을 때 보인다.
+export function newlyOpened(beforeIds, state) {
+  return current(state)
+    .objects.filter((o) => !beforeIds.includes(o.id))
+    .map((o) => o.label);
+}
+
 export function startView(state) {
   const resumed = state.events.length > 1;
   return `<section class="arrival"><div class="arrival-document"><p class="eyeline">파견 기록 · 사건 01</p><h1>${esc(state.caseTitle)}</h1><p class="brief">스무 해 전 실종된 아이의 이름으로 한 남자가 돌아왔다. 그가 숨진 다음 날, 무연리에 도착한 조사관에게 자백서 한 장이 건네졌다.</p>
@@ -132,7 +140,8 @@ export function fieldView(state, ui) {
       return `<button class="resident" data-cmd="interview" data-id="${esc(n.id)}">${person(n)}<span><strong>${esc(n.name)}</strong><small>${esc(place.short)} · ${esc(n.occupation)}</small><small>${esc(n.activity)}</small></span><span aria-hidden="true">›</span></button>`;
     })
     .join("");
-  const presented = state.interviews.dohyeon?.some((t) => t.comparison);
+  // 서버 면담 기록(InterviewTurn)의 제시 증거로 진행을 판단한다.
+  const presented = state.interviews.dohyeon?.some((t) => t.presentedEvidenceId === "E04");
   const hasCall = state.evidence.some((e) => e.id === "E04");
   const goal = presented
     ? "자백서와 통화 기록의 시각을 수첩에서 대조하세요."
@@ -147,11 +156,8 @@ export function fieldView(state, ui) {
 function interviewRecord(state, npc, turn) {
   const evidence = state.evidence.find((e) => e.id === turn.presentedEvidenceId);
   const prompt = evidence ? evidence.title : turn.question;
-  const comparison = turn.comparison
-    ?.map((id) => state.evidence.find((e) => e.id === id))
-    .filter(Boolean);
-  const finding = comparison?.length
-    ? `<p class="finding">진술 시각 재검토 · ${comparison.map((e) => esc(e.title) + " " + esc(e.eventTime)).join(" / ")}</p>`
+  const finding = evidence
+    ? `<p class="finding">제시한 증거의 사건 시각 · ${esc(evidence.eventTime)}</p>`
     : "";
   return `<article class="record"><header><strong>${esc(npc.name)} · ${esc(motives[turn.intent])}</strong><time>${when(turn.gameMinute)}</time></header>
     <p class="prompt">${esc(prompt)}</p>${turn.text ? `<p class="answer">${esc(turn.text)}</p>` : "<small>면담 접수 · 응답 문구 미연결</small>"}${finding}</article>`;

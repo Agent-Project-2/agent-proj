@@ -1007,3 +1007,11 @@ dialog::backdrop {
     grid-column: 1 / -1;
   }
 }
+.unlocked {
+  margin-top: 0.6rem;
+  padding: 0.45rem 0.6rem;
+  border-left: 3px solid #b07a2a;
+  background: #f3ead2;
+  color: #63491f;
+  font-size: 0.88rem;
+}
