@@ -13,7 +13,7 @@ from agent.app.npc.relationships import (
     VerifiedRelationshipSignal,
 )
 
-NPCS = ("dohyeon", "jaehyeon", "seoyun", "harin")
+NPCS = ("taeseok", "seonwoo", "yeojin", "haewon")
 NEUTRAL = RelationshipScores(50, 0, 0)
 
 
@@ -34,8 +34,8 @@ def test_case_01_defines_all_16_relationship_directions(state):
         assert state.get(npc, "investigator") == NEUTRAL
         assert state.get(npc, npc) is None
         assert state.get("investigator", npc) is None
-    assert state.get("harin", "jaehyeon") == RelationshipScores(84, 20, 70)
-    assert state.get("jaehyeon", "harin") == RelationshipScores(61, 10, 23)
+    assert state.get("haewon", "seonwoo") == RelationshipScores(84, 20, 70)
+    assert state.get("seonwoo", "haewon") == RelationshipScores(61, 10, 23)
 
 
 @pytest.mark.parametrize(
@@ -136,24 +136,24 @@ def test_invalid_signal_does_not_publish_earlier_changes(invalid):
 
 def test_returned_scores_and_changed_sessions_are_isolated(state):
     another_session = RelationshipState(CASE_01_RELATIONSHIPS_V1)
-    original = state.get("harin", "investigator")
-    visible = state.for_npc("harin")
+    original = state.get("haewon", "investigator")
+    visible = state.for_npc("haewon")
     visible.clear()
     with pytest.raises(FrozenInstanceError):
         original.trust = 100
 
     kept = signal(
-        RelationshipSignalKind.PROMISE_KEPT, "promise-1", source="harin", target="investigator"
+        RelationshipSignalKind.PROMISE_KEPT, "promise-1", source="haewon", target="investigator"
     )
     updated = state.with_verified_signals([kept])
     assert (
-        state.get("harin", "investigator")
-        == another_session.get("harin", "investigator")
+        state.get("haewon", "investigator")
+        == another_session.get("haewon", "investigator")
         == NEUTRAL
     )
-    assert updated.get("harin", "investigator") == RelationshipScores(58, 0, 0)
+    assert updated.get("haewon", "investigator") == RelationshipScores(58, 0, 0)
     assert another_session.with_verified_signals([kept]).get(
-        "harin", "investigator"
+        "haewon", "investigator"
     ) == RelationshipScores(58, 0, 0)
 
 
