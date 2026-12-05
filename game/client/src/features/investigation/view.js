@@ -143,7 +143,8 @@ function interviewRecord(state, npc, turn) {
     <p class="prompt">${esc(prompt)}</p>${turn.text ? `<p class="answer">${esc(turn.text)}</p>` : "<small>면담 접수 · 응답 문구 미연결</small>"}${finding}</article>`;
 }
 
-export function notebook(state, selectedTab) {
+// extraTabs: 화면 조립부가 넘기는 추가 탭 [id, 제목, 개수, 본문 HTML]. 수첩 기록·타임라인(#13)이 쓴다.
+export function notebook(state, selectedTab, extraTabs = []) {
   const turns = Object.values(state.interviews)
     .flat()
     .sort((a, b) => b.gameMinute - a.gameMinute);
@@ -151,9 +152,13 @@ export function notebook(state, selectedTab) {
     ["evidence", "확보한 증거", state.evidence.length],
     ["statements", "면담 기록", turns.length],
     ["events", "활동 기록", state.events.length],
+    ...extraTabs.map(([id, title, count]) => [id, title, count]),
   ];
+  const extra = extraTabs.find(([id]) => id === selectedTab);
   let rows;
-  if (selectedTab === "evidence") {
+  if (extra) {
+    rows = extra[3];
+  } else if (selectedTab === "evidence") {
     rows = state.evidence
       .map(
         (e) =>
@@ -180,8 +185,8 @@ export function notebook(state, selectedTab) {
       )
       .join("");
   }
-  return `<section class="panel notebook"><header class="panel-head"><div><p class="eyeline">무연리 · 사건 01</p><h1>수사 수첩</h1></div>${button("restart", "새 조사")}</header>
-    <nav class="tabs" aria-label="수첩 분류">${tabs.map(([id, title, count]) => `<button data-cmd="tab" data-id="${id}" aria-pressed="${id === selectedTab}">${title} ${count}</button>`).join("")}</nav><div class="notes-body">${rows}</div></section>`;
+  return `<section class="panel notebook"><header class="panel-head"><div><p class="eyeline">무연리 · 사건 01</p><h1>수사 수첩</h1></div><div class="head-actions">${button("report", "최종 보고", "", "gold")}${button("restart", "새 조사")}</div></header>
+    <nav class="tabs" aria-label="수첩 분류">${tabs.map(([id, title, count]) => `<button data-cmd="tab" data-id="${id}" aria-pressed="${id === selectedTab}">${title}${count === null ? "" : " " + count}</button>`).join("")}</nav><div class="notes-body">${rows}</div></section>`;
 }
 
 export function interview(state, ui) {
