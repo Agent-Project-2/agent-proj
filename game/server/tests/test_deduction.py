@@ -1,0 +1,277 @@
+"""#15 최종 추리 제출과 증거 판정(TodoList 3-27).
+
+A(김민경)의 `shared/contracts/npc/examples/deduction.json` 네 엔딩·미획득 근거 거절 예시를
+실제 세션 판정과 비교하고, 사건 설계(investigation.md)의 근거 조합 규칙을 확인한다.
+"""
+
+import copy
+import json
+from itertools import count
+from pathlib import Path
+
+import pytest
+from app.game.case_data import DATA_DIR, CaseDataError, parse_case
+from app.game.deduction import judge
+from app.game.session import GameSession
+
+EXAMPLES = json.loads(
+    (
+        Path(__file__).resolve().parents[3] / "shared/contracts/npc/examples/deduction.json"
+    ).read_text(encoding="utf-8")
+)
+# 응답기 없이 공식 경로만으로 E01~E07·E09~E12를 모은다(test_investigation과 같은 경로 + E10).
+OFFICIAL_ROUTE = [
+    ("travel", "office"),
+    ("inspect", "scene-report"),
+    ("inspect", "pass"),
+    ("inspect", "envelope"),
+    ("inspect", "tape"),
+    ("travel", "archive"),
+    ("inspect", "call"),
+    ("inspect", "death-inquiry"),
+    ("inspect", "old-file"),
+    ("inspect", "protection-inquiry"),
+    ("inspect", "forensic-reply"),
+    ("inspect", "clinic-copy"),
+]
+
+
+def ref(*ids):
+    return [{"type": "evidence", "id": item} for item in ids]
+
+
+def claim(claim_type, value_id, *ids):
+    return {"claimType": claim_type, "valueId": value_id, "basisRefs": ref(*ids)}
+
+
+TRUE_CLAIMS = [
+    claim("culprit", "harin", "E11", "E12", "E05"),
+    claim("method", "push-fall", "E11", "E12", "E05"),
+    claim("motive", "prevent-disclosure", "E10"),
+    claim("victim", "yoonjae", "E06"),
+    claim("pastIncident", "jiwoo-survived", "E07", "E09"),
+    claim("actualIdentity", "jaehyeon", "E09"),
+    claim("protectionMotive", "protect-jaehyeon", "E01", "E03", "E04"),
+]
+
+
+@pytest.fixture
+def session(case):
+    return GameSession.new(case, "joint-demo")
+
+
+@pytest.fixture
+def submit(session, contract):
+    ids = count(1)
+
+    def run(claims, request_id=None):
+        payload = {
+            "sessionId": session.session_id,
+            "requestId": request_id or f"d-{next(ids)}",
+            "action": {"type": "submit_deduction", "claims": claims},
+        }
+        contract(payload, "ActionRequest")
+        result = session.act(payload)
+        contract(result, "ActionResult")
+        return result
+
+    return run
+
+
+@pytest.fixture
+def investigated(session):
+    for index, (action_type, target) in enumerate(OFFICIAL_ROUTE):
+        field = "locationId" if action_type == "travel" else "objectId"
+        payload = {
+            "sessionId": session.session_id,
+            "requestId": f"route-{index}",
+            "action": {"type": action_type, field: target},
+        }
+        assert session.act(payload)["status"] == "accepted", target
+    return session
+
+
+def without_id(verdict):
+    return {key: value for key, value in verdict.items() if key != "verdictId"}
+
+
+@pytest.mark.parametrize(
+    "example",
+    [item for item in EXAMPLES if "verdictId" in item["expected"]],
+    ids=lambda item: item["request"]["requestId"],
+)
+def test_contract_examples_match_server_verdict(investigated, submit, contract, example):
+    result = submit(example["request"]["action"]["claims"], example["request"]["requestId"])
+    assert result["status"] == "accepted"
+    contract(result["verdict"], "Verdict")
+    assert without_id(result["verdict"]) == without_id(example["expected"])
+
+
+def test_unacquired_basis_is_rejected_like_contract_example(session, submit):
+    """E09를 얻기 전 제출은 판정하지 않고 거절한다. 세션 상태도 바뀌지 않는다."""
+    example = next(item for item in EXAMPLES if item["expected"].get("status") == "rejected")
+    before = session.public_state()
+    result = submit(example["request"]["action"]["claims"], example["request"]["requestId"])
+    assert {key: result[key] for key in ("status", "error")} == example["expected"]
+    assert session.verdict is None
+    assert session.public_state() == before
+
+
+def test_true_needs_all_seven_claims_and_alternative_motive_basis(investigated, submit):
+    result = submit(TRUE_CLAIMS)
+    assert result["verdict"]["ending"] == "true"
+    assert result["verdict"]["caseSolved"] is True
+    assert result["title"] == "아무도 죽지 않았던 날"
+
+
+def test_culprit_only_is_incomplete(investigated, submit):
+    """범인 이름만 맞히면 실패다."""
+    verdict = submit([claim("culprit", "harin", "E11", "E12", "E05")])["verdict"]
+    assert verdict["ending"] == "incomplete"
+    assert verdict["caseSolved"] is False
+    assert verdict["claims"][0]["status"] == "proven"
+
+
+def test_irrelevant_owned_evidence_does_not_prove(investigated, submit):
+    """보유한 증거라도 주장과 무관하면 근거 부족이다."""
+    claims = copy.deepcopy(TRUE_CLAIMS[:4])
+    claims[0] = claim("culprit", "harin", "E01", "E02", "E03")
+    verdict = submit(claims)["verdict"]
+    assert verdict["ending"] == "incomplete"
+    assert verdict["claims"][0]["status"] == "unproven"
+    # 동기는 범인 입증에 기대므로 함께 미입증이 된다.
+    assert verdict["claims"][2]["status"] == "unproven"
+
+
+def test_missing_required_evidence_in_combination_is_unproven(investigated, submit):
+    """E05가 빠진 기록 조합은 현재 사건을 입증하지 못한다."""
+    claims = copy.deepcopy(TRUE_CLAIMS[:4])
+    claims[0] = claim("culprit", "harin", "E11", "E12")
+    assert submit(claims)["verdict"]["ending"] == "incomplete"
+
+
+def test_wrong_value_with_right_basis_is_unproven(investigated, submit):
+    claims = copy.deepcopy(TRUE_CLAIMS)
+    claims[1] = claim("method", "blunt-blow", "E11", "E12", "E05")
+    verdict = submit(claims)["verdict"]
+    assert verdict["ending"] == "incomplete"
+    assert verdict["claims"][1]["status"] == "unproven"
+
+
+def test_extra_basis_beyond_combination_is_allowed(investigated, submit):
+    claims = copy.deepcopy(TRUE_CLAIMS[:4])
+    claims[3] = claim("victim", "yoonjae", "E06", "E04", "E01")
+    assert submit(claims)["verdict"]["ending"] == "normal"
+
+
+def test_dohyeon_as_culprit_is_bad_even_with_other_claims_proven(investigated, submit):
+    claims = copy.deepcopy(TRUE_CLAIMS)
+    claims[0] = claim("culprit", "dohyeon", "E01")
+    verdict = submit(claims)["verdict"]
+    assert verdict["ending"] == "bad"
+    assert verdict["caseSolved"] is False
+
+
+def test_empty_report_is_incomplete(investigated, submit):
+    assert submit([])["verdict"]["ending"] == "incomplete"
+
+
+def test_verdict_is_final_and_replay_returns_same_result(investigated, submit, session):
+    first = submit(TRUE_CLAIMS, "final")
+    version = session.state_version
+    replay = submit(TRUE_CLAIMS, "final")
+    assert replay == {**first, "replayed": True}
+    again = submit(TRUE_CLAIMS[:4], "another")
+    assert again["status"] == "rejected"
+    assert again["error"]["code"] == "UNAVAILABLE"
+    assert session.verdict["ending"] == "true"
+    assert session.state_version == version
+
+
+def test_verdict_changes_state_version_but_not_time_or_public_events(investigated, submit):
+    session = investigated
+    before = session.public_state()
+    submit(TRUE_CLAIMS)
+    after = session.public_state()
+    assert after["stateVersion"] == before["stateVersion"] + 1
+    assert after["gameMinute"] == before["gameMinute"]
+    assert after["events"] == before["events"]
+
+
+def test_verdict_survives_snapshot(investigated, submit, case):
+    submit(TRUE_CLAIMS)
+    restored = GameSession.from_snapshot(case, investigated.to_snapshot())
+    assert restored.verdict == investigated.verdict
+
+
+def test_old_snapshot_without_notebook_fields_still_loads(case):
+    snapshot = GameSession.new(case, "old").to_snapshot()
+    del snapshot["state"]["records"]
+    del snapshot["state"]["verdict"]
+    restored = GameSession.from_snapshot(case, snapshot)
+    assert restored.verdict is None
+    assert restored.notebook_records()[0]["id"] == "evidence.E01"
+
+
+@pytest.mark.parametrize(
+    "claims",
+    [
+        "culprit",
+        [claim("culprit", "harin"), claim("culprit", "dohyeon")],
+        [{"claimType": "weapon", "valueId": "knife", "basisRefs": []}],
+        [{"claimType": "culprit", "valueId": "harin"}],
+        [{"claimType": "culprit", "valueId": "harin", "basisRefs": ref("E01", "E01")}],
+        [{"claimType": "culprit", "valueId": "harin", "basisRefs": [{"type": "rumor", "id": "x"}]}],
+        [claim("culprit", "harin")] * 8,
+        [{"claimType": ["culprit"], "valueId": "harin", "basisRefs": ref("E01")}],
+        [{"claimType": {"culprit": 1}, "valueId": "harin", "basisRefs": ref("E01")}],
+        [{"claimType": "culprit", "valueId": "harin", "basisRefs": [{"type": [], "id": "E01"}]}],
+    ],
+)
+def test_malformed_deduction_is_invalid_request(session, claims):
+    payload = {
+        "sessionId": session.session_id,
+        "requestId": "bad-format",
+        "action": {"type": "submit_deduction", "claims": claims},
+    }
+    result = session.act(payload)
+    assert result["error"]["code"] == "INVALID_REQUEST"
+    assert session.verdict is None
+
+
+def test_judge_ignores_unknown_statement_refs_for_proof(case):
+    """진술 근거는 아직 채점 조합에 없다. 소유 확인은 세션이 먼저 한다."""
+    claims = [
+        {
+            "claimType": "culprit",
+            "valueId": "harin",
+            "basisRefs": [{"type": "statement", "id": "ev-9"}],
+        }
+    ]
+    assert judge(case.deduction, claims)["claims"][0]["status"] == "unproven"
+
+
+def test_public_options_hide_answers_and_proofs(case):
+    text = json.dumps(case.deduction.public_options(), ensure_ascii=False)
+    assert "answer" not in text
+    assert "proofs" not in text
+    assert "E11" not in text
+    types = [item["claimType"] for item in case.deduction.public_options()]
+    assert types[:4] == ["culprit", "method", "motive", "victim"]
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda d: d["deduction"]["claims"].pop(), "모든 주장 종류"),
+        (lambda d: d["deduction"]["claims"][0].update(answer="nobody"), "선택지와 정답"),
+        (lambda d: d["deduction"]["claims"][0].update(proofs=[["E99"]]), "정의되지 않은 증거"),
+        (lambda d: d["deduction"]["endings"].pop("bad"), "네 가지 기본 엔딩"),
+        (lambda d: d["deduction"].update(badCulprit="nobody"), "Bad 엔딩"),
+    ],
+)
+def test_invalid_deduction_rules_are_refused(change, message):
+    raw = json.loads((DATA_DIR / "case-01.json").read_text(encoding="utf-8"))
+    change(raw)
+    with pytest.raises(CaseDataError, match=message):
+        parse_case(raw)

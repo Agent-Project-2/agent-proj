@@ -6,25 +6,33 @@ MCP 전송 없이 같은 프로세스에서 계약 `mcp#/$defs/Call`을 받아 `
 - 호출 주체(Principal)는 도구 인자가 아니라 인증된 전송 문맥에서 정한다.
 - 권한·세션·형식 오류는 `ToolError`로, 게임 규칙상 거절은 HTTP와 같은 `ActionResult`로 돌려준다.
 - NPC는 규칙 일정에 따른 자기 위치만 본다. 증거 공유 승인(#14·#16) 전에는 증거 목록이 비어 있다.
-- 상태를 바꾸는 도구는 `present_evidence`뿐이다. 호출한 쪽이 세션을 저장한다.
+- 상태를 바꾸는 도구는 `present_evidence`·`add_investigation_record`다. 호출한 쪽이 세션을 저장한다.
+- 수첩 도구(#6)는 조사관 전용이다. NPC의 수첩 접근은 계약에 없다.
 """
 
 from dataclasses import dataclass
 from typing import Any
 
 from app.game.schedule import placement_at
-from app.game.session import ERROR_MESSAGES, GameSession, Responder, is_id
+from app.game.session import (
+    ERROR_MESSAGES,
+    GameSession,
+    RecordRequestError,
+    Responder,
+    is_id,
+)
 
 TOOL_ARGUMENTS = {
     "get_world_state": ({"sessionId"}, set()),
     "get_accessible_evidence": ({"sessionId"}, {"evidenceId"}),
     "present_evidence": ({"sessionId", "requestId", "npcId", "evidenceId"}, set()),
+    "get_investigation_records": ({"sessionId"}, set()),
 }
-# 공통 계약에 있지만 이 Mock이 다루지 않는 도구. 수첩(#6)·NPC 도구(#14)·NPC 행동 요청(#16) 범위다.
+# 인자 검증을 GameSession.add_record가 맡는 도구. 기록 본문은 ID가 아닌 값을 담는다.
+SESSION_VALIDATED_TOOLS = frozenset({"add_investigation_record"})
+# 공통 계약에 있지만 이 Mock이 다루지 않는 도구. NPC 도구(#14)·NPC 행동 요청(#16) 범위다.
 OTHER_CONTRACT_TOOLS = frozenset(
     {
-        "get_investigation_records",
-        "add_investigation_record",
         "get_npc_memory",
         "get_relationship",
         "send_message",
@@ -32,7 +40,9 @@ OTHER_CONTRACT_TOOLS = frozenset(
         "get_action_result",
     }
 )
-INVESTIGATOR_ONLY = frozenset({"present_evidence"})
+INVESTIGATOR_ONLY = frozenset(
+    {"present_evidence", "get_investigation_records", "add_investigation_record"}
+)
 TOOL_ERROR_MESSAGES = {
     **ERROR_MESSAGES,
     "FORBIDDEN": "이 도구를 사용할 권한이 없습니다.",
@@ -119,7 +129,7 @@ def call_game_tool(
 ) -> dict[str, Any]:
     """계약 Call 하나를 처리해 계약 Result를 돌려준다. 예외를 밖으로 던지지 않는다."""
     name = call.get("name") if isinstance(call, dict) else None
-    if not isinstance(name, str) or name not in TOOL_ARGUMENTS:
+    if not isinstance(name, str) or name not in TOOL_ARGUMENTS.keys() | SESSION_VALIDATED_TOOLS:
         if isinstance(name, str) and name in OTHER_CONTRACT_TOOLS:
             return _tool_error(name, "FORBIDDEN")
         # 계약에 없는 이름은 계약 Result로 표현할 수 없다. MCP 서버의 도구 목록 단계에서 막힌다.
@@ -132,6 +142,14 @@ def call_game_tool(
             raise ToolCallError("FORBIDDEN")
         if name in INVESTIGATOR_ONLY and principal.role != "investigator":
             raise ToolCallError("FORBIDDEN")
+        if name == "add_investigation_record":
+            if set(call) != {"name", "arguments"}:
+                raise ToolCallError("INVALID_REQUEST")
+            try:
+                value = session.add_record(call["arguments"])
+            except RecordRequestError as exc:
+                raise ToolCallError(exc.code) from exc
+            return {"name": name, "outcome": {"kind": "ok", "value": value}}
         arguments = _arguments(name, call)
         if arguments["sessionId"] != session.session_id:
             raise ToolCallError("SESSION_MISMATCH")
@@ -140,6 +158,8 @@ def call_game_tool(
             value = _world_state(session, principal)
         elif name == "get_accessible_evidence":
             value = _accessible_evidence(session, principal, arguments.get("evidenceId"))
+        elif name == "get_investigation_records":
+            value = {"records": session.notebook_records()}
         else:
             request = {
                 "sessionId": arguments["sessionId"],

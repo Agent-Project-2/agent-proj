@@ -40,7 +40,7 @@ ai-detective-game/
 
 ## 게임 서버 실행 (#7 진행 중)
 
-B(윤청우)의 게임 서버는 `game/server`에 있다. 세션 생성·조회·초기화, SQLite 저장·복원, 이동·시간·이벤트, 규칙 기반 NPC 일정과 행동 검증, 현장 조사·기록관 조회의 증거 획득과 단서 해금(#6)을 제공한다. `game/client`의 기본 화면 Mock(#24)을 같은 주소에서 제공한다. 수첩 기록(#6), 확정 아트(#24), NPC 응답(#10)과 NPC 자발적 증거 제공(#16) 연동은 후속 작업이다. [uv](https://docs.astral.sh/uv/)와 Python 3.12가 필요하다.
+B(윤청우)의 게임 서버는 `game/server`에 있다. 세션 생성·조회·초기화, SQLite 저장·복원, 이동·시간·이벤트, 규칙 기반 NPC 일정과 행동 검증, 현장 조사·기록관 조회의 증거 획득과 단서 해금, 수첩의 연결·모순·추론 기록(#6), 최종 추리 판정과 기본 엔딩 4종(#15)을 제공한다. `game/client`의 기본 화면 Mock(#24)과 수첩·최종 보고 화면(#13)을 같은 주소에서 제공한다. 확정 아트(#24), NPC 응답(#10), NPC 자발적 증거 제공·진술 근거 채점(#16)과 적응형 엔딩 반응(#39) 연동은 후속 작업이다. [uv](https://docs.astral.sh/uv/)와 Python 3.12가 필요하다.
 
 ```sh
 uv sync --project game/server --locked
@@ -51,9 +51,9 @@ uv run --locked python -m app.main
 
 NPC 응답(#10)을 연결하기 전 화면 흐름은 `GAME_MOCK_RESPONDER=1 uv run --locked python -m app.main`으로 확인한다. 면담 답변 앞에 `[Mock 응답]`이 붙으며 실제 AI 응답이 아니다. 브라우저에서 `http://127.0.0.1:8000/`을 열면 시작 → 마을 지도 → 현장 조사 → 면담 → 수사 수첩으로 이동할 수 있다. 화면 함수 테스트는 저장소 최상위에서 `npm --prefix game/client test`로 실행한다(Node.js 24).
 
-기본 주소는 `http://127.0.0.1:8000`이고 `HOST`·`PORT`·`GAME_DB_PATH`(기본 `game/server/data/game.sqlite3`)로 바꿀 수 있다. `GET /api/session`은 쿠키의 세션을 복원하거나 새로 시작하고, `POST /api/session`은 같은 초기 조건으로 새 조사를 시작하며, `POST /api/actions`는 `{sessionId, requestId, action}`을 검증해 `{result, state}`를 돌려준다. 계약은 [#5 공통 계약 초안](shared/contracts/npc/README.md)을 따른다.
+기본 주소는 `http://127.0.0.1:8000`이고 `HOST`·`PORT`·`GAME_DB_PATH`(기본 `game/server/data/game.sqlite3`)로 바꿀 수 있다. `GET /api/session`은 쿠키의 세션을 복원하거나 새로 시작하고, `POST /api/session`은 같은 초기 조건으로 새 조사를 시작하며, `POST /api/actions`는 `{sessionId, requestId, action}`을 검증해 `{result, state}`를 돌려준다. 최종 보고는 같은 경로의 `submit_deduction` 행동이며 판정 결과 `verdict`를 함께 돌려준다. `GET/POST /api/notebook`은 수첩 기록을 조회·추가하고(본문은 MCP `add_investigation_record` 인자와 같다), `GET /api/deduction`은 최종 보고 화면의 주장·선택지와 이미 내린 판정을 돌려준다. 선택지에는 정답·근거 조합을 넣지 않는다. 계약은 [#5 공통 계약 초안](shared/contracts/npc/README.md)을 따른다.
 
-`game/server/app/mcp/game_tools.py`는 게임 MCP 도구 `get_world_state`·`get_accessible_evidence`·`present_evidence`의 계약 Mock이다(#5 1-19). MCP 전송 없이 계약 `Call`을 받아 같은 세션 규칙으로 `Result`를 돌려주며, 실제 MCP 서버 등록·연동은 #12·#14에서 검증한다. 계약 예시와 서버 동작은 `game/server/tests/test_contract_examples.py`가 비교하고, 서버와 공통 계약의 차이는 [서버·계약 차이 정리](shared/contracts/game/server-contract-gaps.md)에 있다.
+`game/server/app/mcp/game_tools.py`는 게임 MCP 도구 `get_world_state`·`get_accessible_evidence`·`present_evidence`·`get_investigation_records`·`add_investigation_record`의 계약 Mock이다(#5 1-19, #6 2-3). MCP 전송 없이 계약 `Call`을 받아 같은 세션 규칙으로 `Result`를 돌려주며, 실제 MCP 서버 등록·연동은 #12·#14에서 검증한다. 계약 예시와 서버 동작은 `game/server/tests/test_contract_examples.py`가 비교하고, 서버와 공통 계약의 차이는 [서버·계약 차이 정리](shared/contracts/game/server-contract-gaps.md)에 있다.
 
 ## 저장소 검사
 
