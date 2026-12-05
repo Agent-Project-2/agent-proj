@@ -198,6 +198,7 @@ function newRequestId() {
   return [...parts].map((n) => n.toString(16).padStart(8, "0")).join("");
 }
 // 결과를 모르는 요청. 같은 행동·기록을 다시 보내면(다시 시도 버튼이든 양식 재제출이든) 처음 요청 ID를 쓴다.
+// 그 요청 ID의 결과를 확인했을 때만 잊는다(다른 요청의 성공으로는 지우지 않는다).
 const pendingActions = createPendingRequests();
 const pendingRecords = createPendingRequests();
 const UNKNOWN_TEXT =
@@ -227,7 +228,7 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
       notice("적용 여부를 확인하지 못했습니다", UNKNOWN_TEXT);
       return;
     }
-    pendingActions.clear();
+    pendingActions.settle(action, requestId);
     const { state: updated, result } = body;
     if (updated) state = updated;
     if (result.status === "accepted") {
@@ -303,7 +304,7 @@ async function saveRecord(draft) {
       notice("적용 여부를 확인하지 못했습니다", UNKNOWN_TEXT);
       return;
     }
-    pendingRecords.clear();
+    pendingRecords.settle(body.record, body.requestId);
     if (data.records) records = data.records;
     if (data.stateVersion !== undefined) state.stateVersion = data.stateVersion;
     if (data.result.status === "accepted") {
