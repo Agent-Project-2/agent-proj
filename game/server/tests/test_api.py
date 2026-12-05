@@ -1,6 +1,9 @@
+import json
+
 import pytest
 from app.api.routes import COOKIE_NAME
 from app.game.case_data import load_case
+from app.game.session import GameSession
 from app.game.store import SessionStore
 from app.main import create_app
 from fastapi.testclient import TestClient
@@ -142,6 +145,31 @@ def test_incompatible_snapshot_starts_new_session(db_path):
         client.cookies.set(COOKIE_NAME, "legacy")
         state = client.get("/api/session").json()
         assert state["sessionId"] != "legacy"
+
+
+def test_version_one_snapshot_starts_new_session_and_keeps_original(db_path):
+    """#76 합의: 형식 1 저장본은 복원하지 않고 새 세션을 시작하되, 원본 행은 지우지 않는다."""
+    store = SessionStore(db_path)
+    legacy = GameSession.new(load_case(), "legacy-v1").to_snapshot()
+    legacy["snapshotVersion"] = 1
+    legacy["state"]["receipts"] = {}
+    original = json.dumps(legacy, ensure_ascii=False)
+    store._db.execute(
+        "INSERT INTO sessions VALUES ('legacy-v1', ?, ?, ?, '')",
+        (legacy["caseId"], legacy["caseVersion"], original),
+    )
+    store._db.commit()
+    store.close()
+    with client_for(db_path) as client:
+        client.cookies.set(COOKIE_NAME, "legacy-v1")
+        state = client.get("/api/session").json()
+        assert state["sessionId"] != "legacy-v1"
+    store = SessionStore(db_path)
+    row = store._db.execute(
+        "SELECT snapshot FROM sessions WHERE session_id = 'legacy-v1'"
+    ).fetchone()
+    store.close()
+    assert row == (original,)
 
 
 def test_client_mock_is_served_without_shadowing_api(db_path, tmp_path):
