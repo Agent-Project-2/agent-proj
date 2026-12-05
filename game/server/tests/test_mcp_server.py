@@ -8,6 +8,7 @@
 import asyncio
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -330,4 +331,36 @@ def test_exclusive_transaction_rolls_back_on_error(db_path, case):
         store.save(session)
         raise RuntimeError("처리 중 장애")
     assert store.load(case, SESSION_ID).to_snapshot() == before
+    store.close()
+
+
+def test_exclusive_transaction_recovers_after_commit_failure(db_path, case):
+    """다른 연결의 읽기 잠금으로 커밋이 실패하면 롤백하고, 잠금이 풀린 뒤 다음 요청은 정상 처리한다."""
+    store = SessionStore(db_path)
+    store._db.execute("PRAGMA busy_timeout = 50")
+    before = store.load(case, SESSION_ID).to_snapshot()
+
+    def travel(request_id, location_id):
+        session = store.load(case, SESSION_ID)
+        payload = {
+            "sessionId": SESSION_ID,
+            "requestId": request_id,
+            "action": {"type": "travel", "locationId": location_id},
+        }
+        assert session.act(payload)["status"] == "accepted"
+        store.save(session)
+
+    reader = sqlite3.connect(db_path, isolation_level=None)
+    reader.execute("BEGIN")
+    reader.execute("SELECT COUNT(*) FROM sessions").fetchone()
+    with pytest.raises(sqlite3.OperationalError, match="locked"), store.exclusive():
+        travel("commit-blocked", "cafe")
+    assert not store._db.in_transaction
+    reader.execute("COMMIT")
+    reader.close()
+
+    assert store.load(case, SESSION_ID).to_snapshot() == before
+    with store.exclusive():
+        travel("after-unlock", "cafe")
+    assert store.load(case, SESSION_ID).to_snapshot() != before
     store.close()

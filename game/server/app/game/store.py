@@ -40,14 +40,18 @@ class SessionStore:
 
     @contextmanager
     def exclusive(self) -> Iterator[None]:
-        """쓰기 잠금을 먼저 잡는 트랜잭션. 다른 프로세스의 쓰기는 끝날 때까지 기다린다."""
+        """쓰기 잠금을 먼저 잡는 트랜잭션. 다른 프로세스의 쓰기는 끝날 때까지 기다린다.
+
+        처리 중 예외뿐 아니라 커밋 실패(다른 연결의 읽기 잠금으로 인한 `database is locked` 등)도
+        롤백해, 트랜잭션이 열린 채 남아 같은 연결의 다음 요청까지 실패하지 않게 한다.
+        """
         self._db.execute("BEGIN IMMEDIATE")
         try:
             yield
+            self._db.commit()
         except BaseException:
             self._db.rollback()
             raise
-        self._db.commit()
 
     def save(self, session: GameSession) -> None:
         snapshot = session.to_snapshot()

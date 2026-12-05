@@ -2,7 +2,7 @@
 
 B(윤청우)가 TodoList 1-19(게임 계약 Mock)를 마무리하며 정리한 목록이다. 비교 기준은 A(김민경)의 [공통 계약 초안](../npc/README.md)과 JSON Schema, 대상은 main의 `game/server`([PR #53](https://github.com/Agent-Project-2/agent-proj/pull/53))와 게임 도구 Mock([PR #56](https://github.com/Agent-Project-2/agent-proj/pull/56))이다. 조사·증거 획득([PR #57](https://github.com/Agent-Project-2/agent-proj/pull/57))은 병합 전이라 영향만 적었다.
 
-현재 서버의 공개 상태·행동 결과·면담 문맥·도구 결과는 스키마 검증을 통과한다. 아래 항목은 스키마가 허용하지만 계약 README의 규칙과 다르거나, 계약에 정의됐지만 서버에 아직 없는 부분이다. 2026-12-03 기준 B의 정리이며 A의 검토와 공동 결정(TodoList 1-20) 전이다.
+현재 서버의 공개 상태·행동 결과·면담 문맥·도구 결과는 스키마 검증을 통과한다. 아래 항목은 스키마가 허용하지만 계약 README의 규칙과 다르거나, 계약에 정의됐지만 서버에 아직 없는 부분이다. 2026-12-03 기준 B의 정리이며 A의 검토와 공동 결정(TodoList 1-20) 전이다. 1·2절 중 게임 서버 쪽 항목의 세부 규격 제안은 [spec-proposals.md](spec-proposals.md)에 있다.
 
 ## 1. 서버 수정이 필요한 차이
 

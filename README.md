@@ -57,10 +57,12 @@ NPC 응답(#10)을 연결하기 전 화면 흐름은 `GAME_MOCK_RESPONDER=1 uv r
 
 `game/server/app/mcp/server.py`는 이 도구들을 공식 MCP Python SDK(`mcp==2.3.0`, A의 `agent`와 같은 버전)의 stdio 서버로 제공한다(#12). 호출 주체는 서버를 띄울 때 받은 `GAME_MCP_GRANTS`(`{토큰: {"sessionId", "role": "investigator"|"npc", "npcId"?}}`)와 호출의 `_meta["agent-proj/game-grant"]` 토큰으로 정한다. 결과 값은 `structuredContent`에 담고, 업무 거절은 `isError: true`로 표시한다. HTTP 서버와 같은 `GAME_DB_PATH`를 쓰며, 쓰기는 SQLite 잠금 트랜잭션으로 프로세스 사이에서 직렬화한다. NPC 도구 등록(#14)과 토큰 발급 방식은 1-20 공동 결정 대상이다.
 
-````sh
+```sh
 cd game/server
 GAME_MCP_GRANTS='{"<8자 이상 토큰>": {"sessionId": "<세션 ID>", "role": "investigator"}}' uv run --locked python -m app.mcp.server
-``` 계약 예시와 서버 동작은 `game/server/tests/test_contract_examples.py`가 비교하고, 서버와 공통 계약의 차이는 [서버·계약 차이 정리](shared/contracts/game/server-contract-gaps.md)에 있다.
+```
+
+계약 예시와 서버 동작은 `game/server/tests/test_contract_examples.py`가 비교하고, 서버와 공통 계약의 차이는 [서버·계약 차이 정리](shared/contracts/game/server-contract-gaps.md)에 있다.
 
 ## 저장소 검사
 
@@ -72,4 +74,4 @@ python -m pip install -r scripts/requirements-dev.txt
 npm --prefix scripts run check
 python -m ruff check --config scripts/pyproject.toml .
 python -m ruff format --check --config scripts/pyproject.toml .
-````
+```
