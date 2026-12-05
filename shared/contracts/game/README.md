@@ -20,7 +20,7 @@ B(윤청우)가 작성하는 게임 세션·시간·증거·행동·게임 도�
 
 - **시간.** `gameMinute`는 수사 첫날 자정부터 누적한 분이다. 시작은 840(14:00)이다. 처음 반영되는 이동은 5분, 조사는 3분, 면담 발화·증거 제시는 2분, 면담 종료는 1분을 진행한다. 이미 있는 장소로의 이동과 같은 대상 재조사는 시간과 이벤트를 늘리지 않는다. 시간량은 공동 검토 대상 초안이다.
 - **상태 버전.** 이벤트가 기록될 때마다 `stateVersion`이 1 오른다. 새 세션은 도착 이벤트 하나로 1에서 시작한다. `expectedStateVersion`은 0 이상의 정수이거나 생략한다. `null`·음수·불리언은 `INVALID_REQUEST`다. 값이 현재 버전과 다르면 `STALE_STATE`로 거절하고 결과를 저장하지 않는다. 이 값은 재전송 비교에 포함되므로 같은 요청 ID에 다른 값을 보내면 `REQUEST_CONFLICT`다.
-- **재전송.** 같은 `(sessionId, requestId)`와 같은 행동은 처음 결과에 `replayed: true`를 붙여 돌려준다. 승인과 규칙상 거절이 모두 대상이다. 같은 ID의 다른 행동은 `REQUEST_CONFLICT`다. 응답기 장애(`failed`)는 저장하지 않으므로 같은 ID로 재시도할 수 있다.
+- **재전송.** 같은 `(sessionId, 행동 주체, requestId)`와 같은 행동은 처음 결과에 `replayed: true`를 붙여 돌려준다. 승인과 규칙상 거절이 모두 대상이다. 같은 ID의 다른 행동은 `REQUEST_CONFLICT`다. 응답기 장애(`failed`, `application: "not_sent"`)는 저장하지 않으므로 같은 ID로 재시도할 수 있다. 다른 행동 주체의 같은 ID는 별개 요청이다.
 - **HTTP 상태.** 승인 200, `INVALID_REQUEST` 400, JSON이 아닌 본문(`Content-Type`이 `application/json`이 아님) 415(본문은 `INVALID_REQUEST` 결과), 8 KiB를 넘는 본문 400, `SESSION_MISMATCH`·`REQUEST_CONFLICT`·`STALE_STATE` 409, `RESPONSE_UNAVAILABLE` 503, 그 밖의 규칙상 거절(`NOT_HERE`·`UNAVAILABLE`·`EVIDENCE_NOT_ACQUIRED`) 403. 형식 오류·세션 불일치는 요청 ID를 신뢰할 수 없으므로 결과에 `requestId`를 넣지 않는다.
 - **NPC 위치.** 주민의 위치·활동은 게임 시각만으로 계산하는 규칙 일정에서 나온다. 일상 이동은 LLM을 호출하지 않는다. 현재 CASE 01 일정은 시작 배치를 유지한다.
 - **도구 권한.** `get_world_state`·`get_accessible_evidence`는 조사관과 NPC가 각자 허용된 범위만 조회한다. `present_evidence`는 조사관 전용이다. 호출 주체는 도구 인자가 아니라 인증된 전송 문맥에서 정한다. 조회 불가 증거와 존재하지 않는 증거는 같은 코드로 거절한다.
@@ -29,4 +29,4 @@ B(윤청우)가 작성하는 게임 세션·시간·증거·행동·게임 도�
 
 - TodoList 1-19: 게임 도구 Mock은 `game/server/app/mcp/game_tools.py`, 예시 회귀 검사는 `game/server/tests/test_contract_examples.py`에 있다([PR #56](https://github.com/Agent-Project-2/agent-proj/pull/56)). 서버와 공통 계약의 차이·수정 필요 사항은 [server-contract-gaps.md](server-contract-gaps.md)에 따로 정리했다.
 - TodoList 1-20(공동): E01 외 증거 9종↔16종 매핑, 보호 자료 공개 범위, 도구 결과의 MCP 전송 형식, 운영 버전 필드를 A와 함께 확정한다.
-- 실제 MCP 서버 등록·전송은 #12, NPC 도구 연동은 #14에서 검증한다. 이 폴더의 MCP 예시는 계약 예시이며 실제 MCP 호출 결과가 아니다.
+- 실제 MCP 서버는 `game/server/app/mcp/server.py`(#12)다. 이 폴더의 MCP 예시는 계약 예시이며, 실제 stdio 호출 검증은 `game/server/tests/test_mcp_server.py`에 있다. NPC 도구 연동은 #14에서 검증한다.

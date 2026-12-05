@@ -75,6 +75,35 @@ function pin(place, state, selected) {
   return `<button class="pin ${selected ? "selected" : ""}" style="--x:${place.x}%;--y:${place.y}%" data-cmd="select" data-id="${esc(place.id)}" aria-pressed="${selected}">${place.id === state.locationId ? '<i aria-label="현재 위치"></i>' : ""}${esc(place.short)}</button>`;
 }
 
+const ART_ROOT = "assets/case-01/locations";
+// PR #50 단서 레이어. 대상이 열렸을 때만 배경 위에 겹친다.
+const REVEAL_LAYERS = new Set(["tape", "envelope", "letter-copy", "clinic-copy"]);
+
+// 그림을 불러오지 못하면 그 그림만 지워 깨진 이미지 표시 없이 기존 화면(캔버스 배치·조사 버튼)을 유지한다.
+function artImage(className, path, alt = "", extra = "") {
+  return `<img class="${className}" src="${ART_ROOT}/${path}.png" alt="${alt}"${extra} onerror="this.remove()">`;
+}
+
+export function sceneArt(place) {
+  const layers = place.objects
+    .filter((object) => REVEAL_LAYERS.has(object.id))
+    .map((object) =>
+      artImage(
+        "scene-art reveal",
+        `reveals/${esc(object.id)}`,
+        "",
+        ` data-reveal="${esc(object.id)}"`,
+      ),
+    )
+    .join("");
+  return artImage("scene-art", esc(place.id)) + layers;
+}
+
+export function exteriorArt(place) {
+  const file = place.id === "square" ? place.id : `exteriors/${place.id}`;
+  return artImage("exterior", esc(file), `${esc(place.name)} 외관`);
+}
+
 function objectPin(object) {
   return `<button class="hotspot ${object.inspected ? "seen" : ""}" style="--x:${object.x}%;--y:${object.y}%" data-cmd="inspect" data-id="${esc(object.id)}"><span class="object-shape" aria-hidden="true"></span><span>${object.inspected ? "✓ " : ""}${esc(object.label)}</span></button>`;
 }
@@ -101,14 +130,14 @@ function fieldPanel(state, ui) {
         .join("");
   const footer = inside
     ? `<div class="object-list">${place.objects.map((o) => button("inspect", (o.inspected ? "✓ " : "") + o.label, o.id, "small-btn")).join("")}${residents.map((n) => button("interview", n.name + " 면담", n.id, "small-btn")).join("")}</div>`
-    : `<div><p class="eyeline">${place.id === state.locationId ? "현재 위치" : "선택 장소"}</p><h3>${esc(place.name)}</h3><p>${esc(place.summary)}</p></div>${button("enter", place.id === state.locationId ? "현장 조사" : "이동하여 조사", place.id, "gold")}`;
+    : `${exteriorArt(place)}<div><p class="eyeline">${place.id === state.locationId ? "현재 위치" : "선택 장소"}</p><h3>${esc(place.name)}</h3><p>${esc(place.summary)}</p></div>${button("enter", place.id === state.locationId ? "현장 조사" : "이동하여 조사", place.id, "gold")}`;
   return `<section class="panel"><header class="panel-head"><div><p class="eyeline">${inside ? "현장 조사" : "무연리 · 사건 01"}</p><h1>${inside ? esc(place.name) : "마을 지도"}</h1></div>
      ${inside ? button("map", "마을 지도", "", "text-btn") : `<span class="meta">장소 ${state.places.length}곳</span>`}</header>
     <div class="viewport ${inside ? "pan" : ""}" id="stage" ${inside ? 'tabindex="0" role="region" aria-label="현장 좌우 탐색"' : ""}>
       <div class="world ${inside ? "wide" : ""}" data-place="${esc(inside ? place.id : "map")}">
-        <canvas class="layout" aria-hidden="true" width="800" height="320"></canvas>${pins}
+        <canvas class="layout" aria-hidden="true" width="800" height="320"></canvas>${inside ? sceneArt(place) : ""}${pins}
       </div></div>
-    ${inside ? '<p class="pan-hint">화면 양끝에 포인터를 두거나 ← → 키로 현장을 살펴보세요.</p>' : ""}
+    ${inside ? '<p class="pan-hint">현장 그림을 좌우로 밀거나, 양끝에 포인터를 두거나 ← → 키로 현장을 살펴보세요.</p>' : ""}
     <div class="map-foot">${footer}</div></section>`;
 }
 
@@ -143,7 +172,8 @@ function interviewRecord(state, npc, turn) {
     <p class="prompt">${esc(prompt)}</p>${turn.text ? `<p class="answer">${esc(turn.text)}</p>` : "<small>면담 접수 · 응답 문구 미연결</small>"}${finding}</article>`;
 }
 
-export function notebook(state, selectedTab) {
+// extraTabs: 화면 조립부가 넘기는 추가 탭 [id, 제목, 개수, 본문 HTML]. 수첩 기록·타임라인(#13)이 쓴다.
+export function notebook(state, selectedTab, extraTabs = []) {
   const turns = Object.values(state.interviews)
     .flat()
     .sort((a, b) => b.gameMinute - a.gameMinute);
@@ -151,9 +181,13 @@ export function notebook(state, selectedTab) {
     ["evidence", "확보한 증거", state.evidence.length],
     ["statements", "면담 기록", turns.length],
     ["events", "활동 기록", state.events.length],
+    ...extraTabs.map(([id, title, count]) => [id, title, count]),
   ];
+  const extra = extraTabs.find(([id]) => id === selectedTab);
   let rows;
-  if (selectedTab === "evidence") {
+  if (extra) {
+    rows = extra[3];
+  } else if (selectedTab === "evidence") {
     rows = state.evidence
       .map(
         (e) =>
@@ -180,8 +214,8 @@ export function notebook(state, selectedTab) {
       )
       .join("");
   }
-  return `<section class="panel notebook"><header class="panel-head"><div><p class="eyeline">무연리 · 사건 01</p><h1>수사 수첩</h1></div>${button("restart", "새 조사")}</header>
-    <nav class="tabs" aria-label="수첩 분류">${tabs.map(([id, title, count]) => `<button data-cmd="tab" data-id="${id}" aria-pressed="${id === selectedTab}">${title} ${count}</button>`).join("")}</nav><div class="notes-body">${rows}</div></section>`;
+  return `<section class="panel notebook"><header class="panel-head"><div><p class="eyeline">무연리 · 사건 01</p><h1>수사 수첩</h1></div><div class="head-actions">${button("report", "최종 보고", "", "gold")}${button("restart", "새 조사")}</div></header>
+    <nav class="tabs" aria-label="수첩 분류">${tabs.map(([id, title, count]) => `<button data-cmd="tab" data-id="${id}" aria-pressed="${id === selectedTab}">${title}${count === null ? "" : " " + count}</button>`).join("")}</nav><div class="notes-body">${rows}</div></section>`;
 }
 
 export function interview(state, ui) {

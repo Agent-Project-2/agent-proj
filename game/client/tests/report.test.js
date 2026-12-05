@@ -1,0 +1,196 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import {
+  basisItems,
+  deductionClaims,
+  parseRef,
+  recordsTab,
+  refKey,
+  reportView,
+  timelineTab,
+  verdictView,
+} from "../src/features/investigation/report.js";
+import { notebook } from "../src/features/investigation/view.js";
+
+const read = (path) =>
+  JSON.parse(
+    readFileSync(new globalThis.URL(`../../../shared/contracts/${path}`, import.meta.url), "utf8"),
+  );
+// 화면 입력은 서버 회귀 테스트가 실제 서버와 대조하는 계약 예시를 쓴다.
+const session = read("game/examples/session-new.json").response;
+const deduction = read("npc/examples/deduction.json");
+const fresh = () => structuredClone(session);
+
+const OPTIONS = [
+  {
+    claimType: "culprit",
+    label: "범인",
+    question: "누구인가?",
+    current: true,
+    options: [
+      { id: "harin", label: "윤하린" },
+      { id: "dohyeon", label: "강도현" },
+    ],
+  },
+  {
+    claimType: "victim",
+    label: "피해자 신원",
+    question: "누가 숨졌나?",
+    current: true,
+    options: [{ id: "yoonjae", label: "박윤재" }],
+  },
+  {
+    claimType: "actualIdentity",
+    label: "실제 한지우",
+    question: "지금은 누구인가?",
+    current: false,
+    options: [{ id: "jaehyeon", label: "이재현" }],
+  },
+];
+
+function withStatement(state) {
+  state.interviews.dohyeon = [
+    {
+      eventId: "ev-3",
+      sourceId: "dohyeon",
+      gameMinute: 850,
+      kind: "testimony",
+      intent: "question",
+      question: "어제 몇 시에 사무소에 있었나요?",
+      presentedEvidenceId: null,
+      text: "여섯 시쯤이었습니다.",
+    },
+  ];
+  return state;
+}
+
+test("근거 키는 종류와 ID를 왕복한다", () => {
+  const ref = { type: "statement", id: "ev-3" };
+  assert.deepEqual(parseRef(refKey(ref)), ref);
+});
+
+test("근거 목록은 확보한 증거와 공개 진술만 낸다", () => {
+  const items = basisItems(withStatement(fresh()));
+  assert.deepEqual(
+    items.map((item) => item.key),
+    ["evidence:E01", "statement:ev-3"],
+  );
+  assert.match(items[1].label, /강도현 진술/);
+});
+
+test("수첩 기록 탭은 플레이어 기록과 근거를 표시하고 양식을 낸다", () => {
+  const state = withStatement(fresh());
+  const records = [
+    {
+      id: "evidence.E01",
+      kind: "evidence",
+      summary: "도현의 자백서",
+      basisRefs: [{ type: "evidence", id: "E01" }],
+      gameMinute: 840,
+    },
+    {
+      id: "note-1",
+      kind: "contradiction",
+      summary: "자백 시각과 진술이 다르다 <b>",
+      basisRefs: [
+        { type: "evidence", id: "E01" },
+        { type: "statement", id: "ev-3" },
+      ],
+      gameMinute: 852,
+    },
+  ];
+  const html = recordsTab(state, records, {
+    kind: "contradiction",
+    refs: ["evidence:E01"],
+    summary: "",
+  });
+  assert.match(html, /id="record-form"/);
+  assert.match(html, /모순/);
+  assert.match(html, /&lt;b&gt;/);
+  assert.match(html, /value="evidence:E01" checked/);
+  assert.match(html, /최소 2개/);
+  assert.doesNotMatch(html, /note-evidence/, "자동 증거 항목은 기록 목록에 중복 표시하지 않는다");
+  assert.match(recordsTab(state, null, { kind: "link", refs: [], summary: "" }), /불러오는 중/);
+});
+
+test("타임라인은 확보 시각과 증거의 사건 시각을 함께 보인다", () => {
+  const state = fresh();
+  const html = timelineTab(state, [
+    {
+      id: "evidence.E01",
+      kind: "evidence",
+      summary: "도현의 자백서",
+      basisRefs: [{ type: "evidence", id: "E01" }],
+      gameMinute: 840,
+    },
+  ]);
+  assert.match(html, /1일차 · 14:00/);
+  assert.match(
+    html,
+    new RegExp(`사건 시각 · ${state.evidence[0].eventTime.replace(/[()]/gu, ".")}`),
+  );
+});
+
+test("수첩은 추가 탭과 최종 보고 버튼을 낸다", () => {
+  const html = notebook(fresh(), "records", [
+    ["records", "연결·모순", 0, "<p>본문</p>"],
+    ["timeline", "타임라인", null, ""],
+  ]);
+  assert.match(html, /data-cmd="report"/);
+  assert.match(html, /연결·모순 0/);
+  assert.match(html, />타임라인</);
+  assert.match(html, /<p>본문<\/p>/);
+});
+
+test("보고서 양식은 주장마다 선택지와 근거를 내고 정답은 모른다", () => {
+  const state = fresh();
+  const html = reportView(state, {
+    options: OPTIONS,
+    verdict: null,
+    draft: { culprit: { valueId: "harin", refs: ["evidence:E01"] } },
+  });
+  assert.match(html, /id="report-form"/);
+  assert.match(html, /<option value="harin" selected>/);
+  assert.match(html, /name="basis-culprit" value="evidence:E01" checked/);
+  assert.match(html, /추가 진실/);
+  assert.match(reportView(state, { options: null }), /불러오는 중/);
+});
+
+test("선택한 주장만 계약 Deduction.claims로 바꾼다", () => {
+  const claims = deductionClaims(OPTIONS, {
+    culprit: { valueId: "harin", refs: ["evidence:E01", "statement:ev-3"] },
+    victim: { valueId: "", refs: ["evidence:E01"] },
+  });
+  assert.deepEqual(claims, [
+    {
+      claimType: "culprit",
+      valueId: "harin",
+      basisRefs: [
+        { type: "evidence", id: "E01" },
+        { type: "statement", id: "ev-3" },
+      ],
+    },
+  ]);
+});
+
+test("판정 결과는 계약 예시의 엔딩과 주장별 입증 상태를 표시한다", () => {
+  const example = deduction.find((item) => item.expected.ending === "incomplete").expected;
+  const html = verdictView(fresh(), {
+    options: OPTIONS,
+    verdict: example,
+    ending: { title: "증명하지 못한 진실", text: "유보" },
+  });
+  assert.match(html, /Incomplete 엔딩/);
+  assert.match(html, /증명하지 못한 진실/);
+  assert.match(html, /사건 미해결/);
+  assert.match(html, /입증 부족/);
+  assert.match(html, /근거 없음/);
+  assert.match(html, /data-cmd="restart"/);
+  const solved = deduction.find((item) => item.expected.ending === "true").expected;
+  assert.match(
+    verdictView(fresh(), { options: OPTIONS, verdict: solved, ending: { title: "t", text: "x" } }),
+    /사건 해결/,
+  );
+});

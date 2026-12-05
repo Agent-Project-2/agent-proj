@@ -13,7 +13,16 @@ import {
 } from "./features/investigation/view.js";
 
 import { attachPan } from "./features/investigation/edge-pan.js";
+import { createPendingRequests, outcomeOf } from "./features/investigation/requests.js";
 import { drawLayout } from "./features/investigation/layout.js";
+import {
+  RECORD_KINDS,
+  deductionClaims,
+  parseRef,
+  recordsTab,
+  reportView,
+  timelineTab,
+} from "./features/investigation/report.js";
 
 // 계약 EvidenceAcquisition.method의 화면 문구. 자발적 제공은 제공한 주민 이름으로 표시한다.
 const ACQUISITION_LABELS = {
@@ -33,6 +42,10 @@ const ui = {
   draft: "",
   modal: null,
 };
+// 수첩 기록(#6 /api/notebook)과 최종 보고(#15 /api/deduction). null은 아직 불러오지 않음.
+let records = null;
+let recordDraft = { kind: "contradiction", refs: [], summary: "" };
+let report = { options: null, verdict: null, ending: null, draft: {} };
 let state;
 let busy = false;
 let repeat = null;
@@ -60,8 +73,8 @@ function render() {
   document.querySelector("#day").textContent =
     "수사 " + (Math.floor(state.gameMinute / 1440) + 1) + "일차";
   for (const b of document.querySelectorAll(".main-nav button")) {
-    if ((ui.page === "notes") === (b.dataset.cmd === "notes"))
-      b.setAttribute("aria-current", "page");
+    const section = ui.page === "notes" ? "notes" : ui.page === "report" ? null : "map";
+    if (b.dataset.cmd === section) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   }
   const oldStage = workspace.querySelector(".pan");
@@ -71,7 +84,17 @@ function render() {
   detachPan = undefined;
   document.querySelector(".main-nav").hidden = ui.page === "start";
   if (ui.page === "start") workspace.innerHTML = startView(state);
-  else if (ui.page === "notes") workspace.innerHTML = notebook(state, ui.tab);
+  else if (ui.page === "notes")
+    workspace.innerHTML = notebook(state, ui.tab, [
+      [
+        "records",
+        "연결·모순",
+        records && records.filter((r) => r.kind in RECORD_KINDS).length,
+        recordsTab(state, records, recordDraft),
+      ],
+      ["timeline", "타임라인", null, timelineTab(state, records)],
+    ]);
+  else if (ui.page === "report") workspace.innerHTML = reportView(state, report);
   else workspace.innerHTML = fieldView(state, ui);
   drawLayout(workspace.querySelector(".layout"), state);
   const stage = workspace.querySelector(".pan");
@@ -85,6 +108,14 @@ function render() {
   }
   if (ui.modal === "interview") {
     sheet.innerHTML = interview(state, ui);
+  } else if (ui.modal === "confirm-report") {
+    const count = deductionClaims(report.options, report.draft).length;
+    sheet.innerHTML =
+      dialogHead("최종 보고서를 제출할까요?") +
+      `<div class="detail-body"><p>주장 ${count}개를 제출합니다. 제출한 뒤에는 수정하거나 다시 제출할 수 없습니다.</p></div><div class="dialog-actions">` +
+      button("close", "더 검토하기") +
+      button("confirm-report", "제출", "", "gold") +
+      "</div>";
   } else if (ui.modal === "restart") {
     sheet.innerHTML =
       dialogHead("새 조사를 시작할까요?") +
@@ -137,6 +168,9 @@ async function start(fresh = false, page = "map") {
     });
     if (!response.ok) throw new Error("load");
     state = await response.json();
+    records = null;
+    report = { options: null, verdict: null, ending: null, draft: {} };
+    recordDraft = { kind: "contradiction", refs: [], summary: "" };
     Object.assign(ui, {
       page,
       selected: state.locationId,
@@ -163,10 +197,16 @@ function newRequestId() {
   const parts = crypto.getRandomValues(new Uint32Array(4));
   return [...parts].map((n) => n.toString(16).padStart(8, "0")).join("");
 }
-async function send(action, onSuccess, requestId = newRequestId()) {
+// 결과를 모르는 요청. 같은 행동·기록을 다시 보내면(다시 시도 버튼이든 양식 재제출이든) 처음 요청 ID를 쓴다.
+const pendingActions = createPendingRequests();
+const pendingRecords = createPendingRequests();
+const UNKNOWN_TEXT =
+  "요청이 반영됐는지 확인하지 못했습니다. 다시 시도하면 같은 요청 번호로 보내므로 두 번 반영되지 않습니다.";
+async function send(action, onSuccess, requestId = pendingActions.reuse(action, newRequestId())) {
   if (busy) return;
   waiting(true);
   repeat = null;
+  let body = null;
   try {
     const response = await fetch("/api/actions", {
       method: "POST",
@@ -174,12 +214,32 @@ async function send(action, onSuccess, requestId = newRequestId()) {
       body: JSON.stringify({ sessionId: state.sessionId, requestId, action }),
       signal: AbortSignal.timeout(10000),
     });
-    if (response.status >= 500) throw new Error("connection");
-    const { state: updated, result } = await response.json();
+    // 응답기 장애(503)도 {result, state}를 돌려준다. 본문이 없으면 적용 여부를 모른다.
+    body = await response.json().catch(() => null);
+  } catch {
+    // 연결 끊김·시간 초과: body는 null로 남아 적용 여부를 모르는 것으로 처리한다.
+  }
+  try {
+    const outcome = outcomeOf(body);
+    if (outcome === "unknown") {
+      pendingActions.remember(action, requestId);
+      repeat = () => send(action, onSuccess, requestId);
+      notice("적용 여부를 확인하지 못했습니다", UNKNOWN_TEXT);
+      return;
+    }
+    pendingActions.clear();
+    const { state: updated, result } = body;
     if (updated) state = updated;
     if (result.status === "accepted") {
       onSuccess(result);
       say(result.message);
+    } else if (outcome === "not_applied") {
+      // 적용 전 실패라 상태는 그대로다. 같은 요청 ID로 다시 보낼 수 있다.
+      repeat = () => send(action, onSuccess, requestId);
+      notice(
+        "주민이 대답하지 못했습니다",
+        `${result.error.message} 이 요청은 반영되지 않았습니다.`,
+      );
     } else {
       const expired = result.error.code === "SESSION_MISMATCH";
       const speaker = state.residents.find((npc) => npc.id === ui.npcId);
@@ -187,17 +247,74 @@ async function send(action, onSuccess, requestId = newRequestId()) {
       if (expired) repeat = () => start();
       notice(expired ? "세션을 다시 연결해 주세요" : "요청이 거절되었습니다", result.error.message);
     }
-  } catch {
-    repeat = () => send(action, onSuccess, requestId);
-    notice(
-      "응답을 받지 못했습니다",
-      "연결이 끊겼거나 응답이 늦어지고 있습니다. 같은 요청으로 다시 시도할 수 있습니다.",
-    );
   } finally {
     waiting(false);
     render();
     if (ui.modal === "interview") sheet.querySelector("input, select")?.focus();
     if (ui.modal === "detail" && repeat) sheet.querySelector('[data-cmd="retry"]')?.focus();
+  }
+}
+async function getJson(path) {
+  const response = await fetch(path, { signal: AbortSignal.timeout(10000) });
+  if (!response.ok) throw new Error(path);
+  return response.json();
+}
+async function loadRecords() {
+  try {
+    records = (await getJson("/api/notebook")).records;
+  } catch {
+    records = [];
+    notice("수첩 기록을 불러오지 못했습니다.", "연결을 확인하고 수첩을 다시 열어 주세요.");
+  }
+  render();
+}
+async function loadReport() {
+  try {
+    const data = await getJson("/api/deduction");
+    Object.assign(report, { options: data.claims, verdict: data.verdict, ending: data.ending });
+  } catch {
+    ui.page = "notes";
+    notice("최종 보고 양식을 불러오지 못했습니다.", "연결을 확인하고 다시 시도해 주세요.");
+  }
+  render();
+}
+async function saveRecord(draft) {
+  if (busy) return;
+  // 결과를 모르는 같은 기록을 다시 저장하면 처음 본문(요청 ID·원인 이벤트)을 그대로 보낸다.
+  const body = pendingRecords.reuse(draft.record, draft);
+  waiting(true, "수첩에 기록하는 중…");
+  repeat = null;
+  let data = null;
+  try {
+    const response = await fetch("/api/notebook", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10000),
+    });
+    data = await response.json().catch(() => null);
+  } catch {
+    // 연결 끊김·시간 초과: data는 null로 남아 적용 여부를 모르는 것으로 처리한다.
+  }
+  try {
+    if (outcomeOf(data) === "unknown") {
+      pendingRecords.remember(body.record, body);
+      repeat = () => saveRecord(body);
+      notice("적용 여부를 확인하지 못했습니다", UNKNOWN_TEXT);
+      return;
+    }
+    pendingRecords.clear();
+    if (data.records) records = data.records;
+    if (data.stateVersion !== undefined) state.stateVersion = data.stateVersion;
+    if (data.result.status === "accepted") {
+      recordDraft = { kind: recordDraft.kind, refs: [], summary: "" };
+      say(data.result.replayed ? "이미 수첩에 기록된 내용입니다." : "수첩에 기록했습니다.");
+    } else {
+      notice("기록하지 못했습니다", data.result.error.message);
+    }
+  } finally {
+    waiting(false);
+    render();
   }
 }
 function showItem(evidenceId, kicker, unlocked = []) {
@@ -251,7 +368,26 @@ const handlers = {
   notes: () => {
     ui.page = "notes";
     ui.tab = "evidence";
+    ui.modal = null;
     render();
+    loadRecords();
+  },
+  report: () => {
+    ui.page = "report";
+    ui.modal = null;
+    render();
+    loadReport();
+  },
+  "confirm-report": () => {
+    ui.modal = null;
+    send(
+      { type: "submit_deduction", claims: deductionClaims(report.options, report.draft) },
+      (r) => {
+        report.verdict = r.verdict;
+        report.ending = { title: r.title, text: r.message };
+        ui.page = "report";
+      },
+    );
   },
   log: () => {
     ui.page = "notes";
@@ -261,6 +397,7 @@ const handlers = {
   tab: (id) => {
     ui.tab = id;
     render();
+    if (records === null && (id === "records" || id === "timeline")) loadRecords();
   },
   select: (id) => {
     ui.selected = id;
@@ -326,6 +463,63 @@ sheet.addEventListener("cancel", (event) => {
 sheet.addEventListener("input", (event) => {
   if (event.target.name === "text") ui.draft = event.target.value;
   if (event.target.name === "evidence") ui.selectedEvidenceId = event.target.value;
+});
+function readChecked(form, name) {
+  return [...form.querySelectorAll(`input[name="${name}"]:checked`)].map((input) => input.value);
+}
+workspace.addEventListener("input", (event) => {
+  const form = event.target.form;
+  if (!form) return;
+  if (form.id === "record-form") {
+    const before = recordDraft.kind;
+    recordDraft = {
+      kind: form.querySelector('[name="kind"]:checked')?.value ?? before,
+      refs: readChecked(form, "basis"),
+      summary: form.elements.summary.value,
+    };
+    if (recordDraft.kind !== before) render();
+  } else if (form.id === "report-form") {
+    const claim = event.target.closest("[data-claim]")?.dataset.claim;
+    if (!claim) return;
+    report.draft[claim] = {
+      valueId: form.elements["value-" + claim].value,
+      refs: readChecked(form, "basis-" + claim),
+    };
+    const summary = event.target.closest("fieldset").querySelector("summary");
+    if (summary) summary.textContent = `근거 ${report.draft[claim].refs.length}개 선택`;
+  }
+});
+workspace.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (busy) return;
+  if (event.target.id === "record-form") {
+    const need = RECORD_KINDS[recordDraft.kind].min;
+    if (recordDraft.refs.length < need) {
+      notice(
+        "근거를 더 골라 주세요",
+        `${RECORD_KINDS[recordDraft.kind].label} 기록에는 근거가 ${need}개 이상 필요합니다.`,
+      );
+      render();
+      return;
+    }
+    if (!recordDraft.summary.trim()) {
+      event.target.elements.summary.focus();
+      return;
+    }
+    saveRecord({
+      sessionId: state.sessionId,
+      requestId: newRequestId(),
+      causationEventId: state.events.at(-1).eventId,
+      record: {
+        kind: recordDraft.kind,
+        summary: recordDraft.summary.trim(),
+        basisRefs: recordDraft.refs.map(parseRef),
+      },
+    });
+  } else if (event.target.id === "report-form") {
+    ui.modal = "confirm-report";
+    render();
+  }
 });
 sheet.addEventListener("submit", (event) => {
   event.preventDefault();

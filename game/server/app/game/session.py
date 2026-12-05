@@ -1,11 +1,17 @@
 """게임 세션: 위치·시간·이벤트와 행동 검증.
 
 - 사건 정의(CaseDefinition)는 읽기 전용이고, 세션은 진행 중 바뀌는 상태만 가진다.
-- 행동은 `(sessionId, requestId)`로 한 번만 반영한다. 같은 요청의 재전송은 기존 결과를
-  `replayed: true`로 돌려주고, 같은 ID에 다른 행동이 오면 `REQUEST_CONFLICT`로 거절한다.
+- 행동은 `(sessionId, actorId, requestId)`로 한 번만 반영한다. 같은 요청의 재전송은 기존 결과를
+  `replayed: true`로 돌려주고, 같은 ID에 다른 행동이 오거나 다른 경로(HTTP·MCP)로 오면
+  `REQUEST_CONFLICT`로 거절한다. 재시도는 처음 요청한 경로로 보낸다.
 - NPC 위치·활동은 schedule 모듈의 규칙으로만 계산한다. 일상 이동은 LLM을 호출하지 않는다.
 - 면담 응답은 주입된 responder(#10 A 담당)가 만든다. 없거나 실패하면 상태를 바꾸지 않고
   `RESPONSE_UNAVAILABLE`을 돌려준다.
+- 수첩(#6)은 확보한 증거·공개 진술과 플레이어가 남긴 추론·연결·모순 기록을 계약
+  `NotebookRecord`로 돌려준다. 플레이어 기록은 소유한 근거만 참조할 수 있다.
+- 최종 추리(#15)는 세션마다 한 번 판정한다. 판정은 deduction 모듈의 고정 규칙으로만 정한다.
+- 수첩 기록과 판정은 상태 버전을 올리지만 공개 이벤트 목록에는 넣지 않는다. 계약 PublicSession의
+  이벤트 종류에 아직 없기 때문이다(서버·계약 차이 2-7).
 """
 
 import copy
@@ -13,12 +19,43 @@ import json
 import re
 from typing import Any, Callable, Mapping
 
-from app.game.case_data import CaseDefinition
+from app.game.case_data import CLAIM_TYPES, CaseDefinition
+from app.game.deduction import judge
 from app.game.schedule import placement_at
 
-SNAPSHOT_VERSION = 1
+# 2: 요청 기록(receipts)을 행동 주체별로 나눴다(서버·계약 차이 1-2). 1은 조사관 기록으로 옮겨 읽는다.
+SNAPSHOT_VERSION = 2
+INVESTIGATOR = "investigator"
+# 요청 기록의 작업 이름(operation). HTTP 행동은 `action:<type>`, MCP 도구는 `tool:<이름>`이다.
+# 같은 주체가 같은 ID를 HTTP와 MCP에 섞어 쓰면 입력이 같아도 REQUEST_CONFLICT다(#61 2절, #5 A 의견).
+HTTP_NOTEBOOK_OPERATION = "http:notebook"
+# MCP 도구로도 들어오는 행동. 경로가 없는 옛 기록에서 이 행동은 출처를 알 수 없다.
+MCP_ACTION_TYPES = frozenset({"present_evidence"})
+
+
+def _known_operation(receipt: Mapping[str, Any]) -> str | None:
+    """경로가 없는 옛 요청 기록에서 출처가 확실한 경우만 경로를 돌려준다.
+
+    #68의 MCP 서버도 저장본 형식 1을 썼다. MCP 도구가 없는 행동(이동·조사·질문 등)은 HTTP로만
+    들어오므로 `action:<type>`이 확실하다. 증거 제시와 수첩 기록은 HTTP·MCP 어느 쪽인지 알 수 없다.
+    """
+    try:
+        key = json.loads(receipt["key"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if isinstance(key, list) and key and isinstance(key[0], dict):
+        action_type = key[0].get("type")
+        if isinstance(action_type, str) and action_type not in MCP_ACTION_TYPES:
+            return f"action:{action_type}"
+    return None
+
+
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$")
 MAX_TEXT_LENGTH = 240
+MAX_SUMMARY_LENGTH = 2000
+BASIS_TYPES = frozenset({"evidence", "statement"})
+# 플레이어가 수첩에 직접 남길 수 있는 기록 종류와 최소 근거 수.
+RECORD_KINDS = {"inference": 1, "link": 2, "contradiction": 2}
 SPEECH_ACTIONS = frozenset({"question", "persuade", "promise"})
 INTERVIEW_ACTIONS = SPEECH_ACTIONS | {"present_evidence"}
 ACTION_FIELDS = {
@@ -40,6 +77,9 @@ ERROR_MESSAGES = {
     "EVIDENCE_NOT_ACQUIRED": "이 수사에서 확보한 증거만 제시할 수 있습니다.",
     "RESPONSE_UNAVAILABLE": "면담 응답을 받지 못했습니다. 다시 시도해 주세요.",
 }
+DEDUCTION_BASIS_MESSAGE = "이 수사에서 확보한 근거만 제출할 수 있습니다."
+RECORD_BASIS_MESSAGE = "이 수사에서 확보한 근거만 수첩에 연결할 수 있습니다."
+VERDICT_DONE_MESSAGE = "이미 최종 보고서를 제출했습니다. 새 조사를 시작해 주세요."
 
 Responder = Callable[[dict[str, Any]], str]
 
@@ -48,22 +88,71 @@ class SnapshotError(ValueError):
     """저장본의 버전이나 사건이 현재 서버와 맞지 않는다."""
 
 
-def error(code: str) -> dict[str, str]:
-    return {"code": code, "message": ERROR_MESSAGES[code]}
+def error(code: str, message: str | None = None) -> dict[str, str]:
+    return {"code": code, "message": message or ERROR_MESSAGES[code]}
 
 
-def _rejected(code: str) -> dict[str, Any]:
-    return {"status": "rejected", "error": error(code)}
+def _rejected(code: str, message: str | None = None) -> dict[str, Any]:
+    return {"status": "rejected", "error": error(code, message)}
+
+
+class RecordRequestError(ValueError):
+    """수첩 기록 요청의 형식·세션 오류. 요청 ID를 신뢰할 수 없어 WriteReceipt로 답하지 않는다."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
 
 
 def is_id(value: Any) -> bool:
     return isinstance(value, str) and ID_PATTERN.fullmatch(value) is not None
 
 
-def normalize_action(action: Any) -> dict[str, str] | None:
+def normalize_basis(refs: Any) -> list[dict[str, str]] | None:
+    """계약 basisRefs(근거 종류·ID, 중복 없음)를 확인한다. 잘못되면 None."""
+    if not isinstance(refs, list):
+        return None
+    normalized = []
+    for ref in refs:
+        if (
+            not isinstance(ref, dict)
+            or set(ref) != {"type", "id"}
+            or ref["type"] not in BASIS_TYPES
+            or not is_id(ref["id"])
+        ):
+            return None
+        item = {"type": ref["type"], "id": ref["id"]}
+        if item in normalized:
+            return None
+        normalized.append(item)
+    return normalized
+
+
+def _normalize_deduction(action: dict[str, Any]) -> dict[str, Any] | None:
+    claims = action.get("claims")
+    if set(action) != {"type", "claims"} or not isinstance(claims, list) or len(claims) > 7:
+        return None
+    normalized = []
+    for claim in claims:
+        if not isinstance(claim, dict) or set(claim) != {"claimType", "valueId", "basisRefs"}:
+            return None
+        basis = normalize_basis(claim["basisRefs"])
+        if claim["claimType"] not in CLAIM_TYPES or not is_id(claim["valueId"]) or basis is None:
+            return None
+        normalized.append(
+            {"claimType": claim["claimType"], "valueId": claim["valueId"], "basisRefs": basis}
+        )
+    if len({claim["claimType"] for claim in normalized}) != len(normalized):
+        return None
+    return {"type": "submit_deduction", "claims": normalized}
+
+
+def normalize_action(action: Any) -> dict[str, Any] | None:
     """계약의 PlayerAction 중 이 이슈가 처리하는 행동만 정규화한다. 잘못되면 None."""
     if not isinstance(action, dict) or not isinstance(action.get("type"), str):
         return None
+    if action["type"] == "submit_deduction":
+        return _normalize_deduction(action)
     fields = ACTION_FIELDS.get(action["type"])
     if fields is None or set(action) != {"type", *fields}:
         return None
@@ -104,7 +193,9 @@ class GameSession:
                 "inspected": [],
                 "interviews": {},
                 "events": [],
-                "receipts": {},
+                "receipts": {INVESTIGATOR: {}},
+                "records": [],
+                "verdict": None,
             },
         )
         arrival = session._log("arrival", case.arrival_source_id, case.arrival_text, None)
@@ -123,14 +214,28 @@ class GameSession:
 
     @classmethod
     def from_snapshot(cls, case: CaseDefinition, snapshot: Mapping[str, Any]) -> "GameSession":
-        if snapshot.get("snapshotVersion") != SNAPSHOT_VERSION:
+        version = snapshot.get("snapshotVersion")
+        if version not in (1, SNAPSHOT_VERSION):
             raise SnapshotError("지원하지 않는 저장본 버전입니다.")
         if (snapshot.get("caseId"), snapshot.get("caseVersion")) != (
             case.case_id,
             case.case_version,
         ):
             raise SnapshotError("현재 사건 버전과 다른 저장본입니다.")
-        return cls(case, snapshot["sessionId"], copy.deepcopy(snapshot["state"]))
+        state = copy.deepcopy(snapshot["state"])
+        # 수첩·판정 이전의 저장본도 그대로 이어서 쓸 수 있게 빈 값으로 채운다.
+        state.setdefault("records", [])
+        state.setdefault("verdict", None)
+        if version == 1:
+            # 버전 1에는 조사관 행동만 있었다.
+            state["receipts"] = {INVESTIGATOR: state["receipts"]}
+        for receipts in state["receipts"].values():
+            for receipt in receipts.values():
+                if "operation" not in receipt:
+                    known = _known_operation(receipt)
+                    if known is not None:
+                        receipt["operation"] = known
+        return cls(case, snapshot["sessionId"], state)
 
     # ---------- 공개 상태 ----------
 
@@ -162,6 +267,180 @@ class GameSession:
             {key: item[key] for key in ("id", "title", "source", "eventTime", "detail")}
             for item in self._state["evidence"].values()
         ]
+
+    @property
+    def verdict(self) -> dict[str, Any] | None:
+        return copy.deepcopy(self._state["verdict"])
+
+    def evidence_records(self) -> list[dict[str, Any]]:
+        """확보한 증거의 계약 EvidenceRecord. 서버가 사건 시각 순서를 비교할 때 쓴다(차이 2-8).
+
+        구조화 시각은 사건 원본에서 읽는다. 공개 상태(PublicSession)에는 아직 넣지 않는다.
+        """
+        records = []
+        for item in self._state["evidence"].values():
+            source = self.case.evidence[item["id"]]
+            record = {
+                "view": {
+                    key: item[key] for key in ("id", "title", "source", "eventTime", "detail")
+                },
+                "eventTime": dict(source["eventAt"]),
+                "acquired": dict(item["acquired"]),
+            }
+            if "recordedAt" in source:
+                record["recordedTime"] = dict(source["recordedAt"])
+            records.append(record)
+        return records
+
+    def _owned_basis(self) -> set[tuple[str, str]]:
+        """이 세션에서 플레이어에게 공개된 근거. 진술 ID는 공개 면담 기록의 이벤트 ID다."""
+        owned = {("evidence", evidence_id) for evidence_id in self._state["evidence"]}
+        for turns in self._state["interviews"].values():
+            owned.update(("statement", turn["eventId"]) for turn in turns)
+        return owned
+
+    def notebook_records(self) -> list[dict[str, Any]]:
+        """계약 NotebookRecord 목록. 확보한 증거·공개 진술과 플레이어 기록만 시각순으로 낸다."""
+        records = []
+        for item in self._state["evidence"].values():
+            records.append(
+                {
+                    "id": f"evidence.{item['id']}",
+                    "kind": "evidence",
+                    "summary": f"{item['title']} · {item['source']}",
+                    "basisRefs": [{"type": "evidence", "id": item["id"]}],
+                    "gameMinute": item["acquired"]["gameMinute"],
+                }
+            )
+        for npc_id, turns in self._state["interviews"].items():
+            npc = self.case.resident(npc_id)
+            for turn in turns:
+                basis = [{"type": "statement", "id": turn["eventId"]}]
+                if turn.get("presentedEvidenceId"):
+                    basis.append({"type": "evidence", "id": turn["presentedEvidenceId"]})
+                records.append(
+                    {
+                        "id": f"statement.{turn['eventId']}",
+                        "kind": "statement",
+                        "summary": f"{npc.name}: {turn['text']}"[:MAX_SUMMARY_LENGTH],
+                        "basisRefs": basis,
+                        "gameMinute": turn["gameMinute"],
+                    }
+                )
+        for record in self._state["records"]:
+            records.append(
+                {key: record[key] for key in ("id", "kind", "summary", "basisRefs", "gameMinute")}
+            )
+        # 정렬은 안정적이므로 같은 시각에서는 증거 → 진술 → 플레이어 기록 순서를 유지한다.
+        return copy.deepcopy(sorted(records, key=lambda record: record["gameMinute"]))
+
+    def _receipts(self, actor: str) -> dict[str, Any]:
+        """행동 주체별 요청 기록. 계약의 중복 처리 키는 (sessionId, actorId, requestId)다."""
+        return self._state["receipts"].setdefault(actor, {})
+
+    @staticmethod
+    def _replay_conflicts(prior: Mapping[str, Any], operation: str, key: str) -> bool:
+        """같은 주체·ID의 기존 기록과 요청 경로나 입력이 다르면 충돌이다.
+
+        복원 뒤에도 경로가 없는 기록은 출처를 알 수 없다(_known_operation). 어느 경로로 와도
+        재생하거나 다시 실행하지 않고 충돌로 거절한다. 플레이어는 새 요청 ID로 다시 보낸다.
+        """
+        recorded = prior.get("operation")
+        return recorded is None or recorded != operation or prior["key"] != key
+
+    def add_record(
+        self,
+        arguments: Any,
+        actor: str = INVESTIGATOR,
+        operation: str = HTTP_NOTEBOOK_OPERATION,
+    ) -> dict[str, Any]:
+        """계약 add_investigation_record 인자를 검증해 한 번만 저장하고 WriteReceipt를 돌려준다.
+
+        형식·세션 오류는 RecordRequestError를 던진다. 규칙상 거절은 요청 기록에 남겨 재전송에
+        같은 결과를 준다. 상태 버전 불일치는 남기지 않아 최신 상태로 같은 ID를 다시 보낼 수 있다.
+        """
+        allowed = {"sessionId", "requestId", "expectedStateVersion", "causationEventId", "record"}
+        required = allowed - {"expectedStateVersion"}
+        if not isinstance(arguments, dict) or not required <= set(arguments) <= allowed:
+            raise RecordRequestError("INVALID_REQUEST")
+        if arguments["sessionId"] != self.session_id:
+            raise RecordRequestError("SESSION_MISMATCH")
+        request_id = arguments["requestId"]
+        expected = arguments.get("expectedStateVersion")
+        record = arguments["record"]
+        if (
+            not is_id(request_id)
+            or not is_id(arguments["causationEventId"])
+            or not (
+                "expectedStateVersion" not in arguments
+                or (isinstance(expected, int) and not isinstance(expected, bool) and expected >= 0)
+            )
+            or not isinstance(record, dict)
+            or set(record) != {"kind", "summary", "basisRefs"}
+            or record["kind"] not in RECORD_KINDS
+            or not isinstance(record["summary"], str)
+            or not record["summary"].strip()
+            or len(record["summary"].strip()) > MAX_SUMMARY_LENGTH
+        ):
+            raise RecordRequestError("INVALID_REQUEST")
+        basis = normalize_basis(record["basisRefs"])
+        if basis is None or len(basis) < RECORD_KINDS[record["kind"]]:
+            raise RecordRequestError("INVALID_REQUEST")
+        causation = arguments["causationEventId"]
+        if not any(event["eventId"] == causation for event in self._state["events"]):
+            raise RecordRequestError("INVALID_REQUEST")
+        normalized = {
+            "kind": record["kind"],
+            "summary": record["summary"].strip(),
+            "basisRefs": basis,
+        }
+
+        key = json.dumps(
+            ["add_investigation_record", normalized, expected, causation],
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        prior = self._receipts(actor).get(request_id)
+        if prior is not None:
+            if self._replay_conflicts(prior, operation, key):
+                return {"requestId": request_id, **_rejected("REQUEST_CONFLICT")}
+            result = copy.deepcopy(prior["result"])
+            if result["status"] == "accepted":
+                result["replayed"] = True
+            return result
+        if expected is not None and expected != self.state_version:
+            return {"requestId": request_id, **_rejected("STALE_STATE")}
+
+        owned = self._owned_basis()
+        if any((ref["type"], ref["id"]) not in owned for ref in basis):
+            result = {
+                "requestId": request_id,
+                **_rejected("EVIDENCE_NOT_ACQUIRED", RECORD_BASIS_MESSAGE),
+            }
+        else:
+            record_id = f"note-{len(self._state['records']) + 1}"
+            self._state["records"].append(
+                {
+                    "id": record_id,
+                    **normalized,
+                    "gameMinute": self.game_minute,
+                    "requestId": request_id,
+                    "causationEventId": causation,
+                }
+            )
+            self._state["stateVersion"] += 1
+            result = {
+                "status": "accepted",
+                "requestId": request_id,
+                "eventId": record_id,
+                "replayed": False,
+            }
+        self._receipts(actor)[request_id] = {
+            "operation": operation,
+            "key": key,
+            "result": copy.deepcopy(result),
+        }
+        return result
 
     def _visible_objects(self, place: Mapping[str, Any]) -> list[Mapping[str, Any]]:
         """확보한 증거로 열린 조사 대상만 돌려준다. 잠긴 대상은 존재 여부도 드러내지 않는다."""
@@ -242,8 +521,19 @@ class GameSession:
 
     # ---------- 행동 처리 ----------
 
-    def act(self, request: Any, responder: Responder | None = None) -> dict[str, Any]:
-        """계약 ActionRequest를 검증해 한 번만 반영하고 ActionResult를 돌려준다."""
+    def act(
+        self,
+        request: Any,
+        responder: Responder | None = None,
+        actor: str = INVESTIGATOR,
+        operation: str | None = None,
+    ) -> dict[str, Any]:
+        """계약 ActionRequest를 검증해 한 번만 반영하고 ActionResult를 돌려준다.
+
+        actor는 인증된 행동 주체다. 같은 요청 ID라도 주체가 다르면 별개의 요청이다.
+        operation은 요청 경로다. 생략하면 HTTP `action:<type>`이고, MCP 도구는 `tool:<이름>`을 넘긴다.
+        지금 플레이어 행동의 주체는 조사관뿐이다. NPC 행동 요청은 #14·#16에서 연결한다.
+        """
         if not isinstance(request, dict) or not set(request) <= {
             "sessionId",
             "requestId",
@@ -263,10 +553,12 @@ class GameSession:
         if not is_id(request_id) or action is None or not expected_ok:
             return _rejected("INVALID_REQUEST")
 
+        if operation is None:
+            operation = f"action:{action['type']}"
         key = json.dumps([action, expected], ensure_ascii=False, sort_keys=True)
-        prior = self._state["receipts"].get(request_id)
+        prior = self._receipts(actor).get(request_id)
         if prior is not None:
-            if prior["key"] != key:
+            if self._replay_conflicts(prior, operation, key):
                 return {"requestId": request_id, **_rejected("REQUEST_CONFLICT")}
             return {**copy.deepcopy(prior["result"]), "replayed": True}
         if expected is not None and expected != self.state_version:
@@ -274,18 +566,50 @@ class GameSession:
 
         result = {"requestId": request_id, **self._apply(action, request_id, responder)}
         if result["status"] != "failed":
-            self._state["receipts"][request_id] = {"key": key, "result": copy.deepcopy(result)}
+            self._receipts(actor)[request_id] = {
+                "operation": operation,
+                "key": key,
+                "result": copy.deepcopy(result),
+            }
         return result
 
     def _apply(
-        self, action: dict[str, str], request_id: str, responder: Responder | None
+        self, action: dict[str, Any], request_id: str, responder: Responder | None
     ) -> dict[str, Any]:
         kind = action["type"]
+        if kind == "submit_deduction":
+            return self._deduce(action["claims"])
         if kind == "travel":
             return self._travel(action["locationId"], request_id)
         if kind == "inspect":
             return self._inspect(action["objectId"], request_id)
         return self._interview(action, request_id, responder)
+
+    def _deduce(self, claims: list[dict[str, Any]]) -> dict[str, Any]:
+        """최종 추리를 한 번 판정한다. 확보하지 않은 근거가 하나라도 있으면 판정 전에 거절한다."""
+        if self._state["verdict"] is not None:
+            return _rejected("UNAVAILABLE", VERDICT_DONE_MESSAGE)
+        owned = self._owned_basis()
+        if any((ref["type"], ref["id"]) not in owned for c in claims for ref in c["basisRefs"]):
+            return _rejected("EVIDENCE_NOT_ACQUIRED", DEDUCTION_BASIS_MESSAGE)
+        decided = judge(self.case.deduction, claims)
+        verdict = {
+            "verdictId": f"verdict-{self.session_id[:12]}",
+            "ending": decided["ending"],
+            "caseSolved": decided["caseSolved"],
+            # 적응형 마지막 반응(#39)은 아직 연결되지 않았다.
+            "reactionStatus": "pending",
+            "claims": decided["claims"],
+        }
+        self._state["verdict"] = {**verdict, "gameMinute": self.game_minute}
+        self._state["stateVersion"] += 1
+        ending = self.case.deduction.endings[verdict["ending"]]
+        return {
+            "status": "accepted",
+            "title": ending["title"],
+            "message": ending["text"],
+            "verdict": copy.deepcopy(verdict),
+        }
 
     def _travel(self, location_id: str, request_id: str) -> dict[str, Any]:
         destination = self.case.place(location_id)
@@ -360,7 +684,12 @@ class GameSession:
             except Exception:  # noqa: BLE001 - 응답기 장애는 상태를 바꾸지 않는 실패로 처리
                 statement = None
         if not isinstance(statement, str) or not statement.strip():
-            return {"status": "failed", "error": error("RESPONSE_UNAVAILABLE")}
+            # 응답기 장애는 게임 상태에 적용 요청을 보내기 전 실패다(서버·계약 차이 1-5).
+            return {
+                "status": "failed",
+                "error": error("RESPONSE_UNAVAILABLE"),
+                "application": "not_sent",
+            }
         statement = statement.strip()[:2000]
 
         self._advance("interview")
