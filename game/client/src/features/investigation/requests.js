@@ -27,8 +27,10 @@ export function stableKey(value) {
 /**
  * 결과가 확정되지 않은 요청을 내용별로 기억한다.
  * 같은 내용을 다시 보내면 처음 요청 ID(와 처음 본문)를 돌려준다.
- * 어떤 요청이든 확정 결과를 받으면 모두 잊는다. 그때 받은 최신 상태로 앞선 요청의 반영 여부가
- * 드러나므로, 이후 같은 내용은 플레이어가 새로 의도한 요청으로 본다.
+ * 기억은 **그 요청 ID의 결과가 확인됐을 때만** 지운다. 다른 요청이 성공해도 지우지 않는다.
+ * 지우면 같은 행동을 다시 요청할 때 새 ID로 보내 서버에 두 번 반영될 수 있기 때문이다.
+ * 같은 내용을 다시 보내면 처음 ID로 가므로, 이미 반영됐다면 서버가 기존 결과를 재생하고
+ * 그 결과로 확인되어 기억이 지워진다. 그다음 같은 행동부터 새 요청이 된다.
  */
 export function createPendingRequests() {
   const pending = new Map();
@@ -41,8 +43,12 @@ export function createPendingRequests() {
     remember(content, value) {
       pending.set(stableKey(content), value);
     },
-    clear() {
-      pending.clear();
+    /** content의 미확정 요청이 requestId일 때만 지운다. 값은 요청 ID 또는 requestId를 가진 본문이다. */
+    settle(content, requestId) {
+      const key = stableKey(content);
+      const stored = pending.get(key);
+      const storedId = typeof stored === "string" ? stored : stored?.requestId;
+      if (storedId === requestId) pending.delete(key);
     },
     get size() {
       return pending.size;

@@ -42,10 +42,38 @@ test("결과를 모르는 요청은 같은 내용으로 다시 보내면 처음 
     "first",
   );
   assert.equal(pending.reuse({ ...action, text: "다른 질문" }, "new-2"), "new-2");
-  // 확정 결과를 받으면 모두 잊어, 이후 같은 행동은 새 요청이 된다.
-  pending.clear();
+  // 그 요청의 결과를 확인했을 때만 잊고, 이후 같은 행동은 새 요청이 된다.
+  pending.settle(action, "first");
   assert.equal(pending.reuse(action, "new-3"), "new-3");
   assert.equal(pending.size, 0);
+});
+
+test("다른 요청이 확정돼도 미확정 요청의 ID는 남는다 (#70 A 리뷰)", () => {
+  const pending = createPendingRequests();
+  const question = { type: "question", npcId: "dohyeon", text: "어제 어디 있었나요?" };
+  const travel = { type: "travel", locationId: "office" };
+  pending.remember(question, "unknown-1");
+  // 이동이 정상 처리돼도 질문의 결과는 여전히 모른다.
+  pending.settle(travel, "travel-1");
+  // 다른 ID로 같은 내용을 확정해도 지우지 않는다.
+  pending.settle(question, "other-id");
+  assert.equal(pending.reuse(question, "new"), "unknown-1");
+  assert.equal(pending.size, 1);
+});
+
+test("기록은 저장한 본문의 requestId가 맞을 때만 지운다", () => {
+  const pending = createPendingRequests();
+  const record = {
+    kind: "inference",
+    summary: "메모",
+    basisRefs: [{ type: "evidence", id: "E01" }],
+  };
+  const body = { sessionId: "s", requestId: "rec-1", causationEventId: "ev-1", record };
+  pending.remember(record, body);
+  pending.settle(record, "rec-2");
+  assert.equal(pending.reuse(record, null), body);
+  pending.settle(record, "rec-1");
+  assert.equal(pending.reuse(record, null), null);
 });
 
 test("기록은 처음 본문(요청 ID·원인 이벤트)을 그대로 다시 쓴다", () => {
