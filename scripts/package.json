@@ -11,10 +11,11 @@
     "lint:fix": "npm run lint -- --fix",
     "format": "cd .. && prettier --config scripts/.prettierrc.json --ignore-path .gitignore --ignore-path scripts/.prettierignore . --write",
     "format:check": "cd .. && prettier --config scripts/.prettierrc.json --ignore-path .gitignore --ignore-path scripts/.prettierignore . --check",
-    "check": "npm run lint && npm run format:check && npm run check:paths && npm run check:contributions",
+    "check": "npm run lint && npm run format:check && npm run check:paths && npm run check:contributions && npm run check:readme",
     "pr:check": "node check-pr.mjs",
     "check:paths": "cd .. && node scripts/check-paths.mjs",
-    "check:contributions": "node check-contributions.mjs"
+    "check:contributions": "node check-contributions.mjs",
+    "check:readme": "node check-readme.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
