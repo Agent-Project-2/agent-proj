@@ -53,7 +53,16 @@ NPC 응답(#10)을 연결하기 전 화면 흐름은 `GAME_MOCK_RESPONDER=1 uv r
 
 기본 주소는 `http://127.0.0.1:8000`이고 `HOST`·`PORT`·`GAME_DB_PATH`(기본 `game/server/data/game.sqlite3`)로 바꿀 수 있다. `GET /api/session`은 쿠키의 세션을 복원하거나 새로 시작하고, `POST /api/session`은 같은 초기 조건으로 새 조사를 시작하며, `POST /api/actions`는 `{sessionId, requestId, action}`을 검증해 `{result, state}`를 돌려준다. 최종 보고는 같은 경로의 `submit_deduction` 행동이며 판정 결과 `verdict`를 함께 돌려준다. `GET/POST /api/notebook`은 수첩 기록을 조회·추가하고(본문은 MCP `add_investigation_record` 인자와 같다), `GET /api/deduction`은 최종 보고 화면의 주장·선택지와 이미 내린 판정을 돌려준다. 선택지에는 정답·근거 조합을 넣지 않는다. 계약은 [#5 공통 계약 초안](shared/contracts/npc/README.md)을 따른다.
 
-`game/server/app/mcp/game_tools.py`는 게임 MCP 도구 `get_world_state`·`get_accessible_evidence`·`present_evidence`·`get_investigation_records`·`add_investigation_record`의 계약 Mock이다(#5 1-19, #6 2-3). MCP 전송 없이 계약 `Call`을 받아 같은 세션 규칙으로 `Result`를 돌려주며, 실제 MCP 서버 등록·연동은 #12·#14에서 검증한다. 계약 예시와 서버 동작은 `game/server/tests/test_contract_examples.py`가 비교하고, 서버와 공통 계약의 차이는 [서버·계약 차이 정리](shared/contracts/game/server-contract-gaps.md)에 있다.
+`game/server/app/mcp/game_tools.py`는 게임 MCP 도구 `get_world_state`·`get_accessible_evidence`·`present_evidence`·`get_investigation_records`·`add_investigation_record`의 계약 Mock이다(#5 1-19, #6 2-3). MCP 전송 없이 계약 `Call`을 받아 같은 세션 규칙으로 `Result`를 돌려준다.
+
+`game/server/app/mcp/server.py`는 이 도구들을 공식 MCP Python SDK(`mcp==2.3.0`, A의 `agent`와 같은 버전)의 stdio 서버로 제공한다(#12). 호출 주체는 서버를 띄울 때 받은 `GAME_MCP_GRANTS`(`{토큰: {"sessionId", "role": "investigator"|"npc", "npcId"?}}`)와 호출의 `_meta["agent-proj/game-grant"]` 토큰으로 정한다. 결과 값은 `structuredContent`에 담고, 업무 거절은 `isError: true`로 표시한다. HTTP 서버와 같은 `GAME_DB_PATH`를 쓰며, 쓰기는 SQLite 잠금 트랜잭션으로 프로세스 사이에서 직렬화한다. NPC 도구 등록(#14)과 토큰 발급 방식은 1-20 공동 결정 대상이다.
+
+```sh
+cd game/server
+GAME_MCP_GRANTS='{"<8자 이상 토큰>": {"sessionId": "<세션 ID>", "role": "investigator"}}' uv run --locked python -m app.mcp.server
+```
+
+계약 예시와 서버 동작은 `game/server/tests/test_contract_examples.py`가 비교하고, 서버와 공통 계약의 차이는 [서버·계약 차이 정리](shared/contracts/game/server-contract-gaps.md)에 있다.
 
 ## 저장소 검사
 
