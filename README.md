@@ -70,6 +70,16 @@ cd game/server
 GAME_MOCK_RESPONDER=1 uv run --locked python -m app.main
 ```
 
+**Windows(PowerShell)**: uv는 `winget install --id=astral-sh.uv -e`로 설치한다. 환경변수는 `$env:이름 = "값"`으로 주며 그 PowerShell 창에만 적용된다. 경로 구분자는 `/`도 그대로 쓸 수 있다.
+
+```powershell
+cd game/server
+$env:GAME_MOCK_RESPONDER = "1"
+uv run --locked python -m app.main
+```
+
+명령 프롬프트(cmd)에서는 `set "GAME_MOCK_RESPONDER=1"`을 먼저 실행한 뒤 같은 창에서 `uv run --locked python -m app.main`을 실행한다. 설정을 지우려면 PowerShell에서 `Remove-Item Env:GAME_MOCK_RESPONDER`를 실행한다. Windows 절차는 Linux에서 확인한 명령을 옮긴 것으로, Windows에서 직접 실행해 확인하지 않았다.
+
 브라우저에서 `http://127.0.0.1:8000/`을 열면 시작 → 마을 지도 → 현장 조사 → 면담 → 수사 수첩 → 최종 보고로 이동할 수 있다. `GAME_MOCK_RESPONDER`를 주지 않으면 면담·증거 제시는 "주민이 대답하지 못했습니다"와 함께 다시 시도 버튼을 보여 주고 상태를 바꾸지 않는다.
 
 | 환경변수              | 기본값                          | 설명                                                   |
@@ -107,6 +117,14 @@ cd game/server
 GAME_MCP_GRANTS='{"<8자 이상 토큰>": {"sessionId": "<세션 ID>", "role": "investigator"}}' uv run --locked python -m app.mcp.server
 ```
 
+Windows PowerShell에서는 JSON을 작은따옴표로 감싸 환경변수에 넣는다.
+
+```powershell
+cd game/server
+$env:GAME_MCP_GRANTS = '{"<8자 이상 토큰>": {"sessionId": "<세션 ID>", "role": "investigator"}}'
+uv run --locked python -m app.mcp.server
+```
+
 - `<세션 ID>`는 같은 `GAME_DB_PATH`를 쓰는 HTTP 서버의 `GET /api/session` 응답의 `sessionId`다. NPC 역할은 `{"sessionId", "role": "npc", "npcId"}`로 준다.
 - 클라이언트는 호출의 `_meta["agent-proj/game-grant"]`에 토큰을 넣는다. 결과 값은 `structuredContent`에 있고, 업무 거절은 `isError: true`다.
 - 쓰기는 SQLite 잠금 트랜잭션으로 HTTP 서버와 직렬화한다. NPC 도구 등록(#14)과 토큰 발급 방식은 1-20 공동 결정 대상이다.
@@ -126,15 +144,16 @@ npm --prefix game/client test
 
 ### 7. 문제 해결
 
-| 증상                                             | 원인과 조치                                                                                                      |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `address already in use`                         | 같은 포트의 서버가 실행 중이다. 기존 서버를 끄거나 `PORT=8001`처럼 다른 포트를 쓴다                              |
-| `uv.lock` 관련 설치 실패                         | 저장소 최상위에서 `uv sync --project game/server --locked`를 다시 실행한다. 잠금 파일을 직접 고치지 않는다       |
-| 면담에서 "주민이 대답하지 못했습니다"            | 응답기가 연결되지 않았다. Mock 확인은 `GAME_MOCK_RESPONDER=1`로 다시 실행한다. 다시 시도는 같은 요청 ID로 보낸다 |
-| "세션을 다시 연결해 주세요"                      | 다른 탭에서 새 조사를 시작해 세션이 바뀌었다. 다시 시도를 누르면 현재 세션을 불러온다                            |
-| "조사 서버에 연결할 수 없습니다"                 | 서버가 꺼졌거나 주소가 다르다. 서버 실행 후 "다시 연결"을 누른다                                                 |
-| `readonly database`·`database is locked`         | 실행 중에 저장 파일을 지웠거나 다른 프로세스가 오래 잠갔다. 서버를 모두 끄고 다시 시작한다                       |
-| MCP 서버가 `GAME_MCP_GRANTS가 필요합니다`로 종료 | 5절의 형식으로 토큰을 준다. 토큰은 8자 이상, 역할은 `investigator` 또는 `npc`(`npcId` 필수)다                    |
+| 증상                                             | 원인과 조치                                                                                                                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `address already in use`                         | 같은 포트의 서버가 실행 중이다. 기존 서버를 끄거나 `PORT=8001`처럼 다른 포트를 쓴다                                                                                       |
+| `uv.lock` 관련 설치 실패                         | 저장소 최상위에서 `uv sync --project game/server --locked`를 다시 실행한다. 잠금 파일을 직접 고치지 않는다                                                                |
+| 면담에서 "주민이 대답하지 못했습니다"            | 응답기가 연결되지 않았다. 요청은 반영되지 않았다(`application: not_sent`). Mock 확인은 `GAME_MOCK_RESPONDER=1`로 다시 실행한다. 다시 시도는 같은 요청 ID로 보낸다         |
+| "적용 여부를 확인하지 못했습니다"                | 연결이 끊겼거나 응답이 늦어 반영 여부를 모른다. 다시 시도나 같은 내용 재제출은 처음 요청 ID로 보내므로, 이미 반영됐다면 서버가 기존 결과를 돌려주고 두 번 반영하지 않는다 |
+| "세션을 다시 연결해 주세요"                      | 다른 탭에서 새 조사를 시작해 세션이 바뀌었다. 다시 시도를 누르면 현재 세션을 불러온다                                                                                     |
+| "조사 서버에 연결할 수 없습니다"                 | 서버가 꺼졌거나 주소가 다르다. 서버 실행 후 "다시 연결"을 누른다                                                                                                          |
+| `readonly database`·`database is locked`         | 실행 중에 저장 파일을 지웠거나 다른 프로세스가 오래 잠갔다. 서버를 모두 끄고 다시 시작한다                                                                                |
+| MCP 서버가 `GAME_MCP_GRANTS가 필요합니다`로 종료 | 5절의 형식으로 토큰을 준다. 토큰은 8자 이상, 역할은 `investigator` 또는 `npc`(`npcId` 필수)다                                                                             |
 
 ## 저장소 검사
 

@@ -13,6 +13,7 @@ import {
 } from "./features/investigation/view.js";
 
 import { attachPan } from "./features/investigation/edge-pan.js";
+import { createPendingRequests, outcomeOf } from "./features/investigation/requests.js";
 import { drawLayout } from "./features/investigation/layout.js";
 import {
   RECORD_KINDS,
@@ -196,10 +197,16 @@ function newRequestId() {
   const parts = crypto.getRandomValues(new Uint32Array(4));
   return [...parts].map((n) => n.toString(16).padStart(8, "0")).join("");
 }
-async function send(action, onSuccess, requestId = newRequestId()) {
+// 결과를 모르는 요청. 같은 행동·기록을 다시 보내면(다시 시도 버튼이든 양식 재제출이든) 처음 요청 ID를 쓴다.
+const pendingActions = createPendingRequests();
+const pendingRecords = createPendingRequests();
+const UNKNOWN_TEXT =
+  "요청이 반영됐는지 확인하지 못했습니다. 다시 시도하면 같은 요청 번호로 보내므로 두 번 반영되지 않습니다.";
+async function send(action, onSuccess, requestId = pendingActions.reuse(action, newRequestId())) {
   if (busy) return;
   waiting(true);
   repeat = null;
+  let body = null;
   try {
     const response = await fetch("/api/actions", {
       method: "POST",
@@ -207,18 +214,32 @@ async function send(action, onSuccess, requestId = newRequestId()) {
       body: JSON.stringify({ sessionId: state.sessionId, requestId, action }),
       signal: AbortSignal.timeout(10000),
     });
-    // 응답기 장애(503)도 {result, state}를 돌려준다. 본문이 없을 때만 연결 실패로 본다.
-    const body = await response.json().catch(() => null);
-    if (!body?.result) throw new Error("connection");
+    // 응답기 장애(503)도 {result, state}를 돌려준다. 본문이 없으면 적용 여부를 모른다.
+    body = await response.json().catch(() => null);
+  } catch {
+    // 연결 끊김·시간 초과: body는 null로 남아 적용 여부를 모르는 것으로 처리한다.
+  }
+  try {
+    const outcome = outcomeOf(body);
+    if (outcome === "unknown") {
+      pendingActions.remember(action, requestId);
+      repeat = () => send(action, onSuccess, requestId);
+      notice("적용 여부를 확인하지 못했습니다", UNKNOWN_TEXT);
+      return;
+    }
+    pendingActions.clear();
     const { state: updated, result } = body;
     if (updated) state = updated;
     if (result.status === "accepted") {
       onSuccess(result);
       say(result.message);
-    } else if (result.status === "failed") {
-      // 적용 전 실패(application: not_sent)는 같은 요청 ID로 다시 보낼 수 있다.
+    } else if (outcome === "not_applied") {
+      // 적용 전 실패라 상태는 그대로다. 같은 요청 ID로 다시 보낼 수 있다.
       repeat = () => send(action, onSuccess, requestId);
-      notice("주민이 대답하지 못했습니다", result.error.message);
+      notice(
+        "주민이 대답하지 못했습니다",
+        `${result.error.message} 이 요청은 반영되지 않았습니다.`,
+      );
     } else {
       const expired = result.error.code === "SESSION_MISMATCH";
       const speaker = state.residents.find((npc) => npc.id === ui.npcId);
@@ -226,12 +247,6 @@ async function send(action, onSuccess, requestId = newRequestId()) {
       if (expired) repeat = () => start();
       notice(expired ? "세션을 다시 연결해 주세요" : "요청이 거절되었습니다", result.error.message);
     }
-  } catch {
-    repeat = () => send(action, onSuccess, requestId);
-    notice(
-      "응답을 받지 못했습니다",
-      "연결이 끊겼거나 응답이 늦어지고 있습니다. 같은 요청으로 다시 시도할 수 있습니다.",
-    );
   } finally {
     waiting(false);
     render();
@@ -263,10 +278,13 @@ async function loadReport() {
   }
   render();
 }
-async function saveRecord(body) {
+async function saveRecord(draft) {
   if (busy) return;
+  // 결과를 모르는 같은 기록을 다시 저장하면 처음 본문(요청 ID·원인 이벤트)을 그대로 보낸다.
+  const body = pendingRecords.reuse(draft.record, draft);
   waiting(true, "수첩에 기록하는 중…");
   repeat = null;
+  let data = null;
   try {
     const response = await fetch("/api/notebook", {
       method: "POST",
@@ -274,19 +292,26 @@ async function saveRecord(body) {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10000),
     });
-    if (response.status >= 500) throw new Error("connection");
-    const data = await response.json();
+    data = await response.json().catch(() => null);
+  } catch {
+    // 연결 끊김·시간 초과: data는 null로 남아 적용 여부를 모르는 것으로 처리한다.
+  }
+  try {
+    if (outcomeOf(data) === "unknown") {
+      pendingRecords.remember(body.record, body);
+      repeat = () => saveRecord(body);
+      notice("적용 여부를 확인하지 못했습니다", UNKNOWN_TEXT);
+      return;
+    }
+    pendingRecords.clear();
     if (data.records) records = data.records;
     if (data.stateVersion !== undefined) state.stateVersion = data.stateVersion;
     if (data.result.status === "accepted") {
       recordDraft = { kind: recordDraft.kind, refs: [], summary: "" };
-      say("수첩에 기록했습니다.");
+      say(data.result.replayed ? "이미 수첩에 기록된 내용입니다." : "수첩에 기록했습니다.");
     } else {
       notice("기록하지 못했습니다", data.result.error.message);
     }
-  } catch {
-    repeat = () => saveRecord(body);
-    notice("응답을 받지 못했습니다", "같은 요청으로 다시 시도할 수 있습니다.");
   } finally {
     waiting(false);
     render();
