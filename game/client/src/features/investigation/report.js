@@ -1,0 +1,152 @@
+// 수첩 기록·타임라인(#13, TodoList 3-13·3-14)과 최종 보고·판정 결과(3-15·3-16) 화면.
+// 서버가 돌려준 공개 상태·수첩 기록·판정만 그린다. 정답이나 근거 조합은 화면에 없다.
+import { button, esc, when } from "./view.js";
+
+export const RECORD_KINDS = {
+  link: { label: "연결", hint: "두 근거가 같은 사실을 가리킨다", min: 2 },
+  contradiction: { label: "모순", hint: "두 근거가 서로 맞지 않는다", min: 2 },
+  inference: { label: "추론", hint: "근거에서 이끌어 낸 생각", min: 1 },
+};
+const KIND_LABELS = {
+  evidence: "증거",
+  statement: "진술",
+  ...Object.fromEntries(Object.entries(RECORD_KINDS).map(([id, kind]) => [id, kind.label])),
+};
+const ENDING_LABELS = { true: "True", normal: "Normal", bad: "Bad", incomplete: "Incomplete" };
+const STATUS_LABELS = { proven: "입증", unproven: "입증 부족", missing: "미제출" };
+
+export const refKey = (ref) => `${ref.type}:${ref.id}`;
+export function parseRef(key) {
+  const [type, id] = key.split(":");
+  return { type, id };
+}
+
+// 플레이어가 근거로 고를 수 있는 공개 항목: 확보한 증거와 공개된 면담 진술.
+export function basisItems(state) {
+  const evidence = state.evidence.map((e) => ({
+    key: refKey({ type: "evidence", id: e.id }),
+    label: `${e.id} · ${e.title}`,
+  }));
+  const statements = Object.values(state.interviews)
+    .flat()
+    .map((turn) => {
+      const npc = state.residents.find((n) => n.id === turn.sourceId);
+      const text = turn.text.length > 40 ? turn.text.slice(0, 40) + "…" : turn.text;
+      return {
+        key: refKey({ type: "statement", id: turn.eventId }),
+        label: `${npc?.name ?? turn.sourceId} 진술 · ${when(turn.gameMinute)} · ${text}`,
+      };
+    });
+  return [...evidence, ...statements];
+}
+
+function refLabel(state, ref) {
+  const item = basisItems(state).find((entry) => entry.key === refKey(ref));
+  return item ? item.label : ref.id;
+}
+
+function checkboxes(name, items, selected) {
+  if (!items.length) return '<p class="empty">아직 확보한 근거가 없습니다.</p>';
+  return `<div class="basis-list">${items
+    .map(
+      (item) =>
+        `<label><input type="checkbox" name="${esc(name)}" value="${esc(item.key)}" ${selected.includes(item.key) ? "checked" : ""}> <span>${esc(item.label)}</span></label>`,
+    )
+    .join("")}</div>`;
+}
+
+// 수첩 기록 탭: 플레이어가 남긴 연결·모순·추론과 새 기록 작성 양식.
+export function recordsTab(state, records, draft) {
+  if (records === null) return '<p class="empty" role="status">수첩 기록을 불러오는 중…</p>';
+  const own = records.filter((r) => r.kind in RECORD_KINDS).toReversed();
+  const list =
+    own
+      .map(
+        (r) =>
+          `<article class="record note-${esc(r.kind)}"><header><strong>${esc(KIND_LABELS[r.kind])}</strong><time>${when(r.gameMinute)}</time></header><p>${esc(r.summary)}</p><ul class="refs">${r.basisRefs.map((ref) => `<li>${esc(refLabel(state, ref))}</li>`).join("")}</ul></article>`,
+      )
+      .join("") || '<p class="empty">아직 남긴 연결·모순 기록이 없습니다.</p>';
+  const kinds = Object.entries(RECORD_KINDS)
+    .map(
+      ([id, kind]) =>
+        `<label><input type="radio" name="kind" value="${id}" ${id === draft.kind ? "checked" : ""}> ${esc(kind.label)}<small>${esc(kind.hint)}</small></label>`,
+    )
+    .join("");
+  const need = RECORD_KINDS[draft.kind].min;
+  return `<form id="record-form" class="note-form"><fieldset class="kinds"><legend>기록 종류</legend>${kinds}</fieldset>
+    <fieldset><legend>근거 선택 · 최소 ${need}개</legend>${checkboxes("basis", basisItems(state), draft.refs)}</fieldset>
+    <label for="record-summary">메모</label><textarea id="record-summary" name="summary" maxlength="240" rows="2" required>${esc(draft.summary)}</textarea>
+    <div class="form-actions"><button class="gold" type="submit">수첩에 기록</button></div></form>${list}`;
+}
+
+// 타임라인 탭: 확보 시각 순서로 증거·진술·기록을 나열하고 증거의 사건 시각을 함께 보인다.
+export function timelineTab(state, records) {
+  if (records === null) return '<p class="empty" role="status">수첩 기록을 불러오는 중…</p>';
+  const evidence = new Map(state.evidence.map((e) => [e.id, e]));
+  return (
+    records
+      .map((r) => {
+        const item = r.kind === "evidence" ? evidence.get(r.basisRefs[0].id) : null;
+        const eventTime = item ? `<small>사건 시각 · ${esc(item.eventTime)}</small>` : "";
+        return `<article class="event timeline-${esc(r.kind)}"><time>${when(r.gameMinute)}</time><span><strong>${esc(KIND_LABELS[r.kind])}</strong> ${esc(r.summary)}${eventTime}</span></article>`;
+      })
+      .join("") || '<p class="empty">아직 기록이 없습니다.</p>'
+  );
+}
+
+// 최종 보고 화면. 주장마다 선택 값과 근거를 고른다. 선택하지 않은 주장은 제출하지 않는다.
+export function reportView(state, report) {
+  if (!report.options) {
+    return `<section class="panel report"><p class="empty" role="status">최종 보고 양식을 불러오는 중…</p></section>`;
+  }
+  if (report.verdict) return verdictView(state, report);
+  const items = basisItems(state);
+  const claims = report.options
+    .map((claim) => {
+      const draft = report.draft[claim.claimType] ?? { valueId: "", refs: [] };
+      const options = claim.options
+        .map(
+          (o) =>
+            `<option value="${esc(o.id)}" ${o.id === draft.valueId ? "selected" : ""}>${esc(o.label)}</option>`,
+        )
+        .join("");
+      return `<fieldset class="claim ${claim.current ? "current" : "extended"}" data-claim="${esc(claim.claimType)}">
+        <legend>${esc(claim.label)}${claim.current ? "" : " <small>추가 진실</small>"}</legend>
+        <label for="value-${esc(claim.claimType)}">${esc(claim.question)}</label>
+        <select id="value-${esc(claim.claimType)}" name="value-${esc(claim.claimType)}"><option value="">선택하지 않음</option>${options}</select>
+        <details ${draft.refs.length ? "open" : ""}><summary>근거 ${draft.refs.length}개 선택</summary>${checkboxes("basis-" + claim.claimType, items, draft.refs)}</details>
+      </fieldset>`;
+    })
+    .join("");
+  return `<section class="panel report"><header class="panel-head"><div><p class="eyeline">무연리 · 사건 01</p><h1>최종 보고서</h1></div>${button("notes", "수첩으로", "", "text-btn")}</header>
+    <div class="report-body"><p class="brief">현재 사건의 범인·방법·동기·피해자를 근거와 함께 적어 주세요. 추가 진실은 선택 사항입니다. 확보한 증거와 공개된 진술만 근거로 쓸 수 있고, 제출하면 수정할 수 없습니다.</p>
+    <form id="report-form">${claims}<div class="form-actions"><button class="gold" type="submit">보고서 제출</button></div></form></div></section>`;
+}
+
+// 보고서 양식 초안을 계약 Deduction.claims로 바꾼다. 값을 고르지 않은 주장은 뺀다.
+export function deductionClaims(options, draft) {
+  return options
+    .filter((claim) => draft[claim.claimType]?.valueId)
+    .map((claim) => ({
+      claimType: claim.claimType,
+      valueId: draft[claim.claimType].valueId,
+      basisRefs: draft[claim.claimType].refs.map(parseRef),
+    }));
+}
+
+// 판정 결과 화면. 서버 판정만 표시하며 미입증 주장의 정답은 알려 주지 않는다.
+export function verdictView(state, report) {
+  const { verdict, ending } = report;
+  const labels = Object.fromEntries(report.options.map((c) => [c.claimType, c.label]));
+  const claims =
+    verdict.claims
+      .map(
+        (c) =>
+          `<li class="claim-${esc(c.status)}"><strong>${esc(labels[c.claimType] ?? c.claimType)}</strong><span>${esc(STATUS_LABELS[c.status])}</span><small>${c.basisRefs.map((ref) => esc(refLabel(state, ref))).join(" / ") || "근거 없음"}</small></li>`,
+      )
+      .join("") || '<li class="empty">제출한 주장이 없습니다.</li>';
+  return `<section class="panel report verdict ending-${esc(verdict.ending)}"><header class="panel-head"><div><p class="eyeline">판정 · ${esc(ENDING_LABELS[verdict.ending])} 엔딩</p><h1>${esc(ending.title)}</h1></div><span class="meta">${verdict.caseSolved ? "사건 해결" : "사건 미해결"}</span></header>
+    <div class="report-body"><p class="brief">${esc(ending.text)}</p><h2>주장별 판정</h2><ul class="claim-results">${claims}</ul>
+    <p class="reaction">${verdict.reactionStatus === "pending" ? "주민들의 마지막 반응은 아직 연결되지 않았습니다." : ""}</p>
+    <div class="form-actions">${button("notes", "수첩 다시 보기")}${button("restart", "새 조사", "", "gold")}</div></div></section>`;
+}

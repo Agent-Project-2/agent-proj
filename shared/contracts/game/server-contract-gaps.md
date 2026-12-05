@@ -2,7 +2,7 @@
 
 B(윤청우)가 TodoList 1-19(게임 계약 Mock)를 마무리하며 정리한 목록이다. 비교 기준은 A(김민경)의 [공통 계약 초안](../npc/README.md)과 JSON Schema, 대상은 main의 `game/server`([PR #53](https://github.com/Agent-Project-2/agent-proj/pull/53))와 게임 도구 Mock([PR #56](https://github.com/Agent-Project-2/agent-proj/pull/56))이다. 조사·증거 획득([PR #57](https://github.com/Agent-Project-2/agent-proj/pull/57))은 병합 전이라 영향만 적었다.
 
-현재 서버의 공개 상태·행동 결과·면담 문맥·도구 결과는 스키마 검증을 통과한다. 아래 항목은 스키마가 허용하지만 계약 README의 규칙과 다르거나, 계약에 정의됐지만 서버에 아직 없는 부분이다. 2026-12-03 기준 B의 정리이며 A의 검토와 공동 결정(TodoList 1-20) 전이다.
+현재 서버의 공개 상태·행동 결과·면담 문맥·도구 결과는 스키마 검증을 통과한다. 아래 항목은 스키마가 허용하지만 계약 README의 규칙과 다르거나, 계약에 정의됐지만 서버에 아직 없는 부분이다. 2026-12-03 기준 B의 정리이며 A의 검토와 공동 결정(TodoList 1-20) 전이다. 1·2절 중 게임 서버 쪽 항목의 세부 규격 제안은 [spec-proposals.md](spec-proposals.md)에 있다.
 
 ## 1. 서버 수정이 필요한 차이
 
@@ -20,8 +20,8 @@ B(윤청우)가 TodoList 1-19(게임 계약 Mock)를 마무리하며 정리한 �
 
 | 번호 | 계약                                                                                                                       | 현재 서버                                                                                                              | 담당 이슈            |
 | ---- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| 2-1  | `submit_deduction` 행동과 `Verdict`                                                                                        | `INVALID_REQUEST`로 거절                                                                                               | #15                  |
-| 2-2  | `get_investigation_records`·`add_investigation_record`, `NotebookRecord`                                                   | 없음. Mock은 `FORBIDDEN`                                                                                               | #6(2-3)              |
+| 2-1  | `submit_deduction` 행동과 `Verdict`                                                                                        | 구현(3-27). 증거 근거 조합으로 채점한다. 진술(`statement`) 근거는 소유만 확인하고 채점 조합에는 아직 없다(2-6 이후)    | #15                  |
+| 2-2  | `get_investigation_records`·`add_investigation_record`, `NotebookRecord`                                                   | 구현(2-3). 진술 기록 ID는 공개 면담 기록의 이벤트 ID(`ev-N`)를 임시로 쓴다. `StatementRecord` 확정 시 바꾼다           | #6(2-3)              |
 | 2-3  | `send_message`·`request_npc_action`·`get_action_result`, `WriteReceipt`·`ReceiptLookup`, `information_shared` 승인 이벤트  | 없음. Mock은 `FORBIDDEN`                                                                                               | #14·#16              |
 | 2-4  | NPC의 `get_accessible_evidence`는 공유가 승인된 자료를 포함                                                                | 공유 승인 흐름이 없어 NPC 목록은 항상 빈 배열                                                                          | #14·#16              |
 | 2-5  | 증거 획득 방식 `voluntary_disclosure`                                                                                      | 조사 대상의 `dispatch`·`inspection`·`official_record`만 지원(PR #57)                                                   | #16                  |
@@ -40,6 +40,8 @@ A의 코드(`agent/`)나 연동 작업에 영향이 있는 항목만 모았다. 
 - **#14·#16 NPC 도구와 행동 요청.** 게임 도구 Mock은 `get_world_state`·`get_accessible_evidence`·`present_evidence`만 처리하고 나머지 계약 도구는 `FORBIDDEN`으로 거절한다(2-3). NPC의 증거 목록은 공유 승인 흐름이 생길 때까지 비어 있고(2-4), NPC의 세계 상태 조회는 자기 위치와 자신만 돌려준다(3절). NPC 요청을 받기 전에 중복 처리 키에 행동 주체가 들어간다(1-2).
 - **#9 NPC 저장.** 게임 세션 스냅샷과 NPC 스냅샷을 함께 저장하는 방식은 아직 없다(2-11).
 - **오류 코드.** `NOT_HERE`·`UNAVAILABLE` 구분(1-1)과 `STALE_STATE` 재시도(1-3)가 정해지면 A의 Mock·검증 사례의 기대 코드도 맞춰야 할 수 있다.
+
+수첩 기록과 판정은 상태 버전을 올리지만 `PublicSession.events`에는 넣지 않는다. 공개 이벤트 종류에 기록·판정이 없기 때문이다. `WriteReceipt.eventId`에는 수첩 기록 ID(`note-N`)를 넣는다. 공개 이벤트에 넣을지는 2-7과 함께 정한다. 판정은 공개 상태 대신 `GET /api/deduction`으로 다시 읽는다.
 
 ## 3. 계약 문서에 보완이 필요한 사항
 
