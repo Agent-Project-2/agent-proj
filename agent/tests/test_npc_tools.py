@@ -134,6 +134,9 @@ def helpful_share(event):
 
 def test_memory_returns_owner_projection_and_no_secret_even_after_mutating_result(tools, session):
     before = session.snapshot()
+    envelope = tools.call_npc_tool(SENDER, memory_call(SENDER))
+    assert envelope["contractVersion"] == 1
+    Contracts().validate("mcp", "VersionedResult", json.loads(json.dumps(envelope)))
     rows = memories(tools, SENDER)
     assert rows and all(row["ownerNpcId"] == SENDER.npc_id for row in rows)
     assert rows == session.query_memories(SENDER, session_id=SESSION, npc_id=SENDER.npc_id)

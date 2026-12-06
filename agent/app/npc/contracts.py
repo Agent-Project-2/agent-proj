@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,7 @@ from referencing import Registry, Resource
 
 Record = dict[str, Any]
 CONTRACTS = Path(__file__).resolve().parents[3] / "shared/contracts/npc"
+CONTRACT_VERSION = 1
 
 
 class ContractError(ValueError):
@@ -34,6 +36,10 @@ class Contracts:
         )
 
     def validate(self, group: str, name: str, value: object) -> None:
+        if (group, name) in {("mcp", "VersionedResult"), ("game", "VersionedPublicSession")}:
+            version = value.get("contractVersion") if isinstance(value, dict) else None
+            if type(version) is not int or version != CONTRACT_VERSION:
+                raise ContractError("INVALID_REQUEST", "지원되는 공통 계약 버전이 필요합니다.")
         schema_id = self._schemas[group]["$id"]
         try:
             Draft202012Validator(
@@ -43,6 +49,40 @@ class Contracts:
             ).validate(value)
         except ValidationError as exc:
             raise ContractError("INVALID_REQUEST", "공통 계약에 맞는 입력이 필요합니다.") from exc
+
+    def mcp_result(self, name: str, outcome: Record) -> Record:
+        result = {"contractVersion": CONTRACT_VERSION, "name": name, "outcome": outcome}
+        self.validate("mcp", "VersionedResult", result)
+        return result
+
+    def validate_npc_event(self, event: Record) -> None:
+        """Read existing journal inputs and require full metadata on host envelopes."""
+        if (
+            isinstance(event, dict)
+            and {"actorId", "locationId", "visibility", "summary"} & event.keys()
+        ):
+            self.validate_host_event(event)
+        else:
+            self.validate("game", "NpcJournalEvent", event)
+
+    def validate_host_event(self, event: Record) -> None:
+        self.validate("game", "GameEvent", event)
+        try:
+            datetime.fromisoformat(event["recordedAt"])
+        except ValueError as exc:
+            raise ContractError(
+                "INVALID_REQUEST", "유효한 UTC 이벤트 기록 시각이 필요합니다."
+            ) from exc
+        if event["type"] == "information_shared":
+            payload = event["payload"]
+            recipient = payload["recipientNpcId"]
+            if (
+                event["actorId"] != payload["senderNpcId"]
+                or recipient not in event["visibility"]["npcIds"]
+                or recipient not in payload["visibility"]["npcIds"]
+                or not set(event["visibility"]["npcIds"]) <= set(payload["visibility"]["npcIds"])
+            ):
+                raise ContractError("FORBIDDEN", "허용된 수신 기억에만 적용할 수 있습니다.")
 
 
 @dataclass(frozen=True)

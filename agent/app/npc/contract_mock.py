@@ -33,11 +33,16 @@ class NpcContractMock:
         ]
 
     def call_read_tool(self, principal: NpcPrincipal, call: Record) -> Record:
-        """Return the read-tool envelope used by the proposed MCP adapter."""
-        self.contracts.validate("mcp", "Call", call)
-        name = call["name"]
-        args = call["arguments"]
+        """Return a versioned read-tool envelope for a known tool name."""
+        name = call.get("name") if isinstance(call, dict) else None
         try:
+            self.contracts.validate("mcp", "Call", call)
+            args = call["arguments"]
+            if (
+                args["sessionId"] != principal.session_id
+                or args["sessionId"] != self._seed["sessionId"]
+            ):
+                raise ContractError("SESSION_MISMATCH", "현재 세션에서 다시 시도해 주세요.")
             if name == "get_npc_memory":
                 owner = self._owner(principal, args["sessionId"], args["npcId"])
                 value = {"memories": deepcopy(self._visible_memories(owner, principal.npc_id))}
@@ -57,10 +62,11 @@ class NpcContractMock:
                 raise ContractError("FORBIDDEN", "이 Mock에서 사용할 수 없는 도구입니다.")
             outcome = {"kind": "ok", "value": value}
         except ContractError as exc:
+            if name not in ("get_npc_memory", "get_relationship"):
+                # Unknown tool names have no Result branch; malformed RPC is handled by the host.
+                self.contracts.validate("mcp", "Call", call)
             outcome = {"kind": "error", "error": exc.payload}
-        result = {"name": name, "outcome": outcome}
-        self.contracts.validate("mcp", "Result", result)
-        return result
+        return self.contracts.mcp_result(name, outcome)
 
     def context(self, principal: NpcPrincipal, interview: Record) -> Record:
         self.contracts.validate("agent", "InterviewContext", interview)
