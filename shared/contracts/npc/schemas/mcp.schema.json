@@ -116,6 +116,9 @@
             },
             "error": {
               "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/Error"
+            },
+            "replayed": {
+              "type": "boolean"
             }
           },
           "required": ["status", "requestId", "error"],
@@ -303,6 +306,10 @@
                 "evidenceId": {
                   "type": "string",
                   "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+                },
+                "expectedStateVersion": {
+                  "type": "integer",
+                  "minimum": 0
                 }
               },
               "required": ["sessionId", "requestId", "npcId", "evidenceId"],
@@ -490,8 +497,7 @@
               ]
             }
           },
-          "required": ["name", "outcome"],
-          "additionalProperties": false
+          "required": ["name", "outcome"]
         },
         {
           "type": "object",
@@ -530,8 +536,7 @@
               ]
             }
           },
-          "required": ["name", "outcome"],
-          "additionalProperties": false
+          "required": ["name", "outcome"]
         },
         {
           "type": "object",
@@ -570,8 +575,7 @@
               ]
             }
           },
-          "required": ["name", "outcome"],
-          "additionalProperties": false
+          "required": ["name", "outcome"]
         },
         {
           "type": "object",
@@ -600,8 +604,7 @@
               ]
             }
           },
-          "required": ["name", "outcome"],
-          "additionalProperties": false
+          "required": ["name", "outcome"]
         },
         {
           "type": "object",
@@ -630,8 +633,7 @@
               ]
             }
           },
-          "required": ["name", "outcome"],
-          "additionalProperties": false
+          "required": ["name", "outcome"]
         },
         {
           "type": "object",
@@ -670,8 +672,7 @@
               ]
             }
           },
-          "required": ["name", "outcome"],
-          "additionalProperties": false
+          "required": ["name", "outcome"]
         },
         {
           "type": "object",
@@ -714,8 +715,7 @@
               ]
             }
           },
-          "required": ["name", "outcome"],
-          "additionalProperties": false
+          "required": ["name", "outcome"]
         },
         {
           "type": "object",
@@ -744,8 +744,7 @@
               ]
             }
           },
-          "required": ["name", "outcome"],
-          "additionalProperties": false
+          "required": ["name", "outcome"]
         },
         {
           "type": "object",
@@ -774,8 +773,7 @@
               ]
             }
           },
-          "required": ["name", "outcome"],
-          "additionalProperties": false
+          "required": ["name", "outcome"]
         },
         {
           "type": "object",
@@ -804,10 +802,16 @@
               ]
             }
           },
-          "required": ["name", "outcome"],
-          "additionalProperties": false
+          "required": ["name", "outcome"]
         }
-      ]
+      ],
+      "type": "object",
+      "properties": {
+        "contractVersion": {
+          "$ref": "./core.schema.json#/$defs/ContractVersion"
+        }
+      },
+      "unevaluatedProperties": false
     },
     "ToolError": {
       "type": "object",
@@ -831,7 +835,26 @@
               "const": "found"
             },
             "receipt": {
-              "$ref": "#/$defs/WriteReceipt"
+              "allOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/WriteReceipt"
+                    },
+                    {
+                      "$ref": "./game.schema.json#/$defs/ActionResult"
+                    }
+                  ]
+                },
+                {
+                  "properties": {
+                    "status": {
+                      "enum": ["accepted", "rejected"]
+                    }
+                  },
+                  "required": ["requestId"]
+                }
+              ]
             }
           },
           "required": ["status", "receipt"],
@@ -846,6 +869,36 @@
           },
           "required": ["status"],
           "additionalProperties": false
+        }
+      ]
+    },
+    "VersionedResult": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/Result"
+        },
+        {
+          "required": ["contractVersion"]
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "present_evidence"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "outcome": {
+                "properties": {
+                  "value": {
+                    "$ref": "./game.schema.json#/$defs/VersionedActionResult"
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     }

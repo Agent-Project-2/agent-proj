@@ -358,9 +358,11 @@ class GameSkills:
     ) -> Judgment:
         context, event, action_candidates = deepcopy((context, event, action_candidates))
         view = self._context(principal, context)
-        self.contracts.validate("game", "GameEvent", event)
+        self.contracts.validate_npc_event(event)
         if event["sessionId"] != principal.session_id:
             raise ContractError("SESSION_MISMATCH", "현재 조사 세션의 이벤트가 필요합니다.")
+        if "visibility" in event and not can_read(event["visibility"], principal.npc_id):
+            raise _forbidden()
         payload = event["payload"]
         if event["type"] == "information_shared" and payload["recipientNpcId"] != principal.npc_id:
             raise _forbidden()
