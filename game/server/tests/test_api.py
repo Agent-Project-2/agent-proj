@@ -210,3 +210,121 @@ def test_mock_responder_is_labelled_and_records_interview(db_path):
             {"type": "present_evidence", "npcId": "dohyeon", "evidenceId": "E01"},
         )
         assert "도현의 자백서" in presented.json()["result"]["message"]
+
+
+def initializer_app(db_path, initializer):
+    return TestClient(create_app(db_path, npc_initializer=initializer))
+
+
+def confirm(request):
+    return {"status": "initialized", **request}
+
+
+def test_new_session_is_activated_only_after_npc_initialization(db_path):
+    """#61 5-3: 새 세션은 비활성으로 저장되고, 초기화 확인 뒤 활성화된 다음 이전 세션이 지워진다."""
+    seen = []
+
+    def initializer(request):
+        store = SessionStore(db_path)
+        try:
+            seen.append(
+                {
+                    "request": request,
+                    "saved": store._read(load_case(), request["sessionId"]) is not None,
+                    "active": store.load(load_case(), request["sessionId"]) is not None,
+                    "previous": [
+                        sid
+                        for (sid,) in store._db.execute("SELECT session_id FROM sessions")
+                        if sid != request["sessionId"]
+                    ],
+                }
+            )
+        finally:
+            store.close()
+        return confirm(request)
+
+    with initializer_app(db_path, initializer) as client:
+        old = client.get("/api/session").json()
+        fresh = client.post("/api/session")
+        assert fresh.status_code == 200
+        new_id = fresh.json()["sessionId"]
+    case = load_case()
+    assert seen[-1]["request"] == {
+        "sessionId": new_id,
+        "caseId": case.case_id,
+        "caseVersion": case.case_version,
+    }
+    # 초기화 중에는 새 세션이 저장돼 있지만 비활성이고, 이전 세션은 아직 남아 있다.
+    assert (seen[-1]["saved"], seen[-1]["active"]) == (True, False)
+    assert seen[-1]["previous"] == [old["sessionId"]]
+    store = SessionStore(db_path)
+    assert store.load(case, new_id) is not None
+    assert store.load(case, old["sessionId"]) is None
+    assert not store.is_pending(new_id)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "raise",
+        "rejected",
+        "other-version",
+        "other-session",
+    ],
+)
+def test_failed_initialization_keeps_previous_session_and_retries_same_id(db_path, failure):
+    calls = []
+    fail = [True]
+
+    def initializer(request):
+        calls.append(request["sessionId"])
+        if not fail[0]:
+            return confirm(request)
+        if failure == "raise":
+            raise TimeoutError("NPC 호스트 응답 없음")
+        if failure == "rejected":
+            return {"status": "rejected", "error": {"code": "STALE_STATE", "message": "x"}}
+        if failure == "other-version":
+            return confirm({**request, "caseVersion": "case-01-old"})
+        return confirm({**request, "sessionId": "someone-else"})
+
+    with initializer_app(db_path, lambda request: confirm(request)) as setup:
+        old = setup.get("/api/session").json()
+        cookie = setup.cookies.get(COOKIE_NAME)
+    with initializer_app(db_path, initializer) as client:
+        client.cookies.set(COOKIE_NAME, cookie)
+        failed = client.post("/api/session")
+        assert failed.status_code == 503
+        assert failed.json()["result"]["error"]["code"] == "RESPONSE_UNAVAILABLE"
+        assert failed.json()["result"]["application"] == "not_sent"
+        assert client.cookies.get(COOKIE_NAME) == cookie
+        # 기존 세션은 그대로 쓸 수 있다.
+        moved = act(client, old, "r-1", {"type": "travel", "locationId": "cafe"})
+        assert moved.status_code == 200
+        # 비활성 세션에는 어떤 요청도 적용되지 않는다.
+        pending_id = calls[0]
+        client.cookies.set(COOKIE_NAME, pending_id)
+        late = act(
+            client, {"sessionId": pending_id}, "r-2", {"type": "travel", "locationId": "office"}
+        )
+        assert late.json()["result"]["error"]["code"] == "SESSION_MISMATCH"
+        client.cookies.set(COOKIE_NAME, cookie)
+        # 다시 "새 조사"를 누르면 같은 비활성 세션으로 재시도한다.
+        fail[0] = False
+        retried = client.post("/api/session")
+        assert retried.status_code == 200
+        assert retried.json()["sessionId"] == pending_id == calls[1]
+    store = SessionStore(db_path)
+    assert store.load(load_case(), old["sessionId"]) is None
+
+
+def test_first_visit_initialization_failure_leaves_no_session(db_path):
+    def initializer(request):
+        raise ConnectionError("NPC 호스트 연결 실패")
+
+    with initializer_app(db_path, initializer) as client:
+        response = client.get("/api/session")
+        assert response.status_code == 503 and COOKIE_NAME not in response.cookies
+    store = SessionStore(db_path)
+    assert store._db.execute("SELECT COUNT(*) FROM sessions").fetchone() == (0,)
+    assert store._db.execute("SELECT COUNT(*) FROM pending_sessions").fetchone() == (0,)

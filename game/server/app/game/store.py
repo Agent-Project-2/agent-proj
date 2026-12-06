@@ -3,6 +3,10 @@
 행동 하나의 상태 변경·이벤트·요청 결과(receipt)는 한 스냅샷으로 함께 저장되므로,
 재접속해 복원한 뒤 같은 요청을 재전송해도 이벤트가 두 번 반영되지 않는다.
 
+새 조사(#61 5-3)는 새 세션을 먼저 **비활성**으로 저장하고(`pending_sessions`에 행이 있으면 비활성),
+NPC 초기화 확인 뒤 활성화한 다음 이전 세션을 지운다. 비활성 세션은 `load()`로 불러지지 않으므로
+HTTP·MCP 어느 쪽에서도 행동이 적용되지 않는다.
+
 HTTP 서버와 MCP 서버(#12)는 서로 다른 프로세스에서 같은 파일을 쓴다. 쓰기는 `exclusive()` 안에서
 불러오기·적용·저장을 한 트랜잭션으로 묶어, 다른 프로세스의 갱신을 덮어쓰지 않게 한다.
 """
@@ -26,6 +30,14 @@ CREATE TABLE IF NOT EXISTS sessions (
     updated_at TEXT NOT NULL
 )
 """
+# 활성화 전의 새 세션. replaces는 활성화되면 지울 이전 세션 ID다(없으면 NULL).
+PENDING_SCHEMA = """
+CREATE TABLE IF NOT EXISTS pending_sessions (
+    session_id TEXT PRIMARY KEY,
+    replaces TEXT,
+    created_at TEXT NOT NULL
+)
+"""
 
 
 class SessionStore:
@@ -36,6 +48,7 @@ class SessionStore:
         # FastAPI 동기 라우트는 스레드 풀에서 실행되므로 연결을 공유하고 호출 측 잠금으로 직렬화한다.
         self._db = sqlite3.connect(self.path, check_same_thread=False, timeout=10)
         self._db.execute(SCHEMA)
+        self._db.execute(PENDING_SCHEMA)
         self._db.commit()
 
     @contextmanager
@@ -76,8 +89,42 @@ class SessionStore:
             ),
         )
 
+    def save_inactive(self, session: GameSession, replaces: str | None) -> None:
+        """새 세션을 비활성으로 저장한다. 호출 측이 쓰기 트랜잭션(`exclusive()`)을 연다."""
+        self._write(session, session.to_snapshot())
+        self._db.execute(
+            "INSERT INTO pending_sessions (session_id, replaces, created_at) VALUES (?, ?, ?)",
+            (session.session_id, replaces, datetime.now(UTC).isoformat()),
+        )
+
+    def pending_replacement(self, case: CaseDefinition, replaces: str) -> GameSession | None:
+        """같은 이전 세션을 바꾸려다 활성화하지 못한 비활성 세션. 재시도는 같은 세션 ID를 쓴다."""
+        with closing(self._db.cursor()) as cursor:
+            row = cursor.execute(
+                "SELECT session_id FROM pending_sessions WHERE replaces = ? "
+                "ORDER BY created_at DESC LIMIT 1",
+                (replaces,),
+            ).fetchone()
+        return self._read(case, row[0]) if row else None
+
+    def is_pending(self, session_id: str) -> bool:
+        with closing(self._db.cursor()) as cursor:
+            row = cursor.execute(
+                "SELECT 1 FROM pending_sessions WHERE session_id = ?", (session_id,)
+            ).fetchone()
+        return row is not None
+
+    def activate(self, session_id: str) -> None:
+        """비활성 표시를 지운다. 호출 측이 쓰기 트랜잭션을 연다."""
+        self._db.execute("DELETE FROM pending_sessions WHERE session_id = ?", (session_id,))
+
     def load(self, case: CaseDefinition, session_id: str) -> GameSession | None:
-        """저장본이 없거나 현재 사건·저장 형식과 맞지 않으면 None을 돌려준다."""
+        """활성 세션을 불러온다. 없거나 비활성이거나 현재 사건·저장 형식과 맞지 않으면 None."""
+        if self.is_pending(session_id):
+            return None
+        return self._read(case, session_id)
+
+    def _read(self, case: CaseDefinition, session_id: str) -> GameSession | None:
         with closing(self._db.cursor()) as cursor:
             row = cursor.execute(
                 "SELECT snapshot FROM sessions WHERE session_id = ?", (session_id,)
@@ -91,10 +138,14 @@ class SessionStore:
 
     def delete(self, session_id: str) -> None:
         if self._db.in_transaction:
-            self._db.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
+            self._delete(session_id)
             return
         with self._db:
-            self._db.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
+            self._delete(session_id)
+
+    def _delete(self, session_id: str) -> None:
+        self._db.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
+        self._db.execute("DELETE FROM pending_sessions WHERE session_id = ?", (session_id,))
 
     def close(self) -> None:
         self._db.close()

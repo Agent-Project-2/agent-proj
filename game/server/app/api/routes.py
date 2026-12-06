@@ -5,6 +5,10 @@
 
 - `GET/POST /api/notebook`: 수첩 조회·기록(#6). 본문과 결과는 MCP `get_investigation_records`·
   `add_investigation_record`의 인자·`WriteReceipt`와 같다.
+- 새 세션(#61 5-3): 새 세션을 비활성으로 저장하고, NPC 초기화(`npc_initializer`)가 같은
+  `sessionId`·`caseId`·`caseVersion`으로 `initialized`를 확인하면 활성화한 뒤 이전 세션을 지운다.
+  실패하면 기존 세션을 유지하고 503을 돌려준다. 다시 "새 조사"를 누르면 같은 비활성 세션으로 재시도한다.
+  NPC 호스트 연결(#16) 전에는 초기화 단계를 건너뛰고 저장·활성화 순서만 지킨다.
 - `GET /api/deduction`: 최종 추리 화면(#13)의 주장·선택지와 이미 내린 판정. 정답과 근거 조합은 넣지 않는다.
   제출은 `POST /api/actions`의 `submit_deduction`이다(#15).
 """
@@ -12,6 +16,7 @@
 import json
 import threading
 import uuid
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from app.game.case_data import CaseDefinition
@@ -30,6 +35,12 @@ STATUS_BY_ERROR = {
     "RESPONSE_UNAVAILABLE": 503,
 }
 VERDICT_FIELDS = ("verdictId", "ending", "caseSolved", "reactionStatus", "claims")
+INITIALIZATION_FAILED = (
+    "주민 상태를 준비하지 못했습니다. 기존 조사를 유지합니다. 다시 시도해 주세요."
+)
+
+# NPC 상태 호스트 초기화. 요청 {sessionId, caseId, caseVersion}을 받아 확인 응답을 돌려준다(#16 연결).
+NpcInitializer = Callable[[dict[str, str]], Mapping[str, Any]]
 
 
 def _json(status: int, body: dict[str, Any]) -> JSONResponse:
@@ -41,7 +52,10 @@ def _set_cookie(response: JSONResponse, session_id: str) -> None:
 
 
 def create_router(
-    case: CaseDefinition, store: SessionStore, responder: Responder | None = None
+    case: CaseDefinition,
+    store: SessionStore,
+    responder: Responder | None = None,
+    npc_initializer: NpcInitializer | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api")
     lock = threading.Lock()
@@ -50,32 +64,81 @@ def create_router(
         session_id = request.cookies.get(COOKIE_NAME)
         return store.load(case, session_id) if session_id else None
 
-    def start(previous: GameSession | None) -> GameSession:
-        if previous is not None:
-            store.delete(previous.session_id)
-        session = GameSession.new(case, uuid.uuid4().hex)
-        store.save(session)
-        return session
+    def initialized(session: GameSession) -> bool:
+        """NPC 초기화 확인. 세 식별자가 모두 요청과 같고 상태가 initialized일 때만 성공이다."""
+        if npc_initializer is None:
+            return True
+        request = {
+            "sessionId": session.session_id,
+            "caseId": case.case_id,
+            "caseVersion": case.case_version,
+        }
+        try:
+            response = npc_initializer(dict(request))
+        except Exception:  # noqa: BLE001 - 호스트 장애·시간 초과는 활성화하지 않는 실패로 처리
+            return False
+        return (
+            isinstance(response, Mapping)
+            and response.get("status") == "initialized"
+            and all(response.get(key) == value for key, value in request.items())
+        )
+
+    def start(previous_id: str | None) -> GameSession | None:
+        """새 세션을 비활성 저장 → 초기화 확인 → 활성화 → 이전 세션 삭제 순서로 연다.
+
+        두 서비스에 걸친 트랜잭션은 쓰지 않는다. 초기화는 쓰기 잠금 밖에서 부르고, 활성화 직전에
+        세션이 여전히 비활성인지 다시 확인한다. 실패하면 None을 돌려주고 기존 세션을 그대로 둔다.
+        """
+        with lock, store.exclusive():
+            session = store.pending_replacement(case, previous_id) if previous_id else None
+            if session is None:
+                session = GameSession.new(case, uuid.uuid4().hex)
+                store.save_inactive(session, previous_id)
+        if not initialized(session):
+            if previous_id is None:
+                # 이어서 재시도할 이전 세션이 없으면 비활성 세션을 남기지 않는다.
+                with lock, store.exclusive():
+                    if store.is_pending(session.session_id):
+                        store.delete(session.session_id)
+            return None
+        with lock, store.exclusive():
+            if store.is_pending(session.session_id):
+                store.activate(session.session_id)
+                if previous_id is not None:
+                    store.delete(previous_id)
+            return store.load(case, session.session_id)
+
+    def unavailable() -> JSONResponse:
+        failure = {
+            "status": "failed",
+            "error": error("RESPONSE_UNAVAILABLE", INITIALIZATION_FAILED),
+            "application": "not_sent",
+        }
+        return _json(503, {"result": failure})
 
     @router.get("/session")
     def get_session(request: Request) -> JSONResponse:
         """현재 세션을 복원한다. 쿠키가 없거나 복원할 수 없으면 새 세션을 시작한다."""
-        with lock, store.exclusive():
+        with lock:
             session = current(request)
-            created = session is None
-            if created:
-                session = start(None)
-            response = _json(200, session.public_state())
-        if created:
-            _set_cookie(response, session.session_id)
+        if session is not None:
+            return _json(200, session.public_state())
+        session = start(None)
+        if session is None:
+            return unavailable()
+        response = _json(200, session.public_state())
+        _set_cookie(response, session.session_id)
         return response
 
     @router.post("/session")
     def reset_session(request: Request) -> JSONResponse:
-        """새 조사: 같은 초기 조건으로 새 세션을 만들고 이전 세션 기록을 지운다."""
-        with lock, store.exclusive():
-            session = start(current(request))
-            response = _json(200, session.public_state())
+        """새 조사: 같은 초기 조건으로 새 세션을 열고, 활성화한 뒤 이전 세션 기록을 지운다."""
+        with lock:
+            previous = current(request)
+        session = start(previous.session_id if previous else None)
+        if session is None:
+            return unavailable()
+        response = _json(200, session.public_state())
         _set_cookie(response, session.session_id)
         return response
 
