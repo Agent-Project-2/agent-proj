@@ -8,6 +8,7 @@
 - 새 세션(#61 5-3): 새 세션을 비활성으로 저장하고, NPC 초기화(`npc_initializer`)가 같은
   `sessionId`·`caseId`·`caseVersion`으로 `initialized`를 확인하면 활성화한 뒤 이전 세션을 지운다.
   실패하면 기존 세션을 유지하고 503을 돌려준다. 다시 "새 조사"를 누르면 같은 비활성 세션으로 재시도한다.
+  같은 이전 세션의 동시 요청은 활성 세션 하나로 모으고, 대체된 쿠키로 온 요청에는 대체한 세션을 돌려준다.
   NPC 호스트 연결(#16) 전에는 초기화 단계를 건너뛰고 저장·활성화 순서만 지킨다.
 - `GET /api/deduction`: 최종 추리 화면(#13)의 주장·선택지와 이미 내린 판정. 정답과 근거 조합은 넣지 않는다.
   제출은 `POST /api/actions`의 `submit_deduction`이다(#15).
@@ -83,13 +84,24 @@ def create_router(
             and all(response.get(key) == value for key, value in request.items())
         )
 
-    def start(previous_id: str | None) -> GameSession | None:
+    def start(cookie_id: str | None) -> GameSession | None:
         """새 세션을 비활성 저장 → 초기화 확인 → 활성화 → 이전 세션 삭제 순서로 연다.
 
         두 서비스에 걸친 트랜잭션은 쓰지 않는다. 초기화는 쓰기 잠금 밖에서 부르고, 활성화 직전에
-        세션이 여전히 비활성인지 다시 확인한다. 실패하면 None을 돌려주고 기존 세션을 그대로 둔다.
+        세션이 여전히 비활성인지, 이전 세션이 아직 활성인지 다시 확인한다. 같은 이전 세션의 "새 조사"가
+        동시에 들어오면 같은 비활성 세션을 함께 쓰고, 이미 다른 요청이 대체를 마쳤으면 그 세션을
+        돌려준다. 그래서 이전 세션 하나에서 활성 세션이 둘 생기지 않는다.
+        쿠키의 세션이 활성이 아니고 대체 기록도 없으면 이전 세션 없이 새로 연다.
+        실패하면 None을 돌려주고 기존 세션을 그대로 둔다.
         """
         with lock, store.exclusive():
+            previous_id = cookie_id
+            if previous_id is not None and not store.is_active(case, previous_id):
+                # 쿠키의 세션이 이미 다른 "새 조사" 요청으로 대체됐으면 그 세션을 돌려준다.
+                replaced = store.replacement(case, previous_id)
+                if replaced is not None:
+                    return replaced
+                previous_id = None
             session = store.pending_replacement(case, previous_id) if previous_id else None
             if session is None:
                 session = GameSession.new(case, uuid.uuid4().hex)
@@ -103,7 +115,11 @@ def create_router(
             return None
         with lock, store.exclusive():
             if store.is_pending(session.session_id):
-                store.activate(session.session_id)
+                if previous_id is not None and not store.is_active(case, previous_id):
+                    # 다른 비활성 세션이 먼저 이전 세션을 대체했다. 이 세션은 활성화하지 않는다.
+                    store.delete(session.session_id)
+                    return store.replacement(case, previous_id)
+                store.activate(session.session_id, previous_id)
                 if previous_id is not None:
                     store.delete(previous_id)
             return store.load(case, session.session_id)
@@ -123,7 +139,7 @@ def create_router(
             session = current(request)
         if session is not None:
             return _json(200, session.public_state())
-        session = start(None)
+        session = start(request.cookies.get(COOKIE_NAME))
         if session is None:
             return unavailable()
         response = _json(200, session.public_state())
@@ -133,9 +149,7 @@ def create_router(
     @router.post("/session")
     def reset_session(request: Request) -> JSONResponse:
         """새 조사: 같은 초기 조건으로 새 세션을 열고, 활성화한 뒤 이전 세션 기록을 지운다."""
-        with lock:
-            previous = current(request)
-        session = start(previous.session_id if previous else None)
+        session = start(request.cookies.get(COOKIE_NAME))
         if session is None:
             return unavailable()
         response = _json(200, session.public_state())

@@ -38,6 +38,14 @@ CREATE TABLE IF NOT EXISTS pending_sessions (
     created_at TEXT NOT NULL
 )
 """
+# 활성화로 이전 세션을 대체한 기록. 같은 이전 세션의 "새 조사"가 동시에 들어와 늦게 처리된 요청은
+# 새 세션을 또 만들지 않고 이 기록의 세션을 돌려받는다. 대체한 세션이 지워지면 함께 지운다.
+REPLACEMENT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS session_replacements (
+    previous_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL
+)
+"""
 
 
 class SessionStore:
@@ -49,6 +57,7 @@ class SessionStore:
         self._db = sqlite3.connect(self.path, check_same_thread=False, timeout=10)
         self._db.execute(SCHEMA)
         self._db.execute(PENDING_SCHEMA)
+        self._db.execute(REPLACEMENT_SCHEMA)
         self._db.commit()
 
     @contextmanager
@@ -114,9 +123,28 @@ class SessionStore:
             ).fetchone()
         return row is not None
 
-    def activate(self, session_id: str) -> None:
-        """비활성 표시를 지운다. 호출 측이 쓰기 트랜잭션을 연다."""
+    def is_active(self, case: CaseDefinition, session_id: str) -> bool:
+        """현재 사건·저장 형식으로 불러올 수 있는 활성 세션인지 확인한다."""
+        return self.load(case, session_id) is not None
+
+    def activate(self, session_id: str, replaces: str | None) -> None:
+        """비활성 표시를 지우고 이전 세션을 대체한 기록을 남긴다. 호출 측이 쓰기 트랜잭션을 연다."""
         self._db.execute("DELETE FROM pending_sessions WHERE session_id = ?", (session_id,))
+        if replaces is not None:
+            self._db.execute(
+                "INSERT OR REPLACE INTO session_replacements (previous_id, session_id) "
+                "VALUES (?, ?)",
+                (replaces, session_id),
+            )
+
+    def replacement(self, case: CaseDefinition, previous_id: str) -> GameSession | None:
+        """이전 세션을 대체해 활성화된 세션. 없거나 이미 지워졌으면 None."""
+        with closing(self._db.cursor()) as cursor:
+            row = cursor.execute(
+                "SELECT session_id FROM session_replacements WHERE previous_id = ?",
+                (previous_id,),
+            ).fetchone()
+        return self.load(case, row[0]) if row else None
 
     def load(self, case: CaseDefinition, session_id: str) -> GameSession | None:
         """활성 세션을 불러온다. 없거나 비활성이거나 현재 사건·저장 형식과 맞지 않으면 None."""
@@ -146,6 +174,8 @@ class SessionStore:
     def _delete(self, session_id: str) -> None:
         self._db.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
         self._db.execute("DELETE FROM pending_sessions WHERE session_id = ?", (session_id,))
+        # 이전 세션을 지울 때는 그 세션을 대체한 기록(previous_id)을 남겨 늦은 요청이 찾게 한다.
+        self._db.execute("DELETE FROM session_replacements WHERE session_id = ?", (session_id,))
 
     def close(self) -> None:
         self._db.close()
