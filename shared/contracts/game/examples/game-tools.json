@@ -166,6 +166,85 @@
       "note": "게임 규칙상 거절은 HTTP POST /api/actions와 같은 ActionResult로 돌려준다. MCP 전송 시 isError: true."
     },
     {
+      "name": "MCP 요청 결과 조회",
+      "principal": {
+        "role": "investigator"
+      },
+      "call": {
+        "name": "get_action_result",
+        "arguments": {
+          "sessionId": "demo-session",
+          "requestId": "mcp-1"
+        }
+      },
+      "result": {
+        "name": "get_action_result",
+        "outcome": {
+          "kind": "ok",
+          "value": {
+            "status": "found",
+            "receipt": {
+              "status": "rejected",
+              "requestId": "mcp-1",
+              "error": {
+                "code": "EVIDENCE_NOT_ACQUIRED",
+                "message": "이 수사에서 확보한 증거만 제시할 수 있습니다."
+              }
+            }
+          }
+        }
+      },
+      "note": "앞 예시(미획득 증거 제시)의 요청 기록을 같은 주체가 읽는다. 승인 기록은 원래 eventId와 replayed: true로 돌려준다. 조회는 상태를 바꾸지 않는다."
+    },
+    {
+      "name": "기록이 없는 요청 결과 조회",
+      "principal": {
+        "role": "npc",
+        "npcId": "harin"
+      },
+      "call": {
+        "name": "get_action_result",
+        "arguments": {
+          "sessionId": "demo-session",
+          "requestId": "mcp-1"
+        }
+      },
+      "result": {
+        "name": "get_action_result",
+        "outcome": {
+          "kind": "ok",
+          "value": {
+            "status": "unconfirmed"
+          }
+        }
+      },
+      "note": "요청 기록은 (sessionId, actorId, requestId)로 나뉘어 NPC는 조사관의 요청을 볼 수 없다. 기록이 없으면 다른 프로세스에서 처리 중일 수 있어 미적용을 확정하지 않는다. 호출 측은 자동 재전송·새 ID 제출 없이 같은 ID로 결과를 계속 확인한다(#78). pending·not_applied는 #10 응답기 연결 뒤 쓴다."
+    },
+    {
+      "name": "HTTP로 보낸 요청의 결과 조회",
+      "principal": {
+        "role": "investigator"
+      },
+      "call": {
+        "name": "get_action_result",
+        "arguments": {
+          "sessionId": "demo-session",
+          "requestId": "r-8"
+        }
+      },
+      "result": {
+        "name": "get_action_result",
+        "outcome": {
+          "kind": "error",
+          "error": {
+            "code": "REQUEST_CONFLICT",
+            "message": "같은 요청 번호에 다른 행동이 담겼습니다."
+          }
+        }
+      },
+      "note": "HTTP로 보낸 요청(http-actions.json의 r-8)은 처음 요청한 경로에서 결과를 확인한다(#61 2절)."
+    },
+    {
       "name": "NPC의 조사관 전용 도구 호출",
       "principal": {
         "role": "npc",
