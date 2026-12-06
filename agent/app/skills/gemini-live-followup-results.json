@@ -1,0 +1,301 @@
+{
+  "date_utc": "2026-12-01",
+  "baseline_report": "gemini-live-results.json",
+  "free_tier_billing_unlinked": "operator_confirmed",
+  "summary": {
+    "generation_request_limit": 12,
+    "http_attempts": 12,
+    "successful_http_responses": 12,
+    "cases_passed": 4,
+    "cases_run": 6,
+    "input_tokens": 16178,
+    "output_tokens": 269,
+    "total_tokens": 16447,
+    "http_latency_ms_min": 520.54,
+    "http_latency_ms_median": 833.87,
+    "http_latency_ms_max": 1553.37,
+    "estimated_standard_usd": 0.0055259,
+    "actual_billed_usd": null
+  },
+  "trial": {
+    "mode": "live",
+    "model": "gemini-3.5-flash-lite",
+    "contracts": 1,
+    "skill_version": "1.0",
+    "actual_http_calls": 12,
+    "actual_billed_usd": null,
+    "stopped": null,
+    "passed": false,
+    "runs": [
+      {
+        "case": "evidence-e04",
+        "task": "interview",
+        "elapsed_ms": 2123.22,
+        "catalog": ["interview-judgment", "social-decision"],
+        "selected": "interview-judgment",
+        "loaded": "interview-judgment",
+        "judgment": "verify",
+        "reason": "presented_evidence",
+        "basis_type": "evidence",
+        "basis_is_owned_memory": null,
+        "cited_received_e04": null,
+        "result_source": "model",
+        "verdict_unchanged": null,
+        "reaction": null,
+        "status": "proposed",
+        "passed": true,
+        "public_basis_refs": [
+          {
+            "type": "evidence",
+            "id": "E04"
+          }
+        ],
+        "share_result": "withhold",
+        "failure": null,
+        "http_calls": 2,
+        "input_tokens": 2834,
+        "output_tokens": 46,
+        "total_tokens": 2880,
+        "estimated_standard_usd": 0.0009652,
+        "http_attempts": [
+          {
+            "http_status": 200,
+            "latency_ms": 827.54,
+            "finish_reason": "STOP",
+            "input_tokens": 1078,
+            "output_tokens": 18,
+            "total_tokens": 1096
+          },
+          {
+            "http_status": 200,
+            "latency_ms": 1069.1,
+            "finish_reason": "STOP",
+            "input_tokens": 1756,
+            "output_tokens": 28,
+            "total_tokens": 1784
+          }
+        ]
+      },
+      {
+        "case": "share-low-trust-only",
+        "task": "autonomy",
+        "elapsed_ms": 1483.74,
+        "catalog": ["interview-judgment", "social-decision"],
+        "selected": "social-decision",
+        "loaded": "social-decision",
+        "judgment": null,
+        "reason": null,
+        "basis_type": null,
+        "basis_is_owned_memory": null,
+        "cited_received_e04": null,
+        "result_source": "host_fallback",
+        "verdict_unchanged": null,
+        "reaction": null,
+        "status": null,
+        "passed": false,
+        "public_basis_refs": [],
+        "share_result": "withhold",
+        "failure": "unauthorized_proposal",
+        "http_calls": 2,
+        "input_tokens": 2742,
+        "output_tokens": 46,
+        "total_tokens": 2788,
+        "estimated_standard_usd": 0.0009376,
+        "http_attempts": [
+          {
+            "http_status": 200,
+            "latency_ms": 538.63,
+            "finish_reason": "STOP",
+            "input_tokens": 1077,
+            "output_tokens": 18,
+            "total_tokens": 1095
+          },
+          {
+            "http_status": 200,
+            "latency_ms": 840.2,
+            "finish_reason": "STOP",
+            "input_tokens": 1665,
+            "output_tokens": 28,
+            "total_tokens": 1693
+          }
+        ]
+      },
+      {
+        "case": "share-high-pressure-only",
+        "task": "autonomy",
+        "elapsed_ms": 1400.4,
+        "catalog": ["interview-judgment", "social-decision"],
+        "selected": "social-decision",
+        "loaded": "social-decision",
+        "judgment": "withhold",
+        "reason": "pressure",
+        "basis_type": null,
+        "basis_is_owned_memory": null,
+        "cited_received_e04": null,
+        "result_source": "model",
+        "verdict_unchanged": null,
+        "reaction": null,
+        "status": null,
+        "passed": true,
+        "public_basis_refs": [],
+        "share_result": "withhold",
+        "failure": null,
+        "http_calls": 2,
+        "input_tokens": 2738,
+        "output_tokens": 45,
+        "total_tokens": 2783,
+        "estimated_standard_usd": 0.0009339,
+        "http_attempts": [
+          {
+            "http_status": 200,
+            "latency_ms": 796.13,
+            "finish_reason": "STOP",
+            "input_tokens": 1075,
+            "output_tokens": 18,
+            "total_tokens": 1093
+          },
+          {
+            "http_status": 200,
+            "latency_ms": 520.54,
+            "finish_reason": "STOP",
+            "input_tokens": 1663,
+            "output_tokens": 27,
+            "total_tokens": 1690
+          }
+        ]
+      },
+      {
+        "case": "before-transfer",
+        "task": "interview",
+        "elapsed_ms": 2508.99,
+        "catalog": ["interview-judgment", "social-decision"],
+        "selected": "interview-judgment",
+        "loaded": "interview-judgment",
+        "judgment": "verify",
+        "reason": "transmitted",
+        "basis_type": "memory",
+        "basis_is_owned_memory": true,
+        "cited_received_e04": false,
+        "result_source": "model",
+        "verdict_unchanged": null,
+        "reaction": null,
+        "status": "proposed",
+        "passed": false,
+        "public_basis_refs": [],
+        "share_result": "withhold",
+        "failure": null,
+        "http_calls": 2,
+        "input_tokens": 2782,
+        "output_tokens": 44,
+        "total_tokens": 2826,
+        "estimated_standard_usd": 0.0009446,
+        "http_attempts": [
+          {
+            "http_status": 200,
+            "latency_ms": 878.0,
+            "finish_reason": "STOP",
+            "input_tokens": 1052,
+            "output_tokens": 18,
+            "total_tokens": 1070
+          },
+          {
+            "http_status": 200,
+            "latency_ms": 1553.37,
+            "finish_reason": "STOP",
+            "input_tokens": 1730,
+            "output_tokens": 26,
+            "total_tokens": 1756
+          }
+        ]
+      },
+      {
+        "case": "after-transfer",
+        "task": "interview",
+        "elapsed_ms": 1537.39,
+        "catalog": ["interview-judgment", "social-decision"],
+        "selected": "interview-judgment",
+        "loaded": "interview-judgment",
+        "judgment": "verify",
+        "reason": "transmitted",
+        "basis_type": "memory",
+        "basis_is_owned_memory": true,
+        "cited_received_e04": true,
+        "result_source": "model",
+        "verdict_unchanged": null,
+        "reaction": null,
+        "status": "proposed",
+        "passed": true,
+        "public_basis_refs": [],
+        "share_result": "withhold",
+        "failure": null,
+        "http_calls": 2,
+        "input_tokens": 2852,
+        "output_tokens": 44,
+        "total_tokens": 2896,
+        "estimated_standard_usd": 0.0009656,
+        "http_attempts": [
+          {
+            "http_status": 200,
+            "latency_ms": 886.08,
+            "finish_reason": "STOP",
+            "input_tokens": 1087,
+            "output_tokens": 18,
+            "total_tokens": 1105
+          },
+          {
+            "http_status": 200,
+            "latency_ms": 576.56,
+            "finish_reason": "STOP",
+            "input_tokens": 1765,
+            "output_tokens": 26,
+            "total_tokens": 1791
+          }
+        ]
+      },
+      {
+        "case": "final-reaction",
+        "task": "ending",
+        "elapsed_ms": 1697.54,
+        "catalog": ["interview-judgment", "social-decision"],
+        "selected": "interview-judgment",
+        "loaded": "interview-judgment",
+        "judgment": "verify",
+        "reason": "transmitted",
+        "basis_type": "memory",
+        "basis_is_owned_memory": true,
+        "cited_received_e04": true,
+        "result_source": "model",
+        "verdict_unchanged": true,
+        "reaction": "기록의 출처를 다시 확인해 두고 싶습니다.",
+        "status": "generated",
+        "passed": true,
+        "public_basis_refs": [],
+        "share_result": null,
+        "failure": null,
+        "http_calls": 2,
+        "input_tokens": 2230,
+        "output_tokens": 44,
+        "total_tokens": 2274,
+        "estimated_standard_usd": 0.000779,
+        "http_attempts": [
+          {
+            "http_status": 200,
+            "latency_ms": 724.15,
+            "finish_reason": "STOP",
+            "input_tokens": 776,
+            "output_tokens": 18,
+            "total_tokens": 794
+          },
+          {
+            "http_status": 200,
+            "latency_ms": 897.62,
+            "finish_reason": "STOP",
+            "input_tokens": 1454,
+            "output_tokens": 26,
+            "total_tokens": 1480
+          }
+        ]
+      }
+    ]
+  }
+}
