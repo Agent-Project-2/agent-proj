@@ -454,6 +454,58 @@
         "decision"
       ],
       "additionalProperties": false
+    },
+    "NpcInitializationRequest": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "$ref": "./core.schema.json#/$defs/Id"
+        },
+        "caseId": {
+          "$ref": "./core.schema.json#/$defs/Id"
+        },
+        "caseVersion": {
+          "$ref": "./core.schema.json#/$defs/Id"
+        }
+      },
+      "required": ["sessionId", "caseId", "caseVersion"],
+      "additionalProperties": false
+    },
+    "NpcInitializationResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "initialized"
+            },
+            "sessionId": {
+              "$ref": "./core.schema.json#/$defs/Id"
+            },
+            "caseId": {
+              "$ref": "./core.schema.json#/$defs/Id"
+            },
+            "caseVersion": {
+              "$ref": "./core.schema.json#/$defs/Id"
+            }
+          },
+          "required": ["status", "sessionId", "caseId", "caseVersion"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "rejected"
+            },
+            "error": {
+              "$ref": "./core.schema.json#/$defs/Error"
+            }
+          },
+          "required": ["status", "error"],
+          "additionalProperties": false
+        }
+      ]
     }
   }
 }
