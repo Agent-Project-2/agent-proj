@@ -1,0 +1,129 @@
+{
+  "action": {
+    "sessionId": "npc-session-new",
+    "requestId": "r-present",
+    "expectedStateVersion": 0,
+    "action": { "type": "present_evidence", "npcId": "npc-witness", "evidenceId": "E01" }
+  },
+  "lookup": {
+    "call": {
+      "name": "get_action_result",
+      "arguments": { "sessionId": "npc-session-new", "requestId": "r-present" }
+    },
+    "results": [
+      {
+        "contractVersion": 1,
+        "name": "get_action_result",
+        "outcome": {
+          "kind": "ok",
+          "value": {
+            "status": "found",
+            "receipt": {
+              "status": "accepted",
+              "requestId": "r-present",
+              "eventId": "ev-a15b26c37d48",
+              "replayed": false
+            }
+          }
+        }
+      },
+      {
+        "contractVersion": 1,
+        "name": "get_action_result",
+        "outcome": { "kind": "ok", "value": { "status": "pending" } }
+      },
+      {
+        "contractVersion": 1,
+        "name": "get_action_result",
+        "outcome": { "kind": "ok", "value": { "status": "not_applied" } }
+      },
+      {
+        "contractVersion": 1,
+        "name": "get_action_result",
+        "outcome": { "kind": "ok", "value": { "status": "unconfirmed" } }
+      }
+    ]
+  },
+  "failures": [
+    {
+      "status": "failed",
+      "requestId": "r-present",
+      "error": {
+        "code": "RESPONSE_UNAVAILABLE",
+        "message": "현재 요청의 응답을 확인할 수 없습니다."
+      },
+      "application": "not_sent"
+    },
+    {
+      "status": "failed",
+      "requestId": "r-present",
+      "error": {
+        "code": "RESPONSE_UNAVAILABLE",
+        "message": "현재 요청의 응답을 확인할 수 없습니다."
+      },
+      "application": "unknown"
+    }
+  ],
+  "rejections": [
+    {
+      "status": "rejected",
+      "requestId": "r-present",
+      "error": { "code": "FORBIDDEN", "message": "현재 권한으로 이 요청을 처리할 수 없습니다." }
+    },
+    {
+      "status": "rejected",
+      "requestId": "r-present",
+      "error": { "code": "STALE_STATE", "message": "최신 공개 상태를 확인해 주세요." }
+    }
+  ],
+  "interviewDisplay": [
+    {
+      "displayKind": "dialogue",
+      "message": "지금은 그 질문에 답하고 싶지 않습니다."
+    },
+    {
+      "displayKind": "testimony",
+      "statementId": "stmt-caller",
+      "message": "그날 저녁 공동전화를 사용했습니다."
+    },
+    {
+      "displayKind": "notice",
+      "message": "지금은 답하기 어렵습니다. 확보한 자료는 수첩에서 다시 확인할 수 있습니다."
+    }
+  ],
+  "event": {
+    "eventId": "ev-a15b26c37d48",
+    "sequence": 1,
+    "sessionId": "npc-session-new",
+    "type": "player_action_applied",
+    "actorId": "investigator",
+    "requestId": "r-present",
+    "causationEventId": null,
+    "locationId": "square",
+    "gameMinute": 840,
+    "recordedAt": "2026-12-05T12:30:00.000Z",
+    "visibility": { "kind": "public" },
+    "payload": {
+      "action": { "type": "present_evidence", "npcId": "npc-witness", "evidenceId": "E01" }
+    },
+    "summary": "조사관이 확보한 기록을 제시했다."
+  },
+  "publicEvent": {
+    "eventId": "ev-a15b26c37d48",
+    "type": "player_action_applied",
+    "gameMinute": 840,
+    "locationId": "square",
+    "sourceId": "investigator",
+    "text": "조사관이 확보한 기록을 제시했다."
+  },
+  "emptyPage": {
+    "request": { "afterSequence": 10 },
+    "response": {
+      "events": [],
+      "lastDeliveredSequence": null,
+      "scannedThroughSequence": 12,
+      "hasMore": false,
+      "latestSequence": 12
+    }
+  }
+}

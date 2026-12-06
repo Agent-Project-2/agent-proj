@@ -75,3 +75,7 @@ uv run --project agent --locked python -m pytest agent/tests/test_npc_contract_m
 ```
 
 이 Mock은 승인 이벤트를 받기 전과 받은 뒤의 기억, 권한 거절, 중복 방지 및 실패 대체 응답을 검증한다. 실제 게임의 저장·판정, MCP 전송 및 모델·Skills 연동은 각 후속 이슈에서 검증한다.
+
+## #78 확정 계약
+
+신규 NPC 연동은 [#76 합의의 A 반영본](confirmed-contract.md)을 따른다. 위 초안의 예시와 기존 검증 이력은 이전 형태를 재현할 때 사용한다.

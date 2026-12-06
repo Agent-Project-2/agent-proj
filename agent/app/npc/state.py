@@ -593,7 +593,7 @@ class NpcSession:
         """
         event = deepcopy(event)
         observations = deepcopy([] if observations is None else observations)
-        self._contracts.validate("game", "GameEvent", event)
+        self._contracts.validate_npc_event(event)
         self._check_session(event["sessionId"])
         if not isinstance(observations, list):
             raise ContractError("INVALID_REQUEST", "기억 관찰은 목록으로 제공해야 합니다.")

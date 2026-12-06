@@ -20,8 +20,9 @@ B(윤청우)가 작성하는 게임 세션·시간·증거·행동·게임 도�
 ## 게임 측 규칙 요약
 
 - **시간.** `gameMinute`는 수사 첫날 자정부터 누적한 분이다. 시작은 840(14:00)이다. 처음 반영되는 이동은 5분, 조사는 3분, 면담 발화·증거 제시는 2분, 면담 종료는 1분을 진행한다. 이미 있는 장소로의 이동과 같은 대상 재조사는 시간과 이벤트를 늘리지 않는다. 시간량은 공동 검토 대상 초안이다.
-- **상태 버전.** 이벤트가 기록될 때마다 `stateVersion`이 1 오른다. 새 세션은 도착 이벤트 하나로 1에서 시작한다. `expectedStateVersion`은 0 이상의 정수이거나 생략한다. `null`·음수·불리언은 `INVALID_REQUEST`다. 값이 현재 버전과 다르면 `STALE_STATE`로 거절하고 결과를 저장하지 않는다. 이 값은 재전송 비교에 포함되므로 같은 요청 ID에 다른 값을 보내면 `REQUEST_CONFLICT`다.
-- **재전송.** 같은 `(sessionId, 행동 주체, requestId)`와 같은 행동은 처음 결과에 `replayed: true`를 붙여 돌려준다. 승인과 규칙상 거절이 모두 대상이다. 같은 ID의 다른 행동은 `REQUEST_CONFLICT`다. 응답기 장애(`failed`, `application: "not_sent"`)는 저장하지 않으므로 같은 ID로 재시도할 수 있다. 다른 행동 주체의 같은 ID는 별개 요청이다.
+- **상태 버전.** 이벤트가 기록될 때마다 `stateVersion`이 1 오른다. 새 세션은 도착 이벤트 하나로 1에서 시작한다. `expectedStateVersion`은 0 이상의 정수이거나 생략한다. `null`·음수·불리언은 `INVALID_REQUEST`다. 값이 현재 공개 버전과 다르면 `STALE_STATE`로 거절하고, 규칙상 거절처럼 요청 기록에 남긴다. 최신 상태를 받은 뒤에는 새 요청 ID로 보낸다(#76 합의). 이 값은 재전송 비교에 포함되므로 같은 요청 ID에 다른 값을 보내면 `REQUEST_CONFLICT`다.
+- **재전송.** 같은 `(sessionId, 행동 주체, requestId)`와 같은 행동은 처음 결과에 `replayed: true`를 붙여 돌려준다. 승인·규칙상 거절·`STALE_STATE`가 모두 대상이다. 수첩 기록의 거절 `WriteReceipt`에는 계약상 `replayed`가 없으므로 같은 거절을 그대로 돌려준다. 같은 ID의 다른 행동은 `REQUEST_CONFLICT`다. 응답기 장애(`failed`, `application: "not_sent"`)는 저장하지 않으므로 같은 ID로 재시도할 수 있다. 다른 행동 주체의 같은 ID는 별개 요청이다.
+- **오류 판정 순서.** [제안서 1절](spec-proposals.md#1-오류-코드)의 순서로 코드 하나만 돌려준다. 형식 오류와 사건에 없는 장소·NPC ID는 `INVALID_REQUEST`(세션 확인보다 먼저, 요청 기록에 남기지 않음), 열리지 않았거나 사건에 없는 조사 대상은 `UNAVAILABLE`, 미획득·존재하지 않는 증거는 `EVIDENCE_NOT_ACQUIRED`, 공개된 조사 대상이나 존재하는 주민이 다른 장소에 있으면 `NOT_HERE`다. 상태 전제(`STALE_STATE`)는 공개·위치 규칙보다 먼저 본다.
 - **HTTP 상태.** 승인 200, `INVALID_REQUEST` 400, JSON이 아닌 본문(`Content-Type`이 `application/json`이 아님) 415(본문은 `INVALID_REQUEST` 결과), 8 KiB를 넘는 본문 400, `SESSION_MISMATCH`·`REQUEST_CONFLICT`·`STALE_STATE` 409, `RESPONSE_UNAVAILABLE` 503, 그 밖의 규칙상 거절(`NOT_HERE`·`UNAVAILABLE`·`EVIDENCE_NOT_ACQUIRED`) 403. 형식 오류·세션 불일치는 요청 ID를 신뢰할 수 없으므로 결과에 `requestId`를 넣지 않는다.
 - **NPC 위치.** 주민의 위치·활동은 게임 시각만으로 계산하는 규칙 일정에서 나온다. 일상 이동은 LLM을 호출하지 않는다. 현재 CASE 01 일정은 시작 배치를 유지한다.
 - **도구 권한.** `get_world_state`·`get_accessible_evidence`는 조사관과 NPC가 각자 허용된 범위만 조회한다. `present_evidence`는 조사관 전용이다. 호출 주체는 도구 인자가 아니라 인증된 전송 문맥에서 정한다. 조회 불가 증거와 존재하지 않는 증거는 같은 코드로 거절한다.
