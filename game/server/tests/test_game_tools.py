@@ -207,7 +207,7 @@ def test_action_result_finds_own_mcp_rejection_without_changing_state(call, sess
 def test_action_result_finds_notebook_record_written_over_mcp(call, session):
     arguments = {
         "requestId": "m-note",
-        "causationEventId": "ev-1",
+        "causationEventId": session.public_state()["events"][0]["eventId"],
         "record": {
             "kind": "inference",
             "summary": "자백서의 시각을 확인해야 한다.",
