@@ -102,6 +102,7 @@ def test_tools_list_matches_contract_arguments(db_path):
         "present_evidence",
         "get_investigation_records",
         "add_investigation_record",
+        "get_action_result",
     }
     expected = {tool.name: tool.input_schema for tool in contract_tools()}
     assert {name: tool.input_schema for name, tool in tools.items()} == expected
@@ -364,3 +365,57 @@ def test_exclusive_transaction_recovers_after_commit_failure(db_path, case):
         travel("after-unlock", "cafe")
     assert store.load(case, SESSION_ID).to_snapshot() != before
     store.close()
+
+
+def test_action_result_lookup_over_mcp(db_path, case, contract):
+    """#61 3-3: 적용 여부를 모를 때 같은 주체가 결과를 조회한다. 조회는 상태를 바꾸지 않는다."""
+
+    async def script(session, call):
+        present = await call(
+            "present_evidence",
+            {
+                "sessionId": SESSION_ID,
+                "requestId": "mcp-p1",
+                "npcId": "seoyun",
+                "evidenceId": "E02",
+            },
+        )
+        lookup = {"sessionId": SESSION_ID, "requestId": "mcp-p1"}
+        return {
+            "present": present,
+            "found": await call("get_action_result", lookup),
+            "npc": await call("get_action_result", lookup, "harin"),
+            "missing": await call(
+                "get_action_result", {"sessionId": SESSION_ID, "requestId": "never-sent"}
+            ),
+            "http": await call(
+                "get_action_result", {"sessionId": SESSION_ID, "requestId": "setup-0"}
+            ),
+        }
+
+    results = run_client(db_path, script)
+    event_id = results["present"][1]["eventId"]
+    before = stored(case, db_path).to_snapshot()
+    assert results["found"] == (
+        False,
+        {
+            "status": "found",
+            "receipt": {
+                "status": "accepted",
+                "requestId": "mcp-p1",
+                "eventId": event_id,
+                "replayed": True,
+            },
+        },
+    )
+    # 요청 기록은 주체별이다. NPC는 조사관의 요청 결과를 볼 수 없다.
+    assert results["npc"] == (False, {"status": "unconfirmed"})
+    assert results["missing"] == (False, {"status": "unconfirmed"})
+    assert results["http"][0] is True and results["http"][1]["code"] == "REQUEST_CONFLICT"
+    for name in ("found", "npc", "missing"):
+        contract(
+            {"name": "get_action_result", "outcome": {"kind": "ok", "value": results[name][1]}},
+            "Result",
+            schema="mcp",
+        )
+    assert stored(case, db_path).to_snapshot() == before

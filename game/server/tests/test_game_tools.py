@@ -185,3 +185,56 @@ def test_tool_actions_and_http_actions_share_one_receipt_log(call, session):
         INVESTIGATOR, "present_evidence", requestId="m-1", npcId="harin", evidenceId="E01"
     )
     assert outcome(result)["value"]["error"]["code"] == "REQUEST_CONFLICT"
+
+
+def test_action_result_finds_own_mcp_rejection_without_changing_state(call, session):
+    rejected = call(
+        INVESTIGATOR, "present_evidence", requestId="m-1", npcId="dohyeon", evidenceId="E04"
+    )
+    before = session.to_snapshot()
+    value = outcome(call(INVESTIGATOR, "get_action_result", requestId="m-1"))["value"]
+    assert value == {
+        "status": "found",
+        "receipt": {
+            "status": "rejected",
+            "requestId": "m-1",
+            "error": outcome(rejected)["value"]["error"],
+        },
+    }
+    assert session.to_snapshot() == before
+
+
+def test_action_result_finds_notebook_record_written_over_mcp(call, session):
+    arguments = {
+        "requestId": "m-note",
+        "causationEventId": "ev-1",
+        "record": {
+            "kind": "inference",
+            "summary": "자백서의 시각을 확인해야 한다.",
+            "basisRefs": [{"type": "evidence", "id": "E01"}],
+        },
+    }
+    written = outcome(call(INVESTIGATOR, "add_investigation_record", **arguments))["value"]
+    value = outcome(call(INVESTIGATOR, "get_action_result", requestId="m-note"))["value"]
+    assert value == {"status": "found", "receipt": {**written, "replayed": True}}
+
+
+def test_action_result_is_unconfirmed_without_record_or_for_other_actor(call, session):
+    call(INVESTIGATOR, "present_evidence", requestId="m-1", npcId="dohyeon", evidenceId="E04")
+    for principal, request_id in ((INVESTIGATOR, "never"), (HARIN, "m-1")):
+        value = outcome(call(principal, "get_action_result", requestId=request_id))["value"]
+        assert value == {"status": "unconfirmed"}
+
+
+def test_action_result_rejects_http_request_lookup(call, session):
+    """HTTP로 보낸 요청은 처음 경로로 재전송한다(#61 2절). MCP 조회로 섞어 쓰지 않는다."""
+    action = {"type": "travel", "locationId": "cafe"}
+    session.act({"sessionId": session.session_id, "requestId": "h-1", "action": action})
+    result = call(INVESTIGATOR, "get_action_result", requestId="h-1")
+    assert outcome(result)["error"]["code"] == "REQUEST_CONFLICT"
+
+
+def test_action_result_rejects_bad_arguments(call, session):
+    payload = {"name": "get_action_result", "arguments": {"sessionId": "s-1"}}
+    result = call_game_tool(session, INVESTIGATOR, payload)
+    assert outcome(result)["error"]["code"] == "INVALID_REQUEST"
