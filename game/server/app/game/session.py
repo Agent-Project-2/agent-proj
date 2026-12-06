@@ -4,6 +4,11 @@
 - 행동은 `(sessionId, actorId, requestId)`로 한 번만 반영한다. 같은 요청의 재전송은 기존 결과를
   `replayed: true`로 돌려주고, 같은 ID에 다른 행동이 오거나 다른 경로(HTTP·MCP)로 오면
   `REQUEST_CONFLICT`로 거절한다. 재시도는 처음 요청한 경로로 보낸다.
+- 오류는 #61 1절의 판정 순서(형식·허용 목록 → 세션 → 요청 기록 → 상태 전제 → 공개·존재 → 위치)로
+  하나만 돌려준다. 사건에 없는 장소·NPC는 `INVALID_REQUEST`, 열리지 않았거나 없는 조사 대상은
+  `UNAVAILABLE`, 공개된 대상이지만 다른 장소에 있으면 `NOT_HERE`다.
+- `STALE_STATE`는 공개 `stateVersion` 불일치일 때만 돌려주고 요청 기록에 남긴다. 같은 ID 재전송은
+  같은 결과를 재생하므로 클라이언트는 최신 상태를 받은 뒤 새 요청 ID로 보낸다(#76 합의).
 - NPC 위치·활동은 schedule 모듈의 규칙으로만 계산한다. 일상 이동은 LLM을 호출하지 않는다.
 - 면담 응답은 주입된 responder(#10 A 담당)가 만든다. 없거나 실패하면 상태를 바꾸지 않고
   `RESPONSE_UNAVAILABLE`을 돌려준다.
@@ -336,15 +341,13 @@ class GameSession:
     ) -> dict[str, Any]:
         """계약 add_investigation_record 인자를 검증해 한 번만 저장하고 WriteReceipt를 돌려준다.
 
-        형식·세션 오류는 RecordRequestError를 던진다. 규칙상 거절은 요청 기록에 남겨 재전송에
-        같은 결과를 준다. 상태 버전 불일치는 남기지 않아 최신 상태로 같은 ID를 다시 보낼 수 있다.
+        형식·세션 오류는 RecordRequestError를 던진다. 규칙상 거절과 상태 버전 불일치(`STALE_STATE`)는
+        요청 기록에 남겨 재전송에 같은 결과를 준다. 최신 상태로 다시 보낼 때는 새 요청 ID를 쓴다.
         """
         allowed = {"sessionId", "requestId", "expectedStateVersion", "causationEventId", "record"}
         required = allowed - {"expectedStateVersion"}
         if not isinstance(arguments, dict) or not required <= set(arguments) <= allowed:
             raise RecordRequestError("INVALID_REQUEST")
-        if arguments["sessionId"] != self.session_id:
-            raise RecordRequestError("SESSION_MISMATCH")
         request_id = arguments["requestId"]
         expected = arguments.get("expectedStateVersion")
         record = arguments["record"]
@@ -367,6 +370,8 @@ class GameSession:
         basis = normalize_basis(record["basisRefs"])
         if basis is None or len(basis) < RECORD_KINDS[record["kind"]]:
             raise RecordRequestError("INVALID_REQUEST")
+        if arguments["sessionId"] != self.session_id:
+            raise RecordRequestError("SESSION_MISMATCH")
         causation = arguments["causationEventId"]
         if not any(event["eventId"] == causation for event in self._state["events"]):
             raise RecordRequestError("INVALID_REQUEST")
@@ -389,11 +394,10 @@ class GameSession:
             if result["status"] == "accepted":
                 result["replayed"] = True
             return result
-        if expected is not None and expected != self.state_version:
-            return {"requestId": request_id, **_rejected("STALE_STATE")}
-
         owned = self._owned_basis()
-        if any((ref["type"], ref["id"]) not in owned for ref in basis):
+        if expected is not None and expected != self.state_version:
+            result = {"requestId": request_id, **_rejected("STALE_STATE")}
+        elif any((ref["type"], ref["id"]) not in owned for ref in basis):
             result = {
                 "requestId": request_id,
                 **_rejected("EVIDENCE_NOT_ACQUIRED", RECORD_BASIS_MESSAGE),
@@ -522,8 +526,6 @@ class GameSession:
             "expectedStateVersion",
         }:
             return _rejected("INVALID_REQUEST")
-        if request.get("sessionId") != self.session_id:
-            return _rejected("SESSION_MISMATCH")
         request_id = request.get("requestId")
         action = normalize_action(request.get("action"))
         # 계약은 정수 또는 생략만 허용한다. 명시적인 null은 생략과 구분해 거절한다.
@@ -531,8 +533,15 @@ class GameSession:
         expected_ok = "expectedStateVersion" not in request or (
             isinstance(expected, int) and not isinstance(expected, bool) and expected >= 0
         )
-        if not is_id(request_id) or action is None or not expected_ok:
+        if (
+            not is_id(request_id)
+            or action is None
+            or not expected_ok
+            or not self._known_targets(action)
+        ):
             return _rejected("INVALID_REQUEST")
+        if request.get("sessionId") != self.session_id:
+            return _rejected("SESSION_MISMATCH")
 
         if operation is None:
             operation = f"action:{action['type']}"
@@ -543,9 +552,9 @@ class GameSession:
                 return {"requestId": request_id, **_rejected("REQUEST_CONFLICT")}
             return {**copy.deepcopy(prior["result"]), "replayed": True}
         if expected is not None and expected != self.state_version:
-            return {"requestId": request_id, **_rejected("STALE_STATE")}
-
-        result = {"requestId": request_id, **self._apply(action, request_id, responder)}
+            result = {"requestId": request_id, **_rejected("STALE_STATE")}
+        else:
+            result = {"requestId": request_id, **self._apply(action, request_id, responder)}
         if result["status"] != "failed":
             self._receipts(actor)[request_id] = {
                 "operation": operation,
@@ -553,6 +562,16 @@ class GameSession:
                 "result": copy.deepcopy(result),
             }
         return result
+
+    def _known_targets(self, action: Mapping[str, Any]) -> bool:
+        """행동이 가리키는 장소·NPC가 조사관에게 허용된 목록(사건의 장소·주민)에 있는지 확인한다.
+
+        조사 대상과 증거는 여기서 보지 않는다. 잠긴 대상과 미획득 증거의 존재를 드러내지 않도록
+        각각 `UNAVAILABLE`·`EVIDENCE_NOT_ACQUIRED`로 거절한다.
+        """
+        if "locationId" in action and self.case.place(action["locationId"]) is None:
+            return False
+        return "npcId" not in action or self.case.resident(action["npcId"]) is not None
 
     def _apply(
         self, action: dict[str, Any], request_id: str, responder: Responder | None
@@ -594,8 +613,6 @@ class GameSession:
 
     def _travel(self, location_id: str, request_id: str) -> dict[str, Any]:
         destination = self.case.place(location_id)
-        if destination is None:
-            return _rejected("UNAVAILABLE")
         if location_id == self.location_id:
             return {"status": "accepted", "message": "이미 이 장소에 있습니다."}
         self._state["locationId"] = location_id
@@ -604,10 +621,20 @@ class GameSession:
         return {"status": "accepted", "eventId": event["eventId"], "message": event["text"]}
 
     def _inspect(self, object_id: str, request_id: str) -> dict[str, Any]:
-        place = self.case.place(self.location_id)
-        target = next((obj for obj in self._visible_objects(place) if obj["id"] == object_id), None)
-        if target is None:
+        located = next(
+            (
+                (place["id"], obj)
+                for place in self.case.places
+                for obj in self._visible_objects(place)
+                if obj["id"] == object_id
+            ),
+            None,
+        )
+        if located is None:
             return _rejected("UNAVAILABLE")
+        location_id, target = located
+        if location_id != self.location_id:
+            return _rejected("NOT_HERE")
         evidence_id = target.get("evidenceId")
         result = {"status": "accepted", "title": target["label"], "message": target["detail"]}
         if evidence_id is not None:
@@ -630,11 +657,11 @@ class GameSession:
         self, action: dict[str, str], request_id: str, responder: Responder | None
     ) -> dict[str, Any]:
         npc = self.case.resident(action["npcId"])
-        if npc is None or placement_at(npc, self.game_minute).location_id != self.location_id:
-            return _rejected("NOT_HERE")
         evidence = self._state["evidence"]
         if action["type"] == "present_evidence" and action["evidenceId"] not in evidence:
             return _rejected("EVIDENCE_NOT_ACQUIRED")
+        if placement_at(npc, self.game_minute).location_id != self.location_id:
+            return _rejected("NOT_HERE")
         if action["type"] == "end_interview":
             self._advance("end_interview")
             event = self._log("end_interview", npc.id, f"{npc.name} 면담 종료", request_id)

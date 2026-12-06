@@ -115,6 +115,7 @@ p {
   background: transparent;
   padding: 0.5rem 0.65rem;
   font-weight: 650;
+  white-space: nowrap;
 }
 .main-nav button {
   color: #c5d0c0;
@@ -313,6 +314,24 @@ dd {
   display: block;
   width: 100%;
   height: 100%;
+  image-rendering: pixelated;
+}
+/* PR #50 장소 배경(1600×640)은 캔버스 배치와 같은 2.5:1 좌표계를 쓴다. */
+.scene-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.exterior {
+  flex: 0 0 auto;
+  width: 9rem;
+  aspect-ratio: 5 / 2;
+  object-fit: cover;
+  border: 1px solid #a2ae9b;
   image-rendering: pixelated;
 }
 .pin,
