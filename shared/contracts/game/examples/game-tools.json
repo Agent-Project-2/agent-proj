@@ -218,7 +218,7 @@
           }
         }
       },
-      "note": "요청 기록은 (sessionId, actorId, requestId)로 나뉘어 NPC는 조사관의 요청을 볼 수 없다. 기록이 없으면 다른 프로세스에서 처리 중일 수 있어 미적용을 확정하지 않는다. pending·not_applied는 #10 응답기 연결 뒤 쓴다."
+      "note": "요청 기록은 (sessionId, actorId, requestId)로 나뉘어 NPC는 조사관의 요청을 볼 수 없다. 기록이 없으면 다른 프로세스에서 처리 중일 수 있어 미적용을 확정하지 않는다. 호출 측은 자동 재전송·새 ID 제출 없이 같은 ID로 결과를 계속 확인한다(#78). pending·not_applied는 #10 응답기 연결 뒤 쓴다."
     },
     {
       "name": "HTTP로 보낸 요청의 결과 조회",
@@ -242,7 +242,7 @@
           }
         }
       },
-      "note": "HTTP로 보낸 요청(http-actions.json의 r-8)은 처음 경로로 재전송해 결과를 받는다(#61 2절)."
+      "note": "HTTP로 보낸 요청(http-actions.json의 r-8)은 처음 요청한 경로에서 결과를 확인한다(#61 2절)."
     },
     {
       "name": "NPC의 조사관 전용 도구 호출",

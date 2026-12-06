@@ -227,7 +227,7 @@ def test_action_result_is_unconfirmed_without_record_or_for_other_actor(call, se
 
 
 def test_action_result_rejects_http_request_lookup(call, session):
-    """HTTP로 보낸 요청은 처음 경로로 재전송한다(#61 2절). MCP 조회로 섞어 쓰지 않는다."""
+    """HTTP로 보낸 요청은 처음 경로에서 결과를 확인한다(#61 2절). MCP 조회로 섞어 쓰지 않는다."""
     action = {"type": "travel", "locationId": "cafe"}
     session.act({"sessionId": session.session_id, "requestId": "h-1", "action": action})
     result = call(INVESTIGATOR, "get_action_result", requestId="h-1")

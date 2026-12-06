@@ -10,7 +10,9 @@ MCP 전송 없이 같은 프로세스에서 계약 `mcp#/$defs/Call`을 받아 `
 - `get_action_result`(#61 3-3)는 호출 주체 자신의 MCP 요청 기록만 읽는다. 기록이 있으면 `found`와
   `WriteReceipt`, 없으면 `unconfirmed`다. 처리 중 기록(`pending`)과 미적용 종결(`not_applied`)은
   #10 응답기 연결 때 생기므로 아직 돌려주지 않는다. HTTP로 보낸 요청이나 경로가 없는 기록은
-  처음 요청한 경로로 재전송하도록 `REQUEST_CONFLICT`로 거절한다(#61 2절).
+  처음 요청한 경로에서 결과를 확인하도록 `REQUEST_CONFLICT`로 거절한다(#61 2절).
+  `unconfirmed`를 받은 호출 측은 자동 재전송이나 새 ID 제출 없이 같은 ID로 결과를 계속 확인한다
+  (#78 확정 계약, `shared/contracts/npc/confirmed-contract.md`).
 - 수첩 도구(#6)는 조사관 전용이다. NPC의 수첩 접근은 계약에 없다.
 """
 
