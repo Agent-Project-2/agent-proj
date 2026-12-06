@@ -134,7 +134,7 @@ class ActionContractMock:
                 return _reject(request_id, "REQUEST_CONFLICT")
             if prior.finalized:
                 # The terminal result is obtained via the read-only lookup.
-                return {"status": "not_applied"}
+                return _failure(request_id, "unknown")
             if prior.receipt is None:
                 return _failure(request_id, "unknown")
             return deepcopy({**prior.receipt, "replayed": True})
