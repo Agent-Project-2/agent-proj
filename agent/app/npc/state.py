@@ -7,7 +7,14 @@ from threading import RLock
 from typing import NotRequired, TypedDict
 from uuid import NAMESPACE_URL, uuid5
 
-from .case_01 import BELIEF_REVISIONS, CASE_ID, FINDING_SOURCES, PROFILES, START_MINUTE
+from .case_01 import (
+    BELIEF_REVISIONS,
+    CASE_ID,
+    CASE_VERSION,
+    FINDING_SOURCES,
+    PROFILES,
+    START_MINUTE,
+)
 from .case_01_relationships import CASE_01_RELATIONSHIPS_V1
 from .contracts import ContractError, Contracts, NpcPrincipal, Record, can_read
 from .relationships import (
@@ -66,6 +73,8 @@ class NpcSession:
         self._contracts = contracts or Contracts()
         self._contracts.validate("core", "Id", session_id)
         self._contracts.validate("core", "Id", case_version)
+        if case_version != CASE_VERSION:
+            raise ContractError("STALE_STATE", "현재 사건 버전으로 NPC 세션을 초기화해야 합니다.")
         self._session_id = session_id
         self._case_version = case_version
         self._lock = RLock()
@@ -774,7 +783,11 @@ class NpcSession:
             raise ContractError("INVALID_REQUEST", "지원되는 NPC 세션 저장 형식이 필요합니다.")
         if snapshot["sessionId"] != session_id:
             raise ContractError("SESSION_MISMATCH", "현재 조사 세션의 저장 데이터가 필요합니다.")
-        if snapshot["caseId"] != CASE_ID or snapshot["caseVersion"] != case_version:
+        if (
+            snapshot["caseId"] != CASE_ID
+            or snapshot["caseVersion"] != case_version
+            or case_version != CASE_VERSION
+        ):
             raise ContractError("STALE_STATE", "사건 버전과 일치하는 저장 데이터가 필요합니다.")
         legacy = snapshot.get("legacyThroughSequence", snapshot["lastSequence"])
         if type(legacy) is not int or not 0 <= legacy <= snapshot["lastSequence"]:
