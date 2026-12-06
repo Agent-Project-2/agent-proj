@@ -7,6 +7,10 @@ MCP 전송 없이 같은 프로세스에서 계약 `mcp#/$defs/Call`을 받아 `
 - 권한·세션·형식 오류는 `ToolError`로, 게임 규칙상 거절은 HTTP와 같은 `ActionResult`로 돌려준다.
 - NPC는 규칙 일정에 따른 자기 위치만 본다. 증거 공유 승인(#14·#16) 전에는 증거 목록이 비어 있다.
 - 상태를 바꾸는 도구는 `present_evidence`·`add_investigation_record`다. 호출한 쪽이 세션을 저장한다.
+- `get_action_result`(#61 3-3)는 호출 주체 자신의 MCP 요청 기록만 읽는다. 기록이 있으면 `found`와
+  `WriteReceipt`, 없으면 `unconfirmed`다. 처리 중 기록(`pending`)과 미적용 종결(`not_applied`)은
+  #10 응답기 연결 때 생기므로 아직 돌려주지 않는다. HTTP로 보낸 요청이나 경로가 없는 기록은
+  처음 요청한 경로로 재전송하도록 `REQUEST_CONFLICT`로 거절한다(#61 2절).
 - 수첩 도구(#6)는 조사관 전용이다. NPC의 수첩 접근은 계약에 없다.
 """
 
@@ -16,6 +20,7 @@ from typing import Any
 from app.game.schedule import placement_at
 from app.game.session import (
     ERROR_MESSAGES,
+    INVESTIGATOR,
     GameSession,
     RecordRequestError,
     Responder,
@@ -27,7 +32,9 @@ TOOL_ARGUMENTS = {
     "get_accessible_evidence": ({"sessionId"}, {"evidenceId"}),
     "present_evidence": ({"sessionId", "requestId", "npcId", "evidenceId"}, set()),
     "get_investigation_records": ({"sessionId"}, set()),
+    "get_action_result": ({"sessionId", "requestId"}, set()),
 }
+TOOL_OPERATION_PREFIX = "tool:"
 # 인자 검증을 GameSession.add_record가 맡는 도구. 기록 본문은 ID가 아닌 값을 담는다.
 SESSION_VALIDATED_TOOLS = frozenset({"add_investigation_record"})
 # 공통 계약에 있지만 이 Mock이 다루지 않는 도구. NPC 도구(#14)·NPC 행동 요청(#16) 범위다.
@@ -37,7 +44,6 @@ OTHER_CONTRACT_TOOLS = frozenset(
         "get_relationship",
         "send_message",
         "request_npc_action",
-        "get_action_result",
     }
 )
 INVESTIGATOR_ONLY = frozenset(
@@ -121,6 +127,33 @@ def _accessible_evidence(
     return {"evidence": matched}
 
 
+def _actor(principal: Principal) -> str:
+    """요청 기록의 행동 주체 ID. 조사관은 `investigator`, NPC는 자기 NPC ID다."""
+    return INVESTIGATOR if principal.role == "investigator" else str(principal.npc_id)
+
+
+def _action_result(session: GameSession, principal: Principal, request_id: str) -> dict[str, Any]:
+    """계약 ReceiptLookup. 조회는 상태를 바꾸지 않는다."""
+    prior = session.receipt(_actor(principal), request_id)
+    if prior is None:
+        # 같은 SQLite를 쓰는 다른 프로세스에서 아직 처리 중일 수 있어 미적용을 확정하지 않는다.
+        return {"status": "unconfirmed"}
+    operation = prior["operation"]
+    if not isinstance(operation, str) or not operation.startswith(TOOL_OPERATION_PREFIX):
+        raise ToolCallError("REQUEST_CONFLICT")
+    result = prior["result"]
+    if result["status"] == "accepted":
+        receipt = {
+            "status": "accepted",
+            "requestId": request_id,
+            "eventId": result["eventId"],
+            "replayed": True,
+        }
+    else:
+        receipt = {"status": "rejected", "requestId": request_id, "error": result["error"]}
+    return {"status": "found", "receipt": receipt}
+
+
 def call_game_tool(
     session: GameSession,
     principal: Principal,
@@ -160,6 +193,8 @@ def call_game_tool(
             value = _accessible_evidence(session, principal, arguments.get("evidenceId"))
         elif name == "get_investigation_records":
             value = {"records": session.notebook_records()}
+        elif name == "get_action_result":
+            value = _action_result(session, principal, arguments["requestId"])
         else:
             request = {
                 "sessionId": arguments["sessionId"],
