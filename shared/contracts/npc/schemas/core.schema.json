@@ -106,6 +106,7 @@
       "minimum": 0
     },
     "ContractVersion": {
+      "type": "integer",
       "const": 1
     },
     "TimePoint": {

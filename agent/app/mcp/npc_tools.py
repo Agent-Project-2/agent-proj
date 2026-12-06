@@ -72,9 +72,7 @@ class NpcTools:
                 "kind": "error",
                 "error": {"code": exc.code, "message": _TOOL_ERRORS[exc.code]},
             }
-        result = {"name": name, "outcome": outcome}
-        self._contracts.validate("mcp", "Result", result)
-        return result
+        return self._contracts.mcp_result(name, outcome)
 
     def _send_message(self, principal: NpcPrincipal, args: Record) -> Record:
         request_id = args["requestId"]

@@ -1,0 +1,24 @@
+{
+  "request": {
+    "sessionId": "npc-session-new",
+    "caseId": "case-01",
+    "caseVersion": "case-01-draft-2"
+  },
+  "response": {
+    "status": "initialized",
+    "sessionId": "npc-session-new",
+    "caseId": "case-01",
+    "caseVersion": "case-01-draft-2"
+  },
+  "versionMismatch": {
+    "request": {
+      "sessionId": "npc-session-new",
+      "caseId": "case-01",
+      "caseVersion": "case-01-draft-1"
+    },
+    "response": {
+      "status": "rejected",
+      "error": { "code": "STALE_STATE", "message": "현재 사건 버전으로 초기화해야 합니다." }
+    }
+  }
+}

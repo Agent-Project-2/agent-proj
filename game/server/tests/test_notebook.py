@@ -132,10 +132,15 @@ def test_statement_from_unknown_event_is_rejected(session):
     assert session.add_record(args)["error"]["code"] == "EVIDENCE_NOT_ACQUIRED"
 
 
-def test_stale_state_is_not_stored(session):
+def test_stale_state_is_stored_and_retried_with_new_id(session):
     args = {**arguments(session), "expectedStateVersion": 0}
-    assert session.add_record(args)["error"]["code"] == "STALE_STATE"
-    fresh = {**arguments(session), "expectedStateVersion": session.state_version}
+    stale = session.add_record(args)
+    assert stale["error"]["code"] == "STALE_STATE"
+    # 같은 요청의 재전송은 기록된 STALE_STATE를 그대로 받는다(WriteReceipt 거절에는 replayed가 없다).
+    assert session.add_record(args) == stale
+    same_id = {**arguments(session), "expectedStateVersion": session.state_version}
+    assert session.add_record(same_id)["error"]["code"] == "REQUEST_CONFLICT"
+    fresh = {**same_id, "requestId": "note-r-2"}
     assert session.add_record(fresh)["status"] == "accepted"
 
 
