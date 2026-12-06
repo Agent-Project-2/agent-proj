@@ -163,11 +163,11 @@ B(윤청우)가 TodoList 1-20(공동 검토)을 위해 작성한 제안이다. [
 `state.events`에는 `visibility`에 조사관이 포함된 이벤트만 넣고 `eventId`·`type`·`gameMinute`·`locationId`·`sourceId`·`text`(= `summary`)만 내보낸다. `sequence`·`actorId`·`causationEventId`·`recordedAt`·`payload`는 내보내지 않는다. `eventId`가 순번과 분리돼 있어 공개 목록의 번호 빈칸으로 비공개 이벤트가 드러나지 않는다.
 
 - `session-new.json`·`http-actions.json` 예시의 이벤트 ID를 새 형식으로 다시 생성했다(#79). 회귀 비교를 위해 테스트는 ID와 기록 시각을 고정한다.
-- 현재 공통 스키마의 `PublicSession.events`는 `requestId`를 필수로 두므로, 스키마가 바뀌기 전까지 공개 요약에 `requestId`를 남긴다.
+- #99 병합으로 확정된 `PublicEventSummary`에 맞춰 공개 세션에 `contractVersion: 1`을 넣고, 공개 요약에서 `requestId`를 뺐다. 종류는 `arrival`·`travelled`·`inspected`·`interview_turn`·`interview_ended`다. 조사관 화면의 `text`는 증거 확보처럼 조사관만 아는 내용을 담을 수 있어 NPC가 보는 서버 이벤트 `summary`와 다를 수 있다.
 
 ### 4-3. 커서 조회(서버와 NPC 상태 호스트 사이)
 
-**#79 반영 상태.** `GameSession.event_page(viewer, afterSequence, limit)`와 [예시](examples/event-cursor.json)로 구현했다. viewer는 조사관 또는 NPC ID다. 서버 이벤트는 현재 공통 스키마 `GameEvent`의 봉투(`sessionId`·`eventId`·`requestId`·`causationEventId`·`sequence`·`gameMinute`·`recordedAt`)와 종류(`player_action_applied`·`evidence_acquired`·`deduction_decided`)를 따른다. 4-1의 `actorId`·`locationId`·`visibility`·`summary`는 스키마에 없어 아직 내보내지 않는다. 대신 서버 내부 값으로 볼 수 있는 주체를 두고, 조사관 행동은 조사관과 그때 같은 장소에 있는 NPC, 증거 획득·판정은 조사관만 보게 했다(7절 관찰 범위, B 제안). 조사로 증거를 얻으면 행동 이벤트 뒤에 같은 `requestId`의 `evidence_acquired`가 행동 이벤트를 원인으로 이어진다. 면담 진술 본문(`statement_published`)은 2-6 확정 뒤 넣고, 전송 경로는 #16에서 정한다.
+**#79 반영 상태.** `GameSession.event_page(viewer, afterSequence, limit)`와 [예시](examples/event-cursor.json)로 구현했다. viewer는 조사관 또는 NPC ID다. 서버 이벤트는 #78 확정 `GameEvent`(4-1의 모든 필드)와 종류(`player_action_applied`·`evidence_acquired`·`deduction_decided`)를 따른다. 공개 범위는 계약 `visibility`로 표현하고 열람 권한에 따라 정한다(A 리뷰 반영). 이동·조사는 그 장소에 있는 NPC(`kind: npc`, 없으면 `kind: investigator`), 면담 발화·증거 제시·면담 종료는 면담 상대 NPC만, 증거 획득·판정은 조사관만 본다. 그래서 같은 장소의 다른 NPC에게 질문 내용이나 제시한 증거 ID가 전달되지 않고, NPC가 보는 `summary`에도 질문 본문·증거 ID·확보 사실을 넣지 않는다. 조사관은 자신이 행동 주체인 이벤트를 항상 본다. 도착 때 인계받은 초기 증거는 서버가 만든 이벤트라 `actorId`가 `server`다. 조사로 증거를 얻으면 행동 이벤트 뒤에 같은 `requestId`의 `evidence_acquired`가 행동 이벤트를 원인으로 이어진다. 면담 진술 본문(`statement_published`)은 2-6 확정 뒤 넣고, 전송 경로는 #16에서 정한다.
 
 필드 이름은 A 제안에 맞춰 `lastDeliveredSequence`·`scannedThroughSequence`로 통일한다(#5 B 답변 ①, A 동의).
 
@@ -200,7 +200,9 @@ B(윤청우)가 TodoList 1-20(공동 검토)을 위해 작성한 제안이다. [
 
 ### 5-1. 게임 스냅샷 v2·v3
 
-- 2절의 `actorId`·`operation`으로 v2(PR #69), 4절의 서버 이벤트 기록·무작위 `eventId`로 v3(#79)을 쓴다. 이전 형식은 5-4대로 거부한다. NPC 스냅샷 v2와 별도로 관리하고, 과거 UTC 시각은 추정해서 채우지 않는다.
+- 처음 합의는 2절의 `actorId`·`operation`과 4절의 `sequence`·`eventId`를 함께 담은 v2였다. 그런데 PR #69가 2절 부분만으로 v2를 먼저 배포했다. 같은 번호에 이벤트가 있는 형식과 없는 형식이 섞이지 않도록 #79에서 서버 이벤트 기록·무작위 `eventId`를 담은 형식을 v3으로 올렸다(B 제안).
+- 5-4의 #76 합의는 v1 거부에 관한 것이다. v2 저장본도 v1과 같이 원본 행을 지우지 않고 거부한 뒤 새 세션을 시작하도록 했다. 과거 UTC 시각을 추정해 채우지 않는 원칙상 v2에 서버 이벤트를 소급해 만들 수 없기 때문이다. **이 v2 처리는 A 확인 대기다(#104 리뷰).**
+- NPC 스냅샷 v2와 별도로 관리한다.
 
 ### 5-2. 게임·NPC 저장소 분리 (#5 B 답변 ④, A 동의)
 

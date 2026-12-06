@@ -156,13 +156,13 @@
     "events": [
       {
         "eventId": "ev-49560ca86fa1",
-        "requestId": null,
         "type": "arrival",
-        "locationId": "square",
         "gameMinute": 840,
+        "locationId": "square",
         "sourceId": "dispatch",
         "text": "무연리에 도착해 도현의 자백서를 인계받았다."
       }
-    ]
+    ],
+    "contractVersion": 1
   }
 }

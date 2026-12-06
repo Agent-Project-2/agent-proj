@@ -64,37 +64,51 @@
       "response": {
         "events": [
           {
-            "sessionId": "cursor-demo",
             "eventId": "ev-61e6c10aacf1",
+            "sequence": 3,
+            "sessionId": "cursor-demo",
+            "type": "player_action_applied",
+            "actorId": "investigator",
             "requestId": "r-2",
             "causationEventId": null,
-            "sequence": 3,
+            "locationId": "cafe",
             "gameMinute": 848,
             "recordedAt": "2026-12-06T05:00:00.000Z",
-            "type": "player_action_applied",
+            "visibility": {
+              "kind": "npc",
+              "npcIds": ["harin"]
+            },
             "payload": {
               "action": {
                 "type": "travel",
                 "locationId": "cafe"
               }
-            }
+            },
+            "summary": "조사관이 하린의 카페에 도착했다."
           },
           {
-            "sessionId": "cursor-demo",
             "eventId": "ev-447aa8369258",
+            "sequence": 4,
+            "sessionId": "cursor-demo",
+            "type": "player_action_applied",
+            "actorId": "investigator",
             "requestId": "r-3",
             "causationEventId": null,
-            "sequence": 4,
+            "locationId": "cafe",
             "gameMinute": 850,
             "recordedAt": "2026-12-06T05:00:00.000Z",
-            "type": "player_action_applied",
+            "visibility": {
+              "kind": "npc",
+              "npcIds": ["harin"]
+            },
             "payload": {
               "action": {
                 "type": "question",
                 "npcId": "harin",
                 "text": "어제 저녁에 어디 계셨나요?"
               }
-            }
+            },
+            "summary": "조사관이 윤하린에게 질문했다."
           }
         ],
         "lastDeliveredSequence": 4,
@@ -111,20 +125,27 @@
       "response": {
         "events": [
           {
-            "sessionId": "cursor-demo",
             "eventId": "ev-3a48415f3543",
+            "sequence": 5,
+            "sessionId": "cursor-demo",
+            "type": "player_action_applied",
+            "actorId": "investigator",
             "requestId": "r-4",
             "causationEventId": null,
-            "sequence": 5,
+            "locationId": "cafe",
             "gameMinute": 851,
             "recordedAt": "2026-12-06T05:00:00.000Z",
-            "type": "player_action_applied",
+            "visibility": {
+              "kind": "npc",
+              "npcIds": ["harin"]
+            },
             "payload": {
               "action": {
                 "type": "end_interview",
                 "npcId": "harin"
               }
-            }
+            },
+            "summary": "조사관이 윤하린과의 면담을 마쳤다."
           }
         ],
         "lastDeliveredSequence": 5,
@@ -167,30 +188,41 @@
       "response": {
         "events": [
           {
-            "sessionId": "cursor-demo",
             "eventId": "ev-caf4719a14cd",
+            "sequence": 7,
+            "sessionId": "cursor-demo",
+            "type": "player_action_applied",
+            "actorId": "investigator",
             "requestId": "r-6",
             "causationEventId": null,
-            "sequence": 7,
+            "locationId": "office",
             "gameMinute": 859,
             "recordedAt": "2026-12-06T05:00:00.000Z",
-            "type": "player_action_applied",
+            "visibility": {
+              "kind": "investigator"
+            },
             "payload": {
               "action": {
                 "type": "inspect",
                 "objectId": "scene-report"
               }
-            }
+            },
+            "summary": "조사관이 현장 조사표를 살펴봤다."
           },
           {
-            "sessionId": "cursor-demo",
             "eventId": "ev-157a82a0c7e7",
+            "sequence": 8,
+            "sessionId": "cursor-demo",
+            "type": "evidence_acquired",
+            "actorId": "investigator",
             "requestId": "r-6",
             "causationEventId": "ev-caf4719a14cd",
-            "sequence": 8,
+            "locationId": "office",
             "gameMinute": 859,
             "recordedAt": "2026-12-06T05:00:00.000Z",
-            "type": "evidence_acquired",
+            "visibility": {
+              "kind": "investigator"
+            },
             "payload": {
               "evidenceId": "E02",
               "acquisition": {
@@ -200,7 +232,8 @@
                 "gameMinute": 859,
                 "method": "inspection"
               }
-            }
+            },
+            "summary": "초동 사망 조사 기록 확보"
           }
         ],
         "lastDeliveredSequence": 8,

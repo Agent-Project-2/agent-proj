@@ -296,7 +296,7 @@
           "locationId": "square",
           "gameMinute": 846,
           "stateVersion": 4,
-          "eventIds": ["ev-1", "ev-2", "ev-3", "ev-4"]
+          "eventIds": ["ev-49560ca86fa1", "ev-c15a68f198df", "ev-f85b3f57bb5d", "ev-08ddddab0af7"]
         }
       }
     },
@@ -324,7 +324,7 @@
           "locationId": "square",
           "gameMinute": 846,
           "stateVersion": 4,
-          "eventIds": ["ev-1", "ev-2", "ev-3", "ev-4"]
+          "eventIds": ["ev-49560ca86fa1", "ev-c15a68f198df", "ev-f85b3f57bb5d", "ev-08ddddab0af7"]
         }
       }
     },
@@ -353,7 +353,7 @@
           "locationId": "square",
           "gameMinute": 846,
           "stateVersion": 4,
-          "eventIds": ["ev-1", "ev-2", "ev-3", "ev-4"]
+          "eventIds": ["ev-49560ca86fa1", "ev-c15a68f198df", "ev-f85b3f57bb5d", "ev-08ddddab0af7"]
         }
       }
     },
@@ -664,49 +664,45 @@
     "events": [
       {
         "eventId": "ev-49560ca86fa1",
-        "requestId": null,
         "type": "arrival",
-        "locationId": "square",
         "gameMinute": 840,
+        "locationId": "square",
         "sourceId": "dispatch",
         "text": "무연리에 도착해 도현의 자백서를 인계받았다."
       },
       {
         "eventId": "ev-c15a68f198df",
-        "requestId": "r-1",
-        "type": "inspect",
-        "locationId": "square",
+        "type": "inspected",
         "gameMinute": 843,
+        "locationId": "square",
         "sourceId": "poster",
         "text": "실종 전단 확인"
       },
       {
         "eventId": "ev-f85b3f57bb5d",
-        "requestId": "r-4",
-        "type": "statement",
-        "locationId": "square",
+        "type": "interview_turn",
         "gameMinute": 845,
+        "locationId": "square",
         "sourceId": "dohyeon",
         "text": "강도현 · 면담 기록"
       },
       {
         "eventId": "ev-08ddddab0af7",
-        "requestId": "r-5",
-        "type": "end_interview",
-        "locationId": "square",
+        "type": "interview_ended",
         "gameMinute": 846,
+        "locationId": "square",
         "sourceId": "dohyeon",
         "text": "강도현 면담 종료"
       },
       {
         "eventId": "ev-f90d75c7b20c",
-        "requestId": "r-8",
-        "type": "travel",
-        "locationId": "archive",
+        "type": "travelled",
         "gameMinute": 851,
+        "locationId": "archive",
         "sourceId": "archive",
         "text": "마을 기록관에 도착했다."
       }
-    ]
+    ],
+    "contractVersion": 1
   }
 }

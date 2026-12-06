@@ -1,4 +1,4 @@
-"""#61 4절 서버 이벤트(`GameEvent`)와 이벤트 커서, 5-1 저장본 형식 3."""
+"""#61 4절 서버 이벤트(`GameEvent`, #78 확정 필드)와 공개 범위·이벤트 커서, 5-1 저장본 형식 3."""
 
 import re
 
@@ -55,13 +55,98 @@ def test_server_events_follow_contract_and_sequence(session, contract):
     ]
 
 
-def test_public_summary_shares_ids_with_server_events(session):
+def test_public_summary_shares_ids_with_server_events(session, contract):
     session.act(request(session, "r-1", {"type": "travel", "locationId": "office"}))
-    public = [event["eventId"] for event in session.public_state()["events"]]
+    state = session.public_state()
+    public = [event["eventId"] for event in state["events"]]
     server = [event["eventId"] for event in server_events(session)]
     assert public == server[:2]
-    # 공개 요약은 계약 PublicSession 형식 그대로다. 순번·기록 시각·payload는 내보내지 않는다.
-    assert not {"sequence", "recordedAt", "payload"} & set(session.public_state()["events"][-1])
+    # #61 4-2·#78: 공개 요약은 PublicEventSummary의 여섯 필드만 둔다.
+    contract(state, "VersionedPublicSession")
+    assert state["contractVersion"] == 1
+    assert [set(event) for event in state["events"]] == [
+        {"eventId", "type", "gameMinute", "locationId", "sourceId", "text"}
+    ] * 2
+    assert [event["type"] for event in state["events"]] == ["arrival", "travelled"]
+
+
+def test_server_event_has_confirmed_envelope_fields(session):
+    """#78 확정 계약: actorId·locationId·visibility·summary를 갖는다."""
+    session.act(request(session, "r-1", {"type": "travel", "locationId": "cafe"}))
+    arrival, travelled = server_events(session)
+    assert (arrival["actorId"], arrival["visibility"]) == ("server", {"kind": "investigator"})
+    assert arrival["summary"] == "도현의 자백서 확보"
+    assert travelled["actorId"] == "investigator"
+    assert travelled["locationId"] == "cafe"
+    assert travelled["visibility"] == {"kind": "npc", "npcIds": ["harin"]}
+    assert travelled["summary"] == "조사관이 하린의 카페에 도착했다."
+
+
+def gather_at(session, location_id, *npc_ids):
+    """같은 장소에 NPC가 둘 이상 있는 상황을 만든다. CASE 01 일정은 장소마다 한 명이다."""
+    placements = session.resident_placements()
+    for npc_id in npc_ids:
+        placements[npc_id] = {**placements[npc_id], "locationId": location_id}
+    session.resident_placements = lambda: {key: dict(value) for key, value in placements.items()}
+
+
+def test_interview_details_reach_only_the_target_npc(session, contract):
+    """같은 장소의 다른 NPC에게 질문 내용이나 제시한 증거 ID를 넘기지 않는다(#104 A 리뷰)."""
+    gather_at(session, "cafe", "seoyun")
+    session.act(request(session, "r-1", {"type": "travel", "locationId": "cafe"}))
+    question = {"type": "question", "npcId": "harin", "text": "어제 저녁에 어디 계셨나요?"}
+    session.act(request(session, "r-2", question), reply)
+    presented = {"type": "present_evidence", "npcId": "harin", "evidenceId": "E01"}
+    session.act(request(session, "r-3", presented), reply)
+    session.act(request(session, "r-4", {"type": "end_interview", "npcId": "harin"}))
+
+    def page(viewer):
+        return session.event_page(viewer, 0)["events"]
+
+    bystander = page("seoyun")
+    # 다른 NPC는 같은 장소로 온 이동만 본다.
+    assert [event["requestId"] for event in bystander] == ["r-1"]
+    assert bystander[0]["visibility"] == {"kind": "npc", "npcIds": ["seoyun", "harin"]}
+    assert "어제 저녁" not in str(bystander) and "E01" not in str(bystander)
+    target = page("harin")
+    assert [event["requestId"] for event in target] == ["r-1", "r-2", "r-3", "r-4"]
+    for event in target[1:]:
+        assert event["visibility"] == {"kind": "npc", "npcIds": ["harin"]}
+        contract(event, "GameEvent")
+    assert target[1]["payload"]["action"]["text"] == question["text"]
+    assert target[2]["payload"]["action"]["evidenceId"] == "E01"
+    # NPC에게 넘기는 요약에도 질문 본문·증거 ID를 넣지 않는다.
+    assert [event["summary"] for event in target[1:]] == [
+        "조사관이 윤하린에게 질문했다.",
+        "조사관이 윤하린에게 증거를 제시했다.",
+        "조사관이 윤하린과의 면담을 마쳤다.",
+    ]
+    # 조사관은 자신이 행동 주체인 이벤트를 모두 본다.
+    assert [event["requestId"] for event in page("investigator")] == [
+        None,
+        "r-1",
+        "r-2",
+        "r-3",
+        "r-4",
+    ]
+
+
+def test_bystander_does_not_learn_evidence_from_inspection(session):
+    """조사 행동은 같은 장소 NPC가 보지만 증거 확보는 조사관만 본다. 요약에도 확보 사실을 넣지 않는다."""
+    gather_at(session, "office", "dohyeon")
+    session.act(request(session, "r-1", {"type": "travel", "locationId": "office"}))
+    session.act(request(session, "r-2", {"type": "inspect", "objectId": "scene-report"}))
+    seen = session.event_page("dohyeon", 0)["events"]
+    assert [event["type"] for event in seen] == ["player_action_applied"] * 2
+    assert seen[1]["summary"] == "조사관이 현장 조사표를 살펴봤다."
+    assert "E02" not in str(seen) and "확보" not in str(seen)
+    acquired = server_events(session)[-1]
+    assert (acquired["type"], acquired["visibility"]) == (
+        "evidence_acquired",
+        {"kind": "investigator"},
+    )
+    # 조사관 화면의 공개 요약은 확보 사실을 그대로 보여 준다.
+    assert session.public_state()["events"][-1]["text"].endswith("확보")
 
 
 def test_inspection_chains_evidence_event_to_action(session):

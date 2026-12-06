@@ -73,8 +73,7 @@ def test_travel_advances_time_and_records_event(session, contract):
     assert (session.location_id, session.game_minute, session.state_version) == ("archive", 845, 2)
     assert session.public_state()["events"][-1] == {
         "eventId": event_id,
-        "requestId": "r-1",
-        "type": "travel",
+        "type": "travelled",
         "locationId": "archive",
         "gameMinute": 845,
         "sourceId": "archive",
@@ -140,7 +139,7 @@ def test_same_request_is_applied_once_and_replayed(session, contract):
     contract(replay, "ActionResult")
     assert replay == {**first, "replayed": True}
     assert session.game_minute == 845
-    assert [event["type"] for event in session.public_state()["events"]] == ["arrival", "travel"]
+    assert [event["type"] for event in session.public_state()["events"]] == ["arrival", "travelled"]
 
 
 def test_rejection_is_replayed_and_conflict_is_detected(session):
@@ -318,7 +317,7 @@ def test_interview_passes_contract_context_and_records_testimony(session, contra
 def test_end_interview_records_event(session):
     result = session.act(request(session, "r-1", {"type": "end_interview", "npcId": "dohyeon"}))
     assert result["status"] == "accepted"
-    assert session.public_state()["events"][-1]["type"] == "end_interview"
+    assert session.public_state()["events"][-1]["type"] == "interview_ended"
     assert session.game_minute == 841
 
 
