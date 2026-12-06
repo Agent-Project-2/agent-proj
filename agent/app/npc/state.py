@@ -176,7 +176,8 @@ class NpcSession:
         if self._session_id != session_id:
             raise ContractError("SESSION_MISMATCH", "현재 조사 세션의 데이터가 필요합니다.")
 
-    def _check_owner(self, principal: NpcPrincipal, session_id: str, npc_id: str) -> None:
+    def require_owner(self, principal: NpcPrincipal, session_id: str, npc_id: str) -> None:
+        """Require the authenticated session and NPC before accessing its state."""
         self._check_session(session_id)
         self._check_session(principal.session_id)
         if npc_id != principal.npc_id or npc_id not in self._profiles:
@@ -184,7 +185,7 @@ class NpcSession:
 
     def decision_state(self, principal: NpcPrincipal, *, session_id: str, npc_id: str) -> Record:
         """Owner-only projection for trusted decision hosts, including personal secrets."""
-        self._check_owner(principal, session_id, npc_id)
+        self.require_owner(principal, session_id, npc_id)
         with self._lock:
             return {
                 "profile": deepcopy(self._profiles[npc_id]),
@@ -206,7 +207,7 @@ class NpcSession:
         initial_only: bool = False,
     ) -> list[Record]:
         """Return #5 Memory records. Initial records were known at the start minute."""
-        self._check_owner(principal, session_id, npc_id)
+        self.require_owner(principal, session_id, npc_id)
         self._check_importance(min_importance)
         if source_ref is not None:
             self._contracts.validate("core", "SourceRef", source_ref)
@@ -227,7 +228,7 @@ class NpcSession:
         self, principal: NpcPrincipal, *, session_id: str, npc_id: str, memory_id: str
     ) -> Record:
         """Return one visible memory with its importance, fragment and acquisition metadata."""
-        self._check_owner(principal, session_id, npc_id)
+        self.require_owner(principal, session_id, npc_id)
         with self._lock:
             row = self._memories[npc_id].get(memory_id)
             if row is None or not can_read(row["memory"]["visibility"], npc_id):
@@ -238,7 +239,7 @@ class NpcSession:
         self, principal: NpcPrincipal, *, session_id: str, npc_id: str, target_actor_id: str
     ) -> Record:
         """Read one outgoing relationship for the authenticated NPC."""
-        self._check_owner(principal, session_id, npc_id)
+        self.require_owner(principal, session_id, npc_id)
         self._contracts.validate("core", "Id", target_actor_id)
         with self._lock:
             scores = self._relationships.get(npc_id, target_actor_id)
@@ -259,7 +260,7 @@ class NpcSession:
         """Compose #5 NpcContext from owner state and pre-authorized host inputs."""
         self._contracts.validate("agent", "InterviewContext", interview)
         session_id, npc_id = interview["sessionId"], interview["npcId"]
-        self._check_owner(principal, session_id, npc_id)
+        self.require_owner(principal, session_id, npc_id)
         presented = interview["presentedEvidence"]
         action = interview["action"]
         if (
@@ -293,8 +294,21 @@ class NpcSession:
                 "disclosureRisk": disclosure_risk,
             }
             self._contracts.validate("agent", "NpcContext", value)
+            value["shareCandidates"] = self.eligible_share_candidates(
+                principal, session_id, value["shareCandidates"]
+            )
+            return value
+
+    def eligible_share_candidates(
+        self, principal: NpcPrincipal, session_id: str, candidates: Sequence[Record]
+    ) -> list[Record]:
+        """Filter host-projected candidates using the NPC's current share history."""
+        npc_id = principal.npc_id
+        self.require_owner(principal, session_id, npc_id)
+        with self._lock:
             eligible = []
-            for candidate in value["shareCandidates"]:
+            for candidate in candidates:
+                self._contracts.validate("agent", "ShareCandidate", candidate)
                 recipient = candidate["recipientNpcId"]
                 source, fragment = candidate["sourceRef"], candidate["fragmentId"]
                 self._check_transfer(npc_id, recipient, source)
@@ -310,8 +324,7 @@ class NpcSession:
                 elif not self._can_originate_share(npc_id, source, fragment):
                     continue
                 eligible.append(candidate)
-            value["shareCandidates"] = eligible
-            return value
+            return deepcopy(eligible)
 
     @staticmethod
     def _check_importance(importance: int) -> None:

@@ -152,14 +152,22 @@ def test_stale_state_is_not_stored(session):
         lambda a: a.pop("causationEventId"),
         lambda a: a.update(requestId="bad id"),
         lambda a: a.update(expectedStateVersion=True),
+        lambda a: a.update(record={**a["record"], "kind": ["link"]}),
+        lambda a: a.update(record={**a["record"], "kind": {"link": 1}}),
+        lambda a: a.update(
+            record={**a["record"], "basisRefs": [{"type": ["evidence"], "id": "E03"}]}
+        ),
+        lambda a: a.update(record={**a["record"], "basisRefs": [{"type": {}, "id": "E03"}]}),
     ],
 )
 def test_malformed_records_are_invalid(session, change):
+    before = [record["id"] for record in session.notebook_records()]
     args = arguments(session)
     change(args)
     with pytest.raises(RecordRequestError) as raised:
         session.add_record(args)
     assert raised.value.code == "INVALID_REQUEST"
+    assert [record["id"] for record in session.notebook_records()] == before
 
 
 def test_inference_needs_only_one_basis(session):
@@ -295,3 +303,60 @@ def test_http_deduction_options_and_verdict(tmp_path, contract):
         contract(after["verdict"], "Verdict")
         assert after["verdict"]["ending"] == "bad"
         assert after["ending"]["title"] == "아버지와 아들"
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {
+            "kind": ["inference"],
+            "summary": "형식 오류",
+            "basisRefs": [{"type": "evidence", "id": "E01"}],
+        },
+        {
+            "kind": "inference",
+            "summary": "형식 오류",
+            "basisRefs": [{"type": ["evidence"], "id": "E01"}],
+        },
+    ],
+)
+def test_http_notebook_rejects_non_string_kinds_without_saving(tmp_path, record):
+    """잘못된 타입의 종류는 서버 오류가 아니라 400 INVALID_REQUEST로 답하고 기록을 남기지 않는다."""
+    with TestClient(create_app(tmp_path / "game.sqlite3", reply)) as client:
+        state = client.get("/api/session").json()
+        before = client.get("/api/notebook").json()
+        body = {
+            "sessionId": state["sessionId"],
+            "requestId": "web-bad-type",
+            "causationEventId": state["events"][-1]["eventId"],
+            "record": record,
+        }
+        response = client.post("/api/notebook", json=body)
+        assert response.status_code == 400
+        assert response.json()["result"]["error"]["code"] == "INVALID_REQUEST"
+        assert client.get("/api/notebook").json() == before
+        assert client.get("/api/session").json()["stateVersion"] == state["stateVersion"]
+
+
+def test_http_deduction_rejects_non_string_claim_type_without_verdict(tmp_path):
+    """잘못된 타입의 주장 종류는 400 INVALID_REQUEST로 답하고 판정을 남기지 않는다."""
+    with TestClient(create_app(tmp_path / "game.sqlite3")) as client:
+        state = client.get("/api/session").json()
+        body = {
+            "sessionId": state["sessionId"],
+            "requestId": "verdict-bad-type",
+            "action": {
+                "type": "submit_deduction",
+                "claims": [
+                    {
+                        "claimType": ["culprit"],
+                        "valueId": "dohyeon",
+                        "basisRefs": [{"type": "evidence", "id": "E01"}],
+                    }
+                ],
+            },
+        }
+        response = client.post("/api/actions", json=body)
+        assert response.status_code == 400
+        assert response.json()["result"]["error"]["code"] == "INVALID_REQUEST"
+        assert client.get("/api/deduction").json()["verdict"] is None

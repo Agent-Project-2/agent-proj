@@ -223,6 +223,9 @@ def test_old_snapshot_without_notebook_fields_still_loads(case):
         [{"claimType": "culprit", "valueId": "harin", "basisRefs": ref("E01", "E01")}],
         [{"claimType": "culprit", "valueId": "harin", "basisRefs": [{"type": "rumor", "id": "x"}]}],
         [claim("culprit", "harin")] * 8,
+        [{"claimType": ["culprit"], "valueId": "harin", "basisRefs": ref("E01")}],
+        [{"claimType": {"culprit": 1}, "valueId": "harin", "basisRefs": ref("E01")}],
+        [{"claimType": "culprit", "valueId": "harin", "basisRefs": [{"type": [], "id": "E01"}]}],
     ],
 )
 def test_malformed_deduction_is_invalid_request(session, claims):
