@@ -130,10 +130,11 @@ def test_investigator_reads_world_and_evidence_over_mcp(db_path, contract):
 
 def test_record_tool_writes_once_and_http_sees_it(db_path, case, contract):
     before = stored(case, db_path).state_version
+    pass_inspected = stored(case, db_path).public_state()["events"][3]["eventId"]
     arguments = {
         "sessionId": SESSION_ID,
         "requestId": "mcp-note-1",
-        "causationEventId": "ev-4",
+        "causationEventId": pass_inspected,
         "record": {
             "kind": "link",
             "summary": "출입증과 조사표는 같은 현장에서 나왔다.",

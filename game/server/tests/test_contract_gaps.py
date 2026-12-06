@@ -13,6 +13,10 @@ import pytest
 from app.game.case_data import DATA_DIR, CaseDataError, parse_case, time_order
 from app.game.session import SNAPSHOT_VERSION, GameSession, SnapshotError
 from app.mcp.game_tools import Principal, call_game_tool
+from conftest import stable_event_id
+
+# 세션 s-1의 도착 이벤트 ID. 테스트는 이벤트 ID를 결정적으로 만든다(conftest).
+ARRIVAL = stable_event_id("s-1", 1)
 
 
 @pytest.fixture
@@ -49,7 +53,7 @@ def test_record_requests_share_actor_scope_with_actions(session):
         {
             "sessionId": "s-1",
             "requestId": "same",
-            "causationEventId": "ev-1",
+            "causationEventId": ARRIVAL,
             "record": {
                 "kind": "inference",
                 "summary": "메모",
@@ -61,11 +65,11 @@ def test_record_requests_share_actor_scope_with_actions(session):
     assert receipt["error"]["code"] == "REQUEST_CONFLICT"
 
 
-def test_snapshot_version_two_keeps_actor_receipts(case, session):
+def test_snapshot_keeps_actor_receipts(case, session):
     session.act(request("a-1", TRAVEL))
     session.act(request("a-1", CAFE), actor="npc:harin")
     snapshot = session.to_snapshot()
-    assert snapshot["snapshotVersion"] == SNAPSHOT_VERSION == 2
+    assert snapshot["snapshotVersion"] == SNAPSHOT_VERSION == 3
     assert set(snapshot["state"]["receipts"]) == {"investigator", "npc:harin"}
     restored = GameSession.from_snapshot(case, snapshot)
     assert restored.act(request("a-1", TRAVEL))["replayed"] is True
@@ -115,7 +119,7 @@ def test_record_id_across_http_and_mcp_conflicts(session):
     arguments = {
         "sessionId": "s-1",
         "requestId": "note-req",
-        "causationEventId": "ev-1",
+        "causationEventId": ARRIVAL,
         "record": {
             "kind": "inference",
             "summary": "메모",
@@ -141,7 +145,7 @@ def test_receipt_without_operation_never_replays(case, session):
     note = {
         "sessionId": "s-1",
         "requestId": "legacy-note",
-        "causationEventId": "ev-1",
+        "causationEventId": ARRIVAL,
         "record": {
             "kind": "inference",
             "summary": "메모",

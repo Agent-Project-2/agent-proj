@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from app.game.session import GameSession
 
@@ -17,7 +19,7 @@ def test_new_session_matches_case_start(session, contract):
     assert (state["locationId"], state["gameMinute"]) == ("square", 840)
     assert [item["id"] for item in state["evidence"]] == ["E01"]
     assert state["evidence"][0]["acquired"] == {
-        "eventId": "ev-1",
+        "eventId": state["events"][0]["eventId"],
         "sourceId": "dispatch",
         "locationId": "square",
         "gameMinute": 840,
@@ -29,11 +31,17 @@ def test_new_session_matches_case_start(session, contract):
 
 
 def test_same_initial_conditions_for_new_sessions(case):
-    first = GameSession.new(case, "a").public_state()
-    second = GameSession.new(case, "b").public_state()
-    first.pop("sessionId")
-    second.pop("sessionId")
-    assert first == second
+    def normalized(session_id):
+        state = GameSession.new(case, session_id).public_state()
+        state.pop("sessionId")
+        # 이벤트 ID는 세션마다 다른 무작위 값이다(#61 4-1). 나머지 초기 조건은 같아야 한다.
+        arrival = state["events"][0]["eventId"]
+        assert re.fullmatch(r"ev-[0-9a-f]{12}", arrival)
+        assert state["evidence"][0]["acquired"]["eventId"] == arrival
+        state["events"][0]["eventId"] = state["evidence"][0]["acquired"]["eventId"] = "*"
+        return state
+
+    assert normalized("a") == normalized("b")
 
 
 def test_public_state_lists_observable_residents_and_only_current_objects(session):
@@ -55,17 +63,17 @@ def test_public_state_lists_observable_residents_and_only_current_objects(sessio
 def test_travel_advances_time_and_records_event(session, contract):
     result = session.act(request(session, "r-1", {"type": "travel", "locationId": "archive"}))
     contract({"result": result, "state": session.public_state()}, "ActionResponse")
+    event_id = session.public_state()["events"][-1]["eventId"]
     assert result == {
         "requestId": "r-1",
         "status": "accepted",
-        "eventId": "ev-2",
+        "eventId": event_id,
         "message": "마을 기록관에 도착했다.",
     }
     assert (session.location_id, session.game_minute, session.state_version) == ("archive", 845, 2)
     assert session.public_state()["events"][-1] == {
-        "eventId": "ev-2",
-        "requestId": "r-1",
-        "type": "travel",
+        "eventId": event_id,
+        "type": "travelled",
         "locationId": "archive",
         "gameMinute": 845,
         "sourceId": "archive",
@@ -98,7 +106,8 @@ def test_unknown_target_is_invalid_before_session_check(session):
 def test_inspect_object_once_and_reinspect_without_new_event(session):
     first = session.act(request(session, "r-1", {"type": "inspect", "objectId": "poster"}))
     again = session.act(request(session, "r-2", {"type": "inspect", "objectId": "poster"}))
-    assert first["eventId"] == "ev-2" and first["title"] == "실종 전단"
+    assert first["eventId"] == session.public_state()["events"][-1]["eventId"]
+    assert first["title"] == "실종 전단"
     assert again["status"] == "accepted" and "eventId" not in again
     assert again["message"] == first["message"]
     assert session.game_minute == 843
@@ -130,7 +139,7 @@ def test_same_request_is_applied_once_and_replayed(session, contract):
     contract(replay, "ActionResult")
     assert replay == {**first, "replayed": True}
     assert session.game_minute == 845
-    assert [event["type"] for event in session.public_state()["events"]] == ["arrival", "travel"]
+    assert [event["type"] for event in session.public_state()["events"]] == ["arrival", "travelled"]
 
 
 def test_rejection_is_replayed_and_conflict_is_detected(session):
@@ -308,7 +317,7 @@ def test_interview_passes_contract_context_and_records_testimony(session, contra
 def test_end_interview_records_event(session):
     result = session.act(request(session, "r-1", {"type": "end_interview", "npcId": "dohyeon"}))
     assert result["status"] == "accepted"
-    assert session.public_state()["events"][-1]["type"] == "end_interview"
+    assert session.public_state()["events"][-1]["type"] == "interview_ended"
     assert session.game_minute == 841
 
 
