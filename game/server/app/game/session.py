@@ -1,8 +1,9 @@
 """게임 세션: 위치·시간·이벤트와 행동 검증.
 
 - 사건 정의(CaseDefinition)는 읽기 전용이고, 세션은 진행 중 바뀌는 상태만 가진다.
-- 행동은 `(sessionId, requestId)`로 한 번만 반영한다. 같은 요청의 재전송은 기존 결과를
-  `replayed: true`로 돌려주고, 같은 ID에 다른 행동이 오면 `REQUEST_CONFLICT`로 거절한다.
+- 행동은 `(sessionId, actorId, requestId)`로 한 번만 반영한다. 같은 요청의 재전송은 기존 결과를
+  `replayed: true`로 돌려주고, 같은 ID에 다른 행동이 오거나 다른 경로(HTTP·MCP)로 오면
+  `REQUEST_CONFLICT`로 거절한다. 재시도는 처음 요청한 경로로 보낸다.
 - NPC 위치·활동은 schedule 모듈의 규칙으로만 계산한다. 일상 이동은 LLM을 호출하지 않는다.
 - 면담 응답은 주입된 responder(#10 A 담당)가 만든다. 없거나 실패하면 상태를 바꾸지 않고
   `RESPONSE_UNAVAILABLE`을 돌려준다.
@@ -22,7 +23,16 @@ from app.game.case_data import CLAIM_TYPES, CaseDefinition
 from app.game.deduction import judge
 from app.game.schedule import placement_at
 
-SNAPSHOT_VERSION = 1
+# 2: 요청 기록(receipts)을 행동 주체별로 나누고 요청 경로(operation)를 남긴다(서버·계약 차이 1-2).
+# 형식 1 저장본은 변환하지 않고 거부한다. 양측 모두 보존할 저장본이 없어 #76에서 합의했다(#61 5-4).
+# 거부된 저장본은 지우지 않고, 그 쿠키로 접속하면 새 세션을 시작한다.
+SNAPSHOT_VERSION = 2
+INVESTIGATOR = "investigator"
+# 요청 기록의 작업 이름(operation). HTTP 행동은 `action:<type>`, MCP 도구는 `tool:<이름>`이다.
+# 같은 주체가 같은 ID를 HTTP와 MCP에 섞어 쓰면 입력이 같아도 REQUEST_CONFLICT다(#61 2절, #5 A 의견).
+HTTP_NOTEBOOK_OPERATION = "http:notebook"
+
+
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$")
 MAX_TEXT_LENGTH = 240
 MAX_SUMMARY_LENGTH = 2000
@@ -172,7 +182,7 @@ class GameSession:
                 "inspected": [],
                 "interviews": {},
                 "events": [],
-                "receipts": {},
+                "receipts": {INVESTIGATOR: {}},
                 "records": [],
                 "verdict": None,
             },
@@ -193,7 +203,8 @@ class GameSession:
 
     @classmethod
     def from_snapshot(cls, case: CaseDefinition, snapshot: Mapping[str, Any]) -> "GameSession":
-        if snapshot.get("snapshotVersion") != SNAPSHOT_VERSION:
+        version = snapshot.get("snapshotVersion")
+        if version != SNAPSHOT_VERSION:
             raise SnapshotError("지원하지 않는 저장본 버전입니다.")
         if (snapshot.get("caseId"), snapshot.get("caseVersion")) != (
             case.case_id,
@@ -241,6 +252,26 @@ class GameSession:
     def verdict(self) -> dict[str, Any] | None:
         return copy.deepcopy(self._state["verdict"])
 
+    def evidence_records(self) -> list[dict[str, Any]]:
+        """확보한 증거의 계약 EvidenceRecord. 서버가 사건 시각 순서를 비교할 때 쓴다(차이 2-8).
+
+        구조화 시각은 사건 원본에서 읽는다. 공개 상태(PublicSession)에는 아직 넣지 않는다.
+        """
+        records = []
+        for item in self._state["evidence"].values():
+            source = self.case.evidence[item["id"]]
+            record = {
+                "view": {
+                    key: item[key] for key in ("id", "title", "source", "eventTime", "detail")
+                },
+                "eventTime": dict(source["eventAt"]),
+                "acquired": dict(item["acquired"]),
+            }
+            if "recordedAt" in source:
+                record["recordedTime"] = dict(source["recordedAt"])
+            records.append(record)
+        return records
+
     def _owned_basis(self) -> set[tuple[str, str]]:
         """이 세션에서 플레이어에게 공개된 근거. 진술 ID는 공개 면담 기록의 이벤트 ID다."""
         owned = {("evidence", evidence_id) for evidence_id in self._state["evidence"]}
@@ -283,7 +314,26 @@ class GameSession:
         # 정렬은 안정적이므로 같은 시각에서는 증거 → 진술 → 플레이어 기록 순서를 유지한다.
         return copy.deepcopy(sorted(records, key=lambda record: record["gameMinute"]))
 
-    def add_record(self, arguments: Any) -> dict[str, Any]:
+    def _receipts(self, actor: str) -> dict[str, Any]:
+        """행동 주체별 요청 기록. 계약의 중복 처리 키는 (sessionId, actorId, requestId)다."""
+        return self._state["receipts"].setdefault(actor, {})
+
+    @staticmethod
+    def _replay_conflicts(prior: Mapping[str, Any], operation: str, key: str) -> bool:
+        """같은 주체·ID의 기존 기록과 요청 경로나 입력이 다르면 충돌이다.
+
+        경로가 없는 기록(요청 경로를 남기기 전의 개발 중 형식 2 저장본)은 출처를 알 수 없다.
+        어느 경로로 와도 재생하거나 다시 실행하지 않고 충돌로 거절한다. 플레이어는 새 요청 ID로 다시 보낸다.
+        """
+        recorded = prior.get("operation")
+        return recorded is None or recorded != operation or prior["key"] != key
+
+    def add_record(
+        self,
+        arguments: Any,
+        actor: str = INVESTIGATOR,
+        operation: str = HTTP_NOTEBOOK_OPERATION,
+    ) -> dict[str, Any]:
         """계약 add_investigation_record 인자를 검증해 한 번만 저장하고 WriteReceipt를 돌려준다.
 
         형식·세션 오류는 RecordRequestError를 던진다. 규칙상 거절은 요청 기록에 남겨 재전송에
@@ -331,9 +381,9 @@ class GameSession:
             ensure_ascii=False,
             sort_keys=True,
         )
-        prior = self._state["receipts"].get(request_id)
+        prior = self._receipts(actor).get(request_id)
         if prior is not None:
-            if prior["key"] != key:
+            if self._replay_conflicts(prior, operation, key):
                 return {"requestId": request_id, **_rejected("REQUEST_CONFLICT")}
             result = copy.deepcopy(prior["result"])
             if result["status"] == "accepted":
@@ -366,7 +416,11 @@ class GameSession:
                 "eventId": record_id,
                 "replayed": False,
             }
-        self._state["receipts"][request_id] = {"key": key, "result": copy.deepcopy(result)}
+        self._receipts(actor)[request_id] = {
+            "operation": operation,
+            "key": key,
+            "result": copy.deepcopy(result),
+        }
         return result
 
     def _visible_objects(self, place: Mapping[str, Any]) -> list[Mapping[str, Any]]:
@@ -448,8 +502,19 @@ class GameSession:
 
     # ---------- 행동 처리 ----------
 
-    def act(self, request: Any, responder: Responder | None = None) -> dict[str, Any]:
-        """계약 ActionRequest를 검증해 한 번만 반영하고 ActionResult를 돌려준다."""
+    def act(
+        self,
+        request: Any,
+        responder: Responder | None = None,
+        actor: str = INVESTIGATOR,
+        operation: str | None = None,
+    ) -> dict[str, Any]:
+        """계약 ActionRequest를 검증해 한 번만 반영하고 ActionResult를 돌려준다.
+
+        actor는 인증된 행동 주체다. 같은 요청 ID라도 주체가 다르면 별개의 요청이다.
+        operation은 요청 경로다. 생략하면 HTTP `action:<type>`이고, MCP 도구는 `tool:<이름>`을 넘긴다.
+        지금 플레이어 행동의 주체는 조사관뿐이다. NPC 행동 요청은 #14·#16에서 연결한다.
+        """
         if not isinstance(request, dict) or not set(request) <= {
             "sessionId",
             "requestId",
@@ -469,10 +534,12 @@ class GameSession:
         if not is_id(request_id) or action is None or not expected_ok:
             return _rejected("INVALID_REQUEST")
 
+        if operation is None:
+            operation = f"action:{action['type']}"
         key = json.dumps([action, expected], ensure_ascii=False, sort_keys=True)
-        prior = self._state["receipts"].get(request_id)
+        prior = self._receipts(actor).get(request_id)
         if prior is not None:
-            if prior["key"] != key:
+            if self._replay_conflicts(prior, operation, key):
                 return {"requestId": request_id, **_rejected("REQUEST_CONFLICT")}
             return {**copy.deepcopy(prior["result"]), "replayed": True}
         if expected is not None and expected != self.state_version:
@@ -480,7 +547,11 @@ class GameSession:
 
         result = {"requestId": request_id, **self._apply(action, request_id, responder)}
         if result["status"] != "failed":
-            self._state["receipts"][request_id] = {"key": key, "result": copy.deepcopy(result)}
+            self._receipts(actor)[request_id] = {
+                "operation": operation,
+                "key": key,
+                "result": copy.deepcopy(result),
+            }
         return result
 
     def _apply(
@@ -594,7 +665,12 @@ class GameSession:
             except Exception:  # noqa: BLE001 - 응답기 장애는 상태를 바꾸지 않는 실패로 처리
                 statement = None
         if not isinstance(statement, str) or not statement.strip():
-            return {"status": "failed", "error": error("RESPONSE_UNAVAILABLE")}
+            # 응답기 장애는 게임 상태에 적용 요청을 보내기 전 실패다(서버·계약 차이 1-5).
+            return {
+                "status": "failed",
+                "error": error("RESPONSE_UNAVAILABLE"),
+                "application": "not_sent",
+            }
         statement = statement.strip()[:2000]
 
         self._advance("interview")
