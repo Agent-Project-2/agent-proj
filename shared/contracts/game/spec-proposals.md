@@ -158,9 +158,12 @@ B(윤청우)가 TodoList 1-20(공동 검토)을 위해 작성한 제안이다. [
 
 `state.events`에는 `visibility`에 조사관이 포함된 이벤트만 넣고 `eventId`·`type`·`gameMinute`·`locationId`·`sourceId`·`text`(= `summary`)만 내보낸다. `sequence`·`actorId`·`causationEventId`·`recordedAt`·`payload`는 내보내지 않는다. `eventId`가 순번과 분리돼 있어 공개 목록의 번호 빈칸으로 비공개 이벤트가 드러나지 않는다.
 
-- 현재 `ev-N` 형식이 바뀌므로 `session-new.json`·`http-actions.json` 예시를 다시 생성한다.
+- `session-new.json`·`http-actions.json` 예시의 이벤트 ID를 새 형식으로 다시 생성했다(#79). 회귀 비교를 위해 테스트는 ID와 기록 시각을 고정한다.
+- 현재 공통 스키마의 `PublicSession.events`는 `requestId`를 필수로 두므로, 스키마가 바뀌기 전까지 공개 요약에 `requestId`를 남긴다.
 
 ### 4-3. 커서 조회(서버와 NPC 상태 호스트 사이)
+
+**#79 반영 상태.** `GameSession.event_page(viewer, afterSequence, limit)`와 [예시](examples/event-cursor.json)로 구현했다. viewer는 조사관 또는 NPC ID다. 서버 이벤트는 현재 공통 스키마 `GameEvent`의 봉투(`sessionId`·`eventId`·`requestId`·`causationEventId`·`sequence`·`gameMinute`·`recordedAt`)와 종류(`player_action_applied`·`evidence_acquired`·`deduction_decided`)를 따른다. 4-1의 `actorId`·`locationId`·`visibility`·`summary`는 스키마에 없어 아직 내보내지 않는다. 대신 서버 내부 값으로 볼 수 있는 주체를 두고, 조사관 행동은 조사관과 그때 같은 장소에 있는 NPC, 증거 획득·판정은 조사관만 보게 했다(7절 관찰 범위, B 제안). 조사로 증거를 얻으면 행동 이벤트 뒤에 같은 `requestId`의 `evidence_acquired`가 행동 이벤트를 원인으로 이어진다. 면담 진술 본문(`statement_published`)은 2-6 확정 뒤 넣고, 전송 경로는 #16에서 정한다.
 
 필드 이름은 A 제안에 맞춰 `lastDeliveredSequence`·`scannedThroughSequence`로 통일한다(#5 B 답변 ①, A 동의).
 
@@ -191,9 +194,9 @@ B(윤청우)가 TodoList 1-20(공동 검토)을 위해 작성한 제안이다. [
 
 ## 5. 저장·복원
 
-### 5-1. 게임 스냅샷 v2
+### 5-1. 게임 스냅샷 v2·v3
 
-- 2절의 `actorId`·`operation`과 4절의 `sequence`·`eventId`가 저장본에 들어가므로 게임 스냅샷을 v1에서 v2로 올린다. NPC 스냅샷 v2와 별도로 관리하고, 과거 UTC 시각은 추정해서 채우지 않는다.
+- 2절의 `actorId`·`operation`으로 v2(PR #69), 4절의 서버 이벤트 기록·무작위 `eventId`로 v3(#79)을 쓴다. 이전 형식은 5-4대로 거부한다. NPC 스냅샷 v2와 별도로 관리하고, 과거 UTC 시각은 추정해서 채우지 않는다.
 
 ### 5-2. 게임·NPC 저장소 분리 (#5 B 답변 ④, A 동의)
 
