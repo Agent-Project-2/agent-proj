@@ -77,8 +77,22 @@ def test_travel_to_current_place_or_unknown_place_changes_nothing(session):
     same = session.act(request(session, "r-1", {"type": "travel", "locationId": "square"}))
     unknown = session.act(request(session, "r-2", {"type": "travel", "locationId": "harbor"}))
     assert same["status"] == "accepted" and "eventId" not in same
-    assert unknown["status"] == "rejected" and unknown["error"]["code"] == "UNAVAILABLE"
+    # 사건에 없는 장소는 허용 목록 밖 ID다(#61 1절). 형식 오류처럼 요청 기록에 남지 않는다.
+    assert unknown == {
+        "status": "rejected",
+        "error": {"code": "INVALID_REQUEST", "message": "요청 내용을 확인해 주세요."},
+    }
     assert (session.game_minute, len(session.public_state()["events"])) == (840, 1)
+    retried = session.act(request(session, "r-2", {"type": "travel", "locationId": "cafe"}))
+    assert retried["status"] == "accepted"
+
+
+def test_unknown_target_is_invalid_before_session_check(session):
+    """판정 순서 1(형식·허용 목록)이 2(세션)보다 앞선다."""
+    result = session.act(
+        {"sessionId": "other", "requestId": "r-1", "action": {"type": "travel", "locationId": "x"}}
+    )
+    assert result["error"]["code"] == "INVALID_REQUEST"
 
 
 def test_inspect_object_once_and_reinspect_without_new_event(session):
@@ -98,10 +112,15 @@ def test_inspect_object_once_and_reinspect_without_new_event(session):
     }
 
 
-def test_inspect_object_at_other_place_is_unavailable(session):
+def test_inspect_open_object_at_other_place_is_not_here(session):
     result = session.act(request(session, "r-1", {"type": "inspect", "objectId": "clock"}))
+    assert result["error"]["code"] == "NOT_HERE"
+    assert (session.game_minute, session.state_version) == (840, 1)
+
+
+def test_inspect_unknown_object_is_unavailable(session):
+    result = session.act(request(session, "r-1", {"type": "inspect", "objectId": "nothing"}))
     assert result["error"]["code"] == "UNAVAILABLE"
-    assert session.game_minute == 840
 
 
 def test_same_request_is_applied_once_and_replayed(session, contract):
@@ -115,8 +134,8 @@ def test_same_request_is_applied_once_and_replayed(session, contract):
 
 
 def test_rejection_is_replayed_and_conflict_is_detected(session):
-    rejected = session.act(request(session, "r-1", {"type": "travel", "locationId": "harbor"}))
-    replay = session.act(request(session, "r-1", {"type": "travel", "locationId": "harbor"}))
+    rejected = session.act(request(session, "r-1", {"type": "inspect", "objectId": "clock"}))
+    replay = session.act(request(session, "r-1", {"type": "inspect", "objectId": "clock"}))
     conflict = session.act(request(session, "r-1", {"type": "travel", "locationId": "cafe"}))
     assert replay == {**rejected, "replayed": True}
     assert conflict["error"]["code"] == "REQUEST_CONFLICT"
@@ -195,12 +214,24 @@ def test_other_session_id_is_rejected(session):
     assert result["error"]["code"] == "SESSION_MISMATCH"
 
 
-def test_stale_state_version_is_rejected_but_not_stored(session):
+def test_stale_state_is_stored_and_retried_with_new_id(session):
+    """#76 합의: STALE_STATE도 요청 기록에 남긴다. 최신 상태로는 새 요청 ID를 쓴다."""
     action = {"type": "travel", "locationId": "cafe"}
     stale = session.act(request(session, "r-1", action, expectedStateVersion=0))
-    assert stale["error"]["code"] == "STALE_STATE"
-    fresh = session.act(request(session, "r-1", action, expectedStateVersion=1))
+    assert stale["error"]["code"] == "STALE_STATE" and session.state_version == 1
+    replay = session.act(request(session, "r-1", action, expectedStateVersion=0))
+    assert replay == {**stale, "replayed": True}
+    changed = session.act(request(session, "r-1", action, expectedStateVersion=1))
+    assert changed["error"]["code"] == "REQUEST_CONFLICT"
+    fresh = session.act(request(session, "r-2", action, expectedStateVersion=1))
     assert fresh["status"] == "accepted" and session.state_version == 2
+
+
+def test_stale_state_is_checked_before_target_rules(session):
+    """판정 순서 5(상태 전제)가 6·7(공개·위치)보다 앞선다."""
+    action = {"type": "inspect", "objectId": "clock"}
+    result = session.act(request(session, "r-1", action, expectedStateVersion=5))
+    assert result["error"]["code"] == "STALE_STATE"
 
 
 def test_interview_requires_resident_at_current_place(session):
@@ -210,7 +241,14 @@ def test_interview_requires_resident_at_current_place(session):
     )
     assert result["error"]["code"] == "NOT_HERE"
     unknown = session.act(request(session, "r-2", {"type": "end_interview", "npcId": "nobody"}))
-    assert unknown["error"]["code"] == "NOT_HERE"
+    assert unknown["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_unacquired_evidence_is_checked_before_location(session):
+    """판정 순서 6(공개·존재)이 7(위치)보다 앞선다. 다른 장소의 주민에게 미획득 증거를 제시한 경우."""
+    action = {"type": "present_evidence", "npcId": "harin", "evidenceId": "E04"}
+    result = session.act(request(session, "r-1", action), lambda context: "네.")
+    assert result["error"]["code"] == "EVIDENCE_NOT_ACQUIRED"
 
 
 def test_present_unacquired_evidence_is_rejected(session):
