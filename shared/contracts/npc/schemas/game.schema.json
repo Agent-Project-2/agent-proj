@@ -348,10 +348,64 @@
             },
             "verdict": {
               "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/game.schema.json#/$defs/Verdict"
+            },
+            "displayKind": {
+              "enum": ["dialogue", "testimony", "notice"]
+            },
+            "statementId": {
+              "$ref": "./core.schema.json#/$defs/Id"
             }
           },
           "required": ["status"],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "dependentRequired": {
+            "displayKind": ["message"]
+          },
+          "if": {
+            "properties": {
+              "displayKind": {
+                "const": "testimony"
+              }
+            },
+            "required": ["displayKind"]
+          },
+          "then": {
+            "required": ["statementId"]
+          },
+          "else": {
+            "not": {
+              "required": ["statementId"]
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "displayKind": {
+                    "const": "notice"
+                  }
+                },
+                "required": ["displayKind"]
+              },
+              "then": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": ["eventId"]
+                    },
+                    {
+                      "required": ["verdict"]
+                    }
+                  ]
+                },
+                "properties": {
+                  "evidenceId": {
+                    "const": null
+                  }
+                }
+              }
+            }
+          ]
         },
         {
           "type": "object",
@@ -706,7 +760,7 @@
       ],
       "unevaluatedProperties": false
     },
-    "GameEvent": {
+    "NpcJournalEvent": {
       "oneOf": [
         {
           "$ref": "#/$defs/SharedInformationEvent"
@@ -847,6 +901,59 @@
             }
           ],
           "unevaluatedProperties": false
+        }
+      ]
+    },
+    "GameEvent": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/NpcJournalEvent"
+        },
+        {
+          "properties": {
+            "eventId": {
+              "pattern": "^ev-[0-9a-f]{12}$"
+            },
+            "recordedAt": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+            },
+            "causationEventId": {
+              "pattern": "^ev-[0-9a-f]{12}$"
+            }
+          },
+          "required": ["actorId", "locationId", "visibility", "summary"]
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "information_shared"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "visibility": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "npc"
+                  }
+                }
+              },
+              "payload": {
+                "properties": {
+                  "visibility": {
+                    "properties": {
+                      "kind": {
+                        "const": "npc"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -1285,50 +1392,10 @@
           }
         },
         "events": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "eventId": {
-                "$ref": "./core.schema.json#/$defs/Id"
-              },
-              "requestId": {
-                "oneOf": [
-                  {
-                    "$ref": "./core.schema.json#/$defs/Id"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "type": {
-                "enum": ["arrival", "travel", "inspect", "statement", "end_interview"]
-              },
-              "locationId": {
-                "$ref": "./core.schema.json#/$defs/Id"
-              },
-              "gameMinute": {
-                "$ref": "./core.schema.json#/$defs/GameMinute"
-              },
-              "sourceId": {
-                "$ref": "./core.schema.json#/$defs/Id"
-              },
-              "text": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "eventId",
-              "requestId",
-              "type",
-              "locationId",
-              "gameMinute",
-              "sourceId",
-              "text"
-            ],
-            "additionalProperties": false
-          }
+          "type": "array"
+        },
+        "contractVersion": {
+          "$ref": "./core.schema.json#/$defs/ContractVersion"
         }
       },
       "required": [
@@ -1343,7 +1410,70 @@
         "interviews",
         "events"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "then": {
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/PublicEventSummary"
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "eventId": {
+                  "$ref": "./core.schema.json#/$defs/Id"
+                },
+                "requestId": {
+                  "oneOf": [
+                    {
+                      "$ref": "./core.schema.json#/$defs/Id"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": {
+                  "enum": ["arrival", "travel", "inspect", "statement", "end_interview"]
+                },
+                "locationId": {
+                  "$ref": "./core.schema.json#/$defs/Id"
+                },
+                "gameMinute": {
+                  "$ref": "./core.schema.json#/$defs/GameMinute"
+                },
+                "sourceId": {
+                  "$ref": "./core.schema.json#/$defs/Id"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "eventId",
+                "requestId",
+                "type",
+                "locationId",
+                "gameMinute",
+                "sourceId",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "if": {
+        "required": ["contractVersion"]
+      }
     },
     "ActionResponse": {
       "type": "object",
@@ -1403,6 +1533,21 @@
           "type": "string",
           "format": "date-time",
           "pattern": "Z$"
+        },
+        "actorId": {
+          "$ref": "./core.schema.json#/$defs/Id"
+        },
+        "locationId": {
+          "$ref": "./core.schema.json#/$defs/Id"
+        },
+        "visibility": {
+          "$ref": "./core.schema.json#/$defs/Visibility"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
         }
       },
       "required": [
@@ -1414,6 +1559,191 @@
         "gameMinute",
         "recordedAt"
       ]
+    },
+    "VersionedPublicSession": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/PublicSession"
+        },
+        {
+          "required": ["contractVersion"]
+        }
+      ]
+    },
+    "VersionedActionResult": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ActionResult"
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "failed"
+              }
+            }
+          },
+          "then": {
+            "required": ["application"]
+          }
+        }
+      ]
+    },
+    "EventCursorRequest": {
+      "type": "object",
+      "properties": {
+        "afterSequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
+        }
+      },
+      "required": ["afterSequence"],
+      "additionalProperties": false
+    },
+    "EventCursorPage": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GameEvent"
+          },
+          "maxItems": 200
+        },
+        "lastDeliveredSequence": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scannedThroughSequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hasMore": {
+          "type": "boolean"
+        },
+        "latestSequence": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "events",
+        "lastDeliveredSequence",
+        "scannedThroughSequence",
+        "hasMore",
+        "latestSequence"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "events": {
+            "maxItems": 0
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "lastDeliveredSequence": {
+            "const": null
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "lastDeliveredSequence": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "InterviewDisplay": {
+      "type": "object",
+      "properties": {
+        "displayKind": {
+          "enum": ["dialogue", "testimony", "notice"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "statementId": {
+          "$ref": "./core.schema.json#/$defs/Id"
+        }
+      },
+      "required": ["displayKind", "message"],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "displayKind": {
+            "const": "testimony"
+          }
+        },
+        "required": ["displayKind"]
+      },
+      "then": {
+        "required": ["statementId"]
+      },
+      "else": {
+        "not": {
+          "required": ["statementId"]
+        }
+      }
+    },
+    "PublicEventSummary": {
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "pattern": "^ev-[0-9a-f]{12}$"
+        },
+        "type": {
+          "enum": [
+            "arrival",
+            "travelled",
+            "inspected",
+            "evidence_acquired",
+            "interview_turn",
+            "interview_ended",
+            "player_action_applied",
+            "npc_action_applied",
+            "statement_published",
+            "deduction_decided"
+          ]
+        },
+        "gameMinute": {
+          "$ref": "./core.schema.json#/$defs/GameMinute"
+        },
+        "locationId": {
+          "$ref": "./core.schema.json#/$defs/Id"
+        },
+        "sourceId": {
+          "$ref": "./core.schema.json#/$defs/Id"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        }
+      },
+      "required": ["eventId", "type", "gameMinute", "locationId", "sourceId", "text"],
+      "additionalProperties": false
     }
   }
 }
