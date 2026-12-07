@@ -480,17 +480,17 @@ dd {
   overflow: hidden;
   image-rendering: pixelated;
 }
-.person[data-person="seoyun"] {
+.person[data-person="yeojin"] {
   --coat: #374861;
   --hair: #2e332d;
   --back: #a5b4aa;
 }
-.person[data-person="harin"] {
+.person[data-person="haewon"] {
   --coat: #723f41;
   --hair: #704437;
   --back: #c7aa93;
 }
-.person[data-person="jaehyeon"] {
+.person[data-person="seonwoo"] {
   --coat: #93978a;
   --hair: #434540;
   --back: #b4c2b6;
@@ -540,14 +540,14 @@ dd {
     12% 18%
   );
 }
-.person[data-person="seoyun"]::after {
+.person[data-person="yeojin"]::after {
   bottom: 48%;
 }
-.person[data-person="harin"]::after {
+.person[data-person="haewon"]::after {
   left: 23%;
   bottom: 44%;
 }
-.person[data-person="jaehyeon"]::after {
+.person[data-person="seonwoo"]::after {
   bottom: 68%;
 }
 .person.large {
