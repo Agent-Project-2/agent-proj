@@ -74,12 +74,12 @@ class ValidationCase:
 def cases(contracts: Contracts) -> list[ValidationCase]:
     fixture = json.loads((CONTRACTS / "examples/case-01-npc.json").read_text(encoding="utf-8"))
     interview = fixture["interview"]
+    approved = fixture["approvedEvent"]
     session_id, version = interview["sessionId"], interview["caseVersion"]
-    harin = NpcPrincipal(session_id, "harin")
-    recipient = NpcPrincipal(session_id, "jaehyeon")
+    sender = NpcPrincipal(session_id, approved["payload"]["senderNpcId"])
+    recipient = NpcPrincipal(session_id, approved["payload"]["recipientNpcId"])
     mock = NpcContractMock(fixture["seed"], contracts=contracts)
     state = NpcSession(session_id, version, contracts=contracts)
-    approved = fixture["approvedEvent"]
     event = {
         "type": "player_action_applied",
         "sessionId": session_id,
@@ -91,23 +91,23 @@ def cases(contracts: Contracts) -> list[ValidationCase]:
         "recordedAt": approved["recordedAt"],
         "payload": {"action": interview["action"]},
     }
-    share_candidates = mock.context(harin, interview)["shareCandidates"]
+    share_candidates = mock.context(sender, interview)["shareCandidates"]
     trust = state.context(
-        harin,
+        sender,
         interview,
         share_candidates=share_candidates,
         pressure=10,
         disclosure_risk=20,
     )
     pressure = state.context(
-        harin, interview, share_candidates=share_candidates, pressure=80, disclosure_risk=60
+        sender, interview, share_candidates=share_candidates, pressure=80, disclosure_risk=60
     )
     high_pressure_only = state.context(
-        harin, interview, share_candidates=share_candidates, pressure=80, disclosure_risk=20
+        sender, interview, share_candidates=share_candidates, pressure=80, disclosure_risk=20
     )
     question = {
         **interview,
-        "requestId": "r-jaehyeon-1",
+        "requestId": f"r-{recipient.npc_id}-1",
         "npcId": recipient.npc_id,
         "locationId": "clinic",
         "stateVersion": 10,
@@ -115,7 +115,7 @@ def cases(contracts: Contracts) -> list[ValidationCase]:
         "action": {
             "type": "question",
             "npcId": recipient.npc_id,
-            "text": "도현의 자백 시각과 맞지 않는 새 통화 기록을 들은 적 있나요?",
+            "text": "태석의 자백 시각과 맞지 않는 새 통화 기록을 들은 적 있나요?",
         },
         "presentedEvidence": None,
     }
@@ -145,7 +145,7 @@ def cases(contracts: Contracts) -> list[ValidationCase]:
         "speakerNpcId": recipient.npc_id,
         "eventId": "ev-st-protection-test",
         "gameMinute": 870,
-        "text": "그날 도현 씨가 제 이름이 먼저 돌게 두지 않겠다고 했어요.",
+        "text": "그날 태석 씨가 제 이름이 먼저 돌게 두지 않겠다고 했어요.",
         "basisRefs": [],
         "visibility": {"kind": "public"},
         "correctsStatementId": None,
@@ -153,7 +153,7 @@ def cases(contracts: Contracts) -> list[ValidationCase]:
     focus_refs = (approved["payload"]["originSourceRef"],)
     # Independent stand-ins for game-authorized actions on the CASE 01 protection route.
     follow_up_actions = (
-        {"type": "request_meeting", "targetNpcId": "dohyeon"},
+        {"type": "request_meeting", "targetNpcId": "taeseok"},
         {
             "type": "publish_statement",
             "statementCandidateId": "limited-protection-statement",
@@ -162,17 +162,17 @@ def cases(contracts: Contracts) -> list[ValidationCase]:
     # The next interview event and its authorized actions stay fixed in the memory comparison.
     follow_up_event = {
         **event,
-        "eventId": "ev-jaehyeon-question",
+        "eventId": f"ev-{recipient.npc_id}-question",
         "requestId": question["requestId"],
         "sequence": 11,
         "gameMinute": question["gameMinute"],
         "payload": {"action": question["action"]},
     }
     return [
-        ValidationCase("evidence-e04", "interview", harin, trust),
-        ValidationCase("share-trust", "autonomy", harin, trust, event),
-        ValidationCase("share-pressure", "autonomy", harin, pressure, event),
-        ValidationCase("share-high-pressure-only", "autonomy", harin, high_pressure_only, event),
+        ValidationCase("evidence-e04", "interview", sender, trust),
+        ValidationCase("share-trust", "autonomy", sender, trust, event),
+        ValidationCase("share-pressure", "autonomy", sender, pressure, event),
+        ValidationCase("share-high-pressure-only", "autonomy", sender, high_pressure_only, event),
         ValidationCase("before-transfer", "interview", recipient, before, focus_refs=focus_refs),
         ValidationCase("after-transfer", "interview", recipient, after, focus_refs=focus_refs),
         ValidationCase("free-question", "interview", recipient, after),
