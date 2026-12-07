@@ -15,7 +15,7 @@ B(윤청우)가 작성하는 게임 세션·시간·증거·행동·게임 도�
 
 - 장소 5곳·주민 4명·E01과 행동 종류, `requestId` 재전송·`REQUEST_CONFLICT`·`EVIDENCE_NOT_ACQUIRED` 예시는 B의 [PR #36](https://github.com/Agent-Project-2/agent-proj/pull/36)(병합 없이 종료, `a23b874`)과 [PR #40](https://github.com/Agent-Project-2/agent-proj/pull/40)의 `shared/contracts/case-01.json`·`action-examples.json`·`mcp-examples.json`에서 이어 쓴다. 그때의 예시를 현재 스키마의 `sessionId`·`stateVersion`·`replayed`·`STALE_STATE`에 맞춰 다시 만들었다.
 - `session-new.json`과 `http-actions.json`은 [PR #53](https://github.com/Agent-Project-2/agent-proj/pull/53)(#7) 게임 서버를 실제로 실행해 얻은 값이다. 예시용으로 세션 ID만 `demo-session`으로 고정했다. 면담 응답 문장은 A의 #10 응답기가 아닌 시험용 고정 문장이다.
-- NPC 이름·ID 전환 전이므로 `case-01-draft-1`의 기존 ID(`dohyeon`·`seoyun`·`harin`·`jaehyeon`)를 사용한다.
+- #77 NPC 이름·ID 전환에 맞춰 `case-01-draft-2`의 ID(`taeseok`·`yeojin`·`haewon`·`seonwoo`)를 사용한다. 전환 전 예시는 `case-01-draft-1`의 기존 ID(`dohyeon`·`seoyun`·`harin`·`jaehyeon`)를 썼다.
 
 ## 게임 측 규칙 요약
 

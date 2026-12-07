@@ -4,7 +4,7 @@ CASE 01의 사건과 판정은 게임 서버가 결정한다. Skills는 NPC가 �
 
 ## 적용 기준
 
-- `main` `88424c2`의 [CASE 01 최종 설정](../../../docs/game-design/cases/case-01/README.md)과 [#5 인계 자료](../../../docs/game-design/cases/case-01/contract-handoff.md)를 사용했다. E04는 19시 생존과 자백 시각을 대조하고, 도현의 초기 믿음 수정에는 E05·E12의 승인 기록이 둘 다 필요하다.
+- 현재 검증기는 [CASE 01 설정](../../../docs/game-design/cases/case-01/README.md)과 [인계 자료](../../../docs/game-design/cases/case-01/contract-handoff.md)의 `case-01-draft-2`를 사용한다. E04는 19시 생존과 자백 시각을 대조하고, 태석의 초기 믿음 수정에는 E05·E12의 승인 기록이 둘 다 필요하다. 초기 설계 기준은 `main` `88424c2`였다.
 - 공통 계약 v1과 A Mock은 [#45](https://github.com/Agent-Project-2/agent-proj/pull/45), 초기 프로필·기억·믿음 및 승인 이벤트 반영은 [#46](https://github.com/Agent-Project-2/agent-proj/pull/46)의 파일을 사용한다. 기존 검증은 `6332c44`에서 진행했다. #46을 squash 병합한 #45 헤드 `14009e3`는 같은 파일 트리를 갖는다. 공동 검토 중인 항목은 [공통 계약](../../../shared/contracts/npc/README.md)에 기록돼 있다.
 - 최종 구성은 Skill 2.1의 두 게임 전용 Skill과 [#43](https://github.com/Agent-Project-2/agent-proj/pull/43)의 Gemini 3.5 Flash-Lite, Pydantic AI Harness 및 예산 계측이다. Harness의 지연 로딩으로 상황에 맞는 본문만 사용한다. 모델은 근거와 응답·행동을 선택하고, 호스트는 계약과 공개 범위를 확인한다. 2.1 실측에서 확인한 스키마 간소화 효과와 판단 품질의 한계는 아래에 기록했다.
 
@@ -161,9 +161,9 @@ Gemini 3.5 Flash-Lite에서 2.0과 같은 12개 사례를 사용했다. 순서�
 
 ## 시연과 인계
 
-CASE 01의 공식 증거와 판정은 같은 원본을 쓰면서, 하린의 E04 공유 제안과 재현의 후속 반응이 현재 관계와 승인된 전달 여부에 따라 달라진다. 정해진 선택지를 클릭해서 같은 전개를 반복하는 방식과 비교할 때, NPC별로 누가 무엇을 언제 알게 됐는지가 이후 응답에 이어진다는 점을 이 사례로 시연할 수 있다. 장르 전체에 대한 최초성, 대사 품질, 실제 플레이 체감은 검증하지 않았다. 현재 대사는 제한된 문장으로 표시되고, 오래된 기억은 최근 12건을 벗어나면 입력에서 빠질 수 있다.
+CASE 01의 공식 증거와 판정은 같은 원본을 쓰면서, 윤해원(`haewon`)의 E04 공유 제안과 이선우(`seonwoo`)의 후속 반응이 현재 관계와 승인된 전달 여부에 따라 달라진다. 정해진 선택지를 클릭해서 같은 전개를 반복하는 방식과 비교할 때, NPC별로 누가 무엇을 언제 알게 됐는지가 이후 응답에 이어진다는 점을 이 사례로 시연할 수 있다. 장르 전체에 대한 최초성, 대사 품질, 실제 플레이 체감은 검증하지 않았다. 현재 대사는 제한된 문장으로 표시되고, 오래된 기억은 최근 12건을 벗어나면 입력에서 빠질 수 있다.
 
 - **#10·#11**은 승인된 수사 행동 및 방향별 관계, 수신 기억을 입출력으로 연결한다. [#10](https://github.com/Agent-Project-2/agent-proj/issues/10) · [#11](https://github.com/Agent-Project-2/agent-proj/issues/11)
 - **#14·#16**은 `GameSkills`의 제안을 서버에 전달한다. `send_message`나 `request_npc_action`에 원인 이벤트 ID, 호출 주체, 고정 요청 ID, 예상 상태 버전을 연결해 서버가 현재 권한과 상태를 검증한다. 적용 미확정이면 기존 요청의 결과를 조회하고, 승인 이벤트만 #46에 반영한다. 이벤트 구독·중복 실행 관리·세션 호출 예산은 실제 호스트가 담당한다. [#14](https://github.com/Agent-Project-2/agent-proj/issues/14) · [#16](https://github.com/Agent-Project-2/agent-proj/issues/16)
 - **#39**는 판정 ID와 해당 NPC가 알 수 있는 기억·관계·진술로 `EndingContext`를 만들고 공개 가능한 반응만 표시한다. 모델에는 판정 종류와 자유 형식 수사 요약을 보내지 않으므로 사건 사실과 판정 노출을 별도 서버 승인 흐름에 유지한다. [#39](https://github.com/Agent-Project-2/agent-proj/issues/39)
-- **NPC 이름·ID 전환 후** 전환 PR이 `main`에 병합되면 공통 계약 v1과 새 `caseVersion`의 NPC ID를 사용하는 운영 예시·픽스처를 동기화한다. 발신자·수신자·기억 소유자·관계 방향 및 승인 후보의 참조, 권한 격리·전달·엔딩 판정 ID의 회귀를 확인한다. 기존 입력과 SHA-256, 실측 로그는 현 이름·ID·사건 버전의 별도 재현 기준으로 보존한다. 이전 세션·스냅샷의 호환 범위는 #5·#7·#9 결정에 맞춘다. [#5 전환 계획](https://github.com/Agent-Project-2/agent-proj/issues/5)
+- **#77**의 검증 예시와 픽스처는 공통 계약 v1과 `case-01-draft-2`를 사용한다. 발신자·수신자·기억 소유자·관계 방향 및 승인 후보의 참조와 권한 격리·전달·판정 ID를 검증한다. 기존 입력과 SHA-256, 실측 로그는 각 실행 당시의 사건 버전으로 재현한다. [#77 전환 인계](../../../docs/game-design/cases/case-01/contract-handoff.md#77-전환-후속-인계)

@@ -45,13 +45,13 @@ def claim(claim_type, value_id, *ids):
 
 
 TRUE_CLAIMS = [
-    claim("culprit", "harin", "E11", "E12", "E05"),
+    claim("culprit", "haewon", "E11", "E12", "E05"),
     claim("method", "push-fall", "E11", "E12", "E05"),
     claim("motive", "prevent-disclosure", "E10"),
     claim("victim", "yoonjae", "E06"),
     claim("pastIncident", "jiwoo-survived", "E07", "E09"),
-    claim("actualIdentity", "jaehyeon", "E09"),
-    claim("protectionMotive", "protect-jaehyeon", "E01", "E03", "E04"),
+    claim("actualIdentity", "seonwoo", "E09"),
+    claim("protectionMotive", "protect-seonwoo", "E01", "E03", "E04"),
 ]
 
 
@@ -126,7 +126,7 @@ def test_true_needs_all_seven_claims_and_alternative_motive_basis(investigated, 
 
 def test_culprit_only_is_incomplete(investigated, submit):
     """범인 이름만 맞히면 실패다."""
-    verdict = submit([claim("culprit", "harin", "E11", "E12", "E05")])["verdict"]
+    verdict = submit([claim("culprit", "haewon", "E11", "E12", "E05")])["verdict"]
     assert verdict["ending"] == "incomplete"
     assert verdict["caseSolved"] is False
     assert verdict["claims"][0]["status"] == "proven"
@@ -135,7 +135,7 @@ def test_culprit_only_is_incomplete(investigated, submit):
 def test_irrelevant_owned_evidence_does_not_prove(investigated, submit):
     """보유한 증거라도 주장과 무관하면 근거 부족이다."""
     claims = copy.deepcopy(TRUE_CLAIMS[:4])
-    claims[0] = claim("culprit", "harin", "E01", "E02", "E03")
+    claims[0] = claim("culprit", "haewon", "E01", "E02", "E03")
     verdict = submit(claims)["verdict"]
     assert verdict["ending"] == "incomplete"
     assert verdict["claims"][0]["status"] == "unproven"
@@ -146,7 +146,7 @@ def test_irrelevant_owned_evidence_does_not_prove(investigated, submit):
 def test_missing_required_evidence_in_combination_is_unproven(investigated, submit):
     """E05가 빠진 기록 조합은 현재 사건을 입증하지 못한다."""
     claims = copy.deepcopy(TRUE_CLAIMS[:4])
-    claims[0] = claim("culprit", "harin", "E11", "E12")
+    claims[0] = claim("culprit", "haewon", "E11", "E12")
     assert submit(claims)["verdict"]["ending"] == "incomplete"
 
 
@@ -164,9 +164,9 @@ def test_extra_basis_beyond_combination_is_allowed(investigated, submit):
     assert submit(claims)["verdict"]["ending"] == "normal"
 
 
-def test_dohyeon_as_culprit_is_bad_even_with_other_claims_proven(investigated, submit):
+def test_taeseok_as_culprit_is_bad_even_with_other_claims_proven(investigated, submit):
     claims = copy.deepcopy(TRUE_CLAIMS)
-    claims[0] = claim("culprit", "dohyeon", "E01")
+    claims[0] = claim("culprit", "taeseok", "E01")
     verdict = submit(claims)["verdict"]
     assert verdict["ending"] == "bad"
     assert verdict["caseSolved"] is False
@@ -217,15 +217,21 @@ def test_old_snapshot_without_notebook_fields_still_loads(case):
     "claims",
     [
         "culprit",
-        [claim("culprit", "harin"), claim("culprit", "dohyeon")],
+        [claim("culprit", "haewon"), claim("culprit", "taeseok")],
         [{"claimType": "weapon", "valueId": "knife", "basisRefs": []}],
-        [{"claimType": "culprit", "valueId": "harin"}],
-        [{"claimType": "culprit", "valueId": "harin", "basisRefs": ref("E01", "E01")}],
-        [{"claimType": "culprit", "valueId": "harin", "basisRefs": [{"type": "rumor", "id": "x"}]}],
-        [claim("culprit", "harin")] * 8,
-        [{"claimType": ["culprit"], "valueId": "harin", "basisRefs": ref("E01")}],
-        [{"claimType": {"culprit": 1}, "valueId": "harin", "basisRefs": ref("E01")}],
-        [{"claimType": "culprit", "valueId": "harin", "basisRefs": [{"type": [], "id": "E01"}]}],
+        [{"claimType": "culprit", "valueId": "haewon"}],
+        [{"claimType": "culprit", "valueId": "haewon", "basisRefs": ref("E01", "E01")}],
+        [
+            {
+                "claimType": "culprit",
+                "valueId": "haewon",
+                "basisRefs": [{"type": "rumor", "id": "x"}],
+            }
+        ],
+        [claim("culprit", "haewon")] * 8,
+        [{"claimType": ["culprit"], "valueId": "haewon", "basisRefs": ref("E01")}],
+        [{"claimType": {"culprit": 1}, "valueId": "haewon", "basisRefs": ref("E01")}],
+        [{"claimType": "culprit", "valueId": "haewon", "basisRefs": [{"type": [], "id": "E01"}]}],
     ],
 )
 def test_malformed_deduction_is_invalid_request(session, claims):
@@ -244,7 +250,7 @@ def test_judge_ignores_unknown_statement_refs_for_proof(case):
     claims = [
         {
             "claimType": "culprit",
-            "valueId": "harin",
+            "valueId": "haewon",
             "basisRefs": [{"type": "statement", "id": "ev-9"}],
         }
     ]

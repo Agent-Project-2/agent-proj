@@ -11,9 +11,9 @@ from agent.app.npc.relationships import RelationshipSignalKind, VerifiedRelation
 from agent.app.npc.state import NpcSession
 
 SESSION = "joint-demo"
-CASE_VERSION = "case-01-draft-1"
-SENDER = NpcPrincipal(SESSION, "harin")
-RECIPIENT = NpcPrincipal(SESSION, "jaehyeon")
+CASE_VERSION = "case-01-draft-2"
+SENDER = NpcPrincipal(SESSION, "haewon")
+RECIPIENT = NpcPrincipal(SESSION, "seonwoo")
 SOURCE = {"type": "evidence", "id": "E04"}
 
 
@@ -141,9 +141,9 @@ def test_memory_returns_owner_projection_and_no_secret_even_after_mutating_resul
     assert rows and all(row["ownerNpcId"] == SENDER.npc_id for row in rows)
     assert rows == session.query_memories(SENDER, session_id=SESSION, npc_id=SENDER.npc_id)
     serialized = json.dumps(rows, ensure_ascii=False)
-    assert "secrets" not in serialized and "account-jaehyeon" not in serialized
+    assert "secrets" not in serialized and "account-seonwoo" not in serialized
     assert all(
-        row["originSourceRef"]["id"].startswith("account-harin-")
+        row["originSourceRef"]["id"].startswith("account-haewon-")
         for row in rows
         if row["originSourceRef"]["type"] == "case_record"
     )
@@ -175,12 +175,12 @@ def test_memory_returns_empty_list_when_owner_has_no_visible_records(contracts, 
 @pytest.mark.parametrize(
     ("principal", "target", "session_id", "code"),
     [
-        (SENDER, "jaehyeon", SESSION, "FORBIDDEN"),
+        (SENDER, "seonwoo", SESSION, "FORBIDDEN"),
         (SENDER, "missing", SESSION, "FORBIDDEN"),
-        (SENDER, "harin", "other", "SESSION_MISMATCH"),
-        (NpcPrincipal("other", "harin"), "harin", SESSION, "SESSION_MISMATCH"),
-        (NpcPrincipal(SESSION, "investigator"), "harin", SESSION, "FORBIDDEN"),
-        (None, "harin", SESSION, "FORBIDDEN"),
+        (SENDER, "haewon", "other", "SESSION_MISMATCH"),
+        (NpcPrincipal("other", "haewon"), "haewon", SESSION, "SESSION_MISMATCH"),
+        (NpcPrincipal(SESSION, "investigator"), "haewon", SESSION, "FORBIDDEN"),
+        (None, "haewon", SESSION, "FORBIDDEN"),
     ],
 )
 def test_memory_denies_other_owners_sessions_and_non_npcs(
@@ -197,22 +197,22 @@ def test_relationship_returns_only_the_authenticated_direction(tools):
     forward = relationship(tools, SENDER, RECIPIENT.npc_id)["value"]["relationship"]
     reverse = relationship(tools, RECIPIENT, SENDER.npc_id)["value"]["relationship"]
     assert (forward["fromNpcId"], forward["toActorId"], forward["trust"]) == (
-        "harin",
-        "jaehyeon",
+        "haewon",
+        "seonwoo",
         84,
     )
     assert (reverse["fromNpcId"], reverse["toActorId"], reverse["trust"]) == (
-        "jaehyeon",
-        "harin",
+        "seonwoo",
+        "haewon",
         61,
     )
     assert relationship(tools, SENDER, "missing")["error"]["code"] == "FORBIDDEN"
-    assert relationship(tools, NpcPrincipal("other", "harin"), "jaehyeon")["error"]["code"] == (
+    assert relationship(tools, NpcPrincipal("other", "haewon"), "seonwoo")["error"]["code"] == (
         "SESSION_MISMATCH"
     )
     spoof = {
         "name": "get_relationship",
-        "arguments": {"sessionId": SESSION, "targetActorId": "harin", "fromNpcId": "jaehyeon"},
+        "arguments": {"sessionId": SESSION, "targetActorId": "haewon", "fromNpcId": "seonwoo"},
     }
     assert tools.call_npc_tool(SENDER, spoof)["outcome"]["error"]["code"] == "INVALID_REQUEST"
 
@@ -220,7 +220,7 @@ def test_relationship_returns_only_the_authenticated_direction(tools):
 @pytest.mark.parametrize(
     "unexpected",
     [
-        {"senderNpcId": "jaehyeon"},
+        {"senderNpcId": "seonwoo"},
         {"summary": "모델이 작성한 문장"},
         {"visibility": {"kind": "public"}},
         {"eventId": "forged"},
@@ -242,7 +242,7 @@ def test_message_rejects_untrusted_fields_and_invalid_versions(tools, example, h
     ("principal", "field", "new_value"),
     [
         (SENDER, "causationEventId", "other-event"),
-        (SENDER, "recipientNpcId", "seoyun"),
+        (SENDER, "recipientNpcId", "yeojin"),
         (SENDER, "sourceRef", {"type": "evidence", "id": "E09"}),
         (SENDER, "fragmentId", "other-fragment"),
         (RECIPIENT, "causationEventId", "ev-player-e04"),
@@ -279,7 +279,7 @@ def test_share_rejects_private_source_even_if_host_projects_its_candidate(sessio
     [
         (None, SESSION, "FORBIDDEN"),
         (NpcPrincipal(SESSION, "investigator"), SESSION, "FORBIDDEN"),
-        (NpcPrincipal("other", "harin"), SESSION, "SESSION_MISMATCH"),
+        (NpcPrincipal("other", "haewon"), SESSION, "SESSION_MISMATCH"),
         (SENDER, "other", "SESSION_MISMATCH"),
     ],
 )
@@ -321,8 +321,8 @@ def test_receipt_waits_for_event_and_replay_keeps_original_approval(tools, sessi
     assert row["originSourceRef"] == SOURCE and row["sourceActorId"] == SENDER.npc_id
     assert row["visibility"] == {"kind": "npc", "npcIds": [RECIPIENT.npc_id]}
     assert row not in memories(tools, SENDER)
-    assert relationship(tools, RECIPIENT, "harin")["value"]["relationship"]["trust"] == 65
-    assert relationship(tools, SENDER, "jaehyeon")["value"]["relationship"]["trust"] == 84
+    assert relationship(tools, RECIPIENT, "haewon")["value"]["relationship"]["trust"] == 65
+    assert relationship(tools, SENDER, "seonwoo")["value"]["relationship"]["trust"] == 84
 
     replayed = receipt(tools, SENDER, call)
     assert replayed["replayed"] and replayed["eventId"] == event["eventId"]
@@ -352,7 +352,7 @@ def test_concurrent_retries_preserve_one_server_event_and_one_local_update(tools
     assert {value["eventId"] for value in receipts} == {event["eventId"]}
     assert sum(not value["replayed"] for value in receipts) == 1
     assert sum(applied) == 1
-    assert relationship(tools, RECIPIENT, "harin")["value"]["relationship"]["trust"] == 65
+    assert relationship(tools, RECIPIENT, "haewon")["value"]["relationship"]["trust"] == 65
 
 
 def test_restore_deduplicates_events_and_rejects_cross_session_delivery(
@@ -369,8 +369,8 @@ def test_restore_deduplicates_events_and_rejects_cross_session_delivery(
     assert not restored_tools.apply_approved_share(event, relationship_signals=[signal])
     assert restored.snapshot() == snapshot
     assert memories(restored_tools, RECIPIENT) == memories(tools, RECIPIENT)
-    assert relationship(restored_tools, RECIPIENT, "harin") == relationship(
-        tools, RECIPIENT, "harin"
+    assert relationship(restored_tools, RECIPIENT, "haewon") == relationship(
+        tools, RECIPIENT, "haewon"
     )
     tampered = deepcopy(event)
     tampered["payload"]["summary"] = "위조된 내용"
@@ -381,8 +381,8 @@ def test_restore_deduplicates_events_and_rejects_cross_session_delivery(
     duplicate = {**deepcopy(event), "eventId": "ev-duplicate", "sequence": event["sequence"] + 1}
     assert not restored_tools.apply_approved_share(duplicate, relationship_signals=[signal])
     assert memories(restored_tools, RECIPIENT) == memories(tools, RECIPIENT)
-    assert relationship(restored_tools, RECIPIENT, "harin") == relationship(
-        tools, RECIPIENT, "harin"
+    assert relationship(restored_tools, RECIPIENT, "haewon") == relationship(
+        tools, RECIPIENT, "haewon"
     )
     assert restored.snapshot()["lastSequence"] == duplicate["sequence"]
 
@@ -393,13 +393,13 @@ def test_restore_deduplicates_events_and_rejects_cross_session_delivery(
     assert error.value.code == "SESSION_MISMATCH"
     new_recipient = NpcPrincipal("new-session", RECIPIENT.npc_id)
     assert all(memory["receivedEventId"] is None for memory in memories(new_tools, new_recipient))
-    assert relationship(new_tools, new_recipient, "harin")["value"]["relationship"]["trust"] == 61
+    assert relationship(new_tools, new_recipient, "haewon")["value"]["relationship"]["trust"] == 61
     assert new.snapshot()["entries"] == []
 
 
 def test_distinct_fragments_and_cycle_use_existing_state_rules(tools, example):
     first = deepcopy(example["approvedEvent"])
-    first["payload"]["visibility"]["npcIds"] = ["harin", "jaehyeon", "seoyun"]
+    first["payload"]["visibility"]["npcIds"] = ["haewon", "seonwoo", "yeojin"]
     assert tools.apply_approved_share(first)
     distinct = {**deepcopy(first), "eventId": "ev-fragment-2", "sequence": first["sequence"] + 1}
     distinct["payload"]["fragmentId"] = "another-fragment"
@@ -410,7 +410,7 @@ def test_distinct_fragments_and_cycle_use_existing_state_rules(tools, example):
         "sequence": distinct["sequence"] + 1,
         "causationEventId": first["eventId"],
     }
-    cycle["payload"].update(senderNpcId="jaehyeon", recipientNpcId="harin")
+    cycle["payload"].update(senderNpcId="seonwoo", recipientNpcId="haewon")
     assert not tools.apply_approved_share(cycle)
     assert not any(row["originSourceRef"] == SOURCE for row in memories(tools, SENDER))
     assert sum(row["originSourceRef"] == SOURCE for row in memories(tools, RECIPIENT)) == 2
