@@ -19,11 +19,24 @@
 - 최종 추리(#15)는 세션마다 한 번 판정한다. 판정은 deduction 모듈의 고정 규칙으로만 정한다.
 - 수첩 기록과 판정은 상태 버전을 올리지만 공개 이벤트 목록에는 넣지 않는다. 계약 PublicSession의
   이벤트 종류에 아직 없기 때문이다(서버·계약 차이 2-7).
+- 서버 이벤트(#61 4절)는 계약 `GameEvent`로 따로 쌓는다. 세션마다 1부터 증가하는 `sequence`,
+  순번과 분리된 무작위 `eventId`(`ev-` + 16진수 12자리), 원인 요청·이벤트, UTC `recordedAt`을 둔다.
+  공개 요약(`events`)의 `eventId`는 같은 행동의 서버 이벤트 ID와 같다. 공개 `stateVersion`은 조사관에게
+  보이는 상태가 바뀔 때만 오르고 이벤트 순번과 별개다.
+- 서버 이벤트는 #78 확정 계약의 `actorId`·`locationId`·`visibility`·`summary`를 갖는다. 공개 범위는
+  열람 권한에 따라 정한다. 이동·조사는 그 장소에 있는 NPC(없으면 조사관만), 면담 발화·증거 제시·면담
+  종료는 면담 상대 NPC만, 증거 획득·판정은 조사관만 본다. 같은 장소의 다른 NPC에게 질문 내용이나 제시한
+  증거 ID를 넘기지 않는다. 조사관은 자신이 행동 주체인 이벤트를 항상 본다.
+- 브라우저 공개 요약(`events`)은 계약 `PublicEventSummary`의 여섯 필드만 둔다(#61 4-2).
+- 커서 조회(`event_page`)는 #61 4-3대로 조회 주체가 볼 수 있는 이벤트만 순번 순서로 돌려준다.
+  서버와 NPC 상태 호스트 사이에서만 쓰며 브라우저와 NPC MCP 도구에는 내보내지 않는다. 전송 연결은 #16이다.
 """
 
 import copy
 import json
 import re
+import secrets
+from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
 
 from app.game.case_data import CLAIM_TYPES, CaseDefinition
@@ -33,8 +46,44 @@ from app.game.schedule import placement_at
 # 2: 요청 기록(receipts)을 행동 주체별로 나누고 요청 경로(operation)를 남긴다(서버·계약 차이 1-2).
 # 형식 1 저장본은 변환하지 않고 거부한다. 양측 모두 보존할 저장본이 없어 #76에서 합의했다(#61 5-4).
 # 거부된 저장본은 지우지 않고, 그 쿠키로 접속하면 새 세션을 시작한다.
-SNAPSHOT_VERSION = 2
+# 3: 서버 이벤트 기록(serverEvents)과 무작위 eventId를 저장한다(#61 4절). 형식 2 이하는 거부한다.
+#    #61 5-1 합의는 v2에 이벤트 필드까지 넣는 안이었지만, PR #69가 이벤트 없이 v2를 먼저 배포해 같은
+#    번호에 두 형식이 생기지 않도록 3으로 올렸다. v2 저장본 거부는 A 확인 대기다(#104 리뷰).
+SNAPSHOT_VERSION = 3
 INVESTIGATOR = "investigator"
+# 서버가 스스로 만든 이벤트(도착 때 인계받은 초기 증거)의 행동 주체.
+SERVER_ACTOR = "server"
+# 공개 세션의 계약 버전(#61 6절, core.schema `ContractVersion`). 있으면 공개 요약은 PublicEventSummary다.
+CONTRACT_VERSION = 1
+# 내부 이벤트 종류 → 계약 PublicEventSummary.type
+PUBLIC_EVENT_TYPES = {
+    "arrival": "arrival",
+    "travel": "travelled",
+    "inspect": "inspected",
+    "statement": "interview_turn",
+    "end_interview": "interview_ended",
+}
+# NPC에게 넘기는 조사관 면담 행동 요약. 질문 본문과 증거 ID는 payload에만 두고 면담 상대만 본다.
+INTERVIEW_SUMMARIES = {
+    "question": "조사관이 {name}에게 질문했다.",
+    "persuade": "조사관이 {name}{eul} 설득했다.",
+    "promise": "조사관이 {name}에게 약속했다.",
+    "present_evidence": "조사관이 {name}에게 증거를 제시했다.",
+    "end_interview": "조사관이 {name}{gwa}의 면담을 마쳤다.",
+}
+
+
+def _has_final_consonant(word: str) -> bool:
+    """마지막 글자가 받침 있는 한글이면 True. 조사(을/를, 과/와) 선택에 쓴다."""
+    last = word[-1] if word else ""
+    return "가" <= last <= "힣" and (ord(last) - ord("가")) % 28 != 0
+
+
+def _particles(word: str) -> dict[str, str]:
+    final = _has_final_consonant(word)
+    return {"name": word, "eul": "을" if final else "를", "gwa": "과" if final else "와"}
+
+
 # 요청 기록의 작업 이름(operation). HTTP 행동은 `action:<type>`, MCP 도구는 `tool:<이름>`이다.
 # 같은 주체가 같은 ID를 HTTP와 MCP에 섞어 쓰면 입력이 같아도 REQUEST_CONFLICT다(#61 2절, #5 A 의견).
 HTTP_NOTEBOOK_OPERATION = "http:notebook"
@@ -72,6 +121,27 @@ RECORD_BASIS_MESSAGE = "이 수사에서 확보한 근거만 수첩에 연결할
 VERDICT_DONE_MESSAGE = "이미 최종 보고서를 제출했습니다. 새 조사를 시작해 주세요."
 
 Responder = Callable[[dict[str, Any]], str]
+
+DEFAULT_PAGE_LIMIT = 50
+MAX_PAGE_LIMIT = 200
+
+
+def new_event_id(session_id: str, sequence: int) -> str:
+    """서버 이벤트 ID. 순번과 분리된 무작위 값이다. 테스트는 결정적인 함수로 바꿔 끼운다."""
+    return "ev-" + secrets.token_hex(6)
+
+
+def utc_now() -> str:
+    """이벤트 기록 시각. UTC ISO 8601, 밀리초, `Z` 표기."""
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+class CursorError(ValueError):
+    """커서 조회 요청 오류. code는 계약 오류 코드다."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
 
 
 class SnapshotError(ValueError):
@@ -189,14 +259,23 @@ class GameSession:
                 "inspected": [],
                 "interviews": {},
                 "events": [],
+                "serverEvents": [],
                 "receipts": {INVESTIGATOR: {}},
                 "records": [],
                 "verdict": None,
             },
         )
+        # 도착은 서버가 만든 사건이다. 계약에 도착 이벤트 종류가 없어, 첫 초기 증거 획득 이벤트가
+        # 도착 공개 요약과 같은 ID를 쓴다. 초기 증거의 획득 이벤트는 모두 이 도착을 가리킨다.
         arrival = session._log("arrival", case.arrival_source_id, case.arrival_text, None)
-        for evidence_id in case.initial_evidence:
-            session._acquire(evidence_id, arrival, "dispatch")
+        for index, evidence_id in enumerate(case.initial_evidence):
+            session._acquire(
+                evidence_id,
+                arrival,
+                "dispatch",
+                request_id=None,
+                event_id=arrival["eventId"] if index == 0 else None,
+            )
         return session
 
     def to_snapshot(self) -> dict[str, Any]:
@@ -382,7 +461,7 @@ class GameSession:
         if arguments["sessionId"] != self.session_id:
             raise RecordRequestError("SESSION_MISMATCH")
         causation = arguments["causationEventId"]
-        if not any(event["eventId"] == causation for event in self._state["events"]):
+        if causation not in self._visible_event_ids(INVESTIGATOR):
             raise RecordRequestError("INVALID_REQUEST")
         normalized = {
             "kind": record["kind"],
@@ -510,6 +589,7 @@ class GameSession:
                 "evidence": list(self._state["evidence"].values()),
                 "interviews": self._state["interviews"],
                 "events": self._state["events"],
+                "contractVersion": CONTRACT_VERSION,
             }
         )
 
@@ -587,14 +667,14 @@ class GameSession:
     ) -> dict[str, Any]:
         kind = action["type"]
         if kind == "submit_deduction":
-            return self._deduce(action["claims"])
+            return self._deduce(action["claims"], request_id)
         if kind == "travel":
             return self._travel(action["locationId"], request_id)
         if kind == "inspect":
             return self._inspect(action["objectId"], request_id)
         return self._interview(action, request_id, responder)
 
-    def _deduce(self, claims: list[dict[str, Any]]) -> dict[str, Any]:
+    def _deduce(self, claims: list[dict[str, Any]], request_id: str) -> dict[str, Any]:
         """최종 추리를 한 번 판정한다. 확보하지 않은 근거가 하나라도 있으면 판정 전에 거절한다."""
         if self._state["verdict"] is not None:
             return _rejected("UNAVAILABLE", VERDICT_DONE_MESSAGE)
@@ -612,6 +692,13 @@ class GameSession:
         }
         self._state["verdict"] = {**verdict, "gameMinute": self.game_minute}
         self._state["stateVersion"] += 1
+        self._emit(
+            "deduction_decided",
+            {"verdictId": verdict["verdictId"]},
+            request_id,
+            visibility={"kind": "investigator"},
+            summary="조사관이 최종 보고서를 제출했다.",
+        )
         ending = self.case.deduction.endings[verdict["ending"]]
         return {
             "status": "accepted",
@@ -626,7 +713,16 @@ class GameSession:
             return {"status": "accepted", "message": "이미 이 장소에 있습니다."}
         self._state["locationId"] = location_id
         self._advance("travel")
-        event = self._log("travel", location_id, f"{destination['name']}에 도착했다.", request_id)
+        text = f"{destination['name']}에 도착했다."
+        event = self._log(
+            "travel",
+            location_id,
+            text,
+            request_id,
+            {"type": "travel", "locationId": location_id},
+            summary=f"조사관이 {destination['name']}에 도착했다.",
+            visibility=self._observers(location_id),
+        )
         return {"status": "accepted", "eventId": event["eventId"], "message": event["text"]}
 
     def _inspect(self, object_id: str, request_id: str) -> dict[str, Any]:
@@ -657,9 +753,18 @@ class GameSession:
         new_evidence = evidence_id is not None and evidence_id not in self._state["evidence"]
         if new_evidence:
             text += f" · {self.case.evidence[evidence_id]['title']} 확보"
-        event = self._log("inspect", object_id, text, request_id)
+        # 같은 장소 NPC가 보는 요약에는 증거 확보 여부를 넣지 않는다. 확보는 조사관만 보는 별도 이벤트다.
+        event = self._log(
+            "inspect",
+            object_id,
+            text,
+            request_id,
+            {"type": "inspect", "objectId": object_id},
+            summary="조사관이 {name}{eul} 살펴봤다.".format(**_particles(target["label"])),
+            visibility=self._observers(self.location_id),
+        )
         if new_evidence:
-            self._acquire(evidence_id, event, target["method"])
+            self._acquire(evidence_id, event, target["method"], request_id=request_id)
         return {**result, "eventId": event["eventId"]}
 
     def _interview(
@@ -673,7 +778,15 @@ class GameSession:
             return _rejected("NOT_HERE")
         if action["type"] == "end_interview":
             self._advance("end_interview")
-            event = self._log("end_interview", npc.id, f"{npc.name} 면담 종료", request_id)
+            event = self._log(
+                "end_interview",
+                npc.id,
+                f"{npc.name} 면담 종료",
+                request_id,
+                action,
+                summary=INTERVIEW_SUMMARIES["end_interview"].format(**_particles(npc.name)),
+                visibility={"kind": "npc", "npcIds": [npc.id]},
+            )
             return {"status": "accepted", "eventId": event["eventId"], "message": event["text"]}
 
         presented = evidence.get(action.get("evidenceId"))
@@ -711,7 +824,17 @@ class GameSession:
 
         self._advance("interview")
         label = " · 증거 제시" if action["type"] == "present_evidence" else " · 면담 기록"
-        event = self._log("statement", npc.id, npc.name + label, request_id)
+        # 진술 본문은 StatementRecord 확정(서버·계약 차이 2-6) 전이라 서버 이벤트에 넣지 않는다.
+        # 질문 본문·제시한 증거 ID는 면담 상대만 본다. 같은 장소의 다른 NPC에게는 넘기지 않는다.
+        event = self._log(
+            "statement",
+            npc.id,
+            npc.name + label,
+            request_id,
+            action,
+            summary=INTERVIEW_SUMMARIES[action["type"]].format(**_particles(npc.name)),
+            visibility={"kind": "npc", "npcIds": [npc.id]},
+        )
         self._state["interviews"].setdefault(npc.id, []).append(
             {
                 "eventId": event["eventId"],
@@ -736,22 +859,166 @@ class GameSession:
     def _advance(self, cost_key: str) -> None:
         self._state["gameMinute"] += self.case.time_costs[cost_key]
 
-    def _log(self, kind: str, source_id: str, text: str, request_id: str | None) -> dict[str, Any]:
-        events = self._state["events"]
+    def _log(
+        self,
+        kind: str,
+        source_id: str,
+        text: str,
+        request_id: str | None,
+        action: Mapping[str, Any] | None = None,
+        *,
+        summary: str | None = None,
+        visibility: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """공개 요약을 남기고 상태 버전을 올린다. 조사관 행동이면 같은 ID의 서버 이벤트도 남긴다.
+
+        공개 요약(`text`)은 조사관 화면용이고, 서버 이벤트의 `summary`는 `visibility`의 주체가 보는 문장이다.
+        """
+        if action is not None:
+            applied = self._emit(
+                "player_action_applied",
+                {"action": dict(action)},
+                request_id,
+                visibility=visibility or {"kind": "investigator"},
+                summary=summary or text,
+            )
+            event_id = applied["eventId"]
+        else:
+            event_id = self._allocate_event_id(len(self._state["serverEvents"]) + 1)
         event = {
-            "eventId": f"ev-{len(events) + 1}",
-            "requestId": request_id,
-            "type": kind,
-            "locationId": self.location_id,
+            "eventId": event_id,
+            "type": PUBLIC_EVENT_TYPES[kind],
             "gameMinute": self.game_minute,
+            "locationId": self.location_id,
             "sourceId": source_id,
             "text": text,
         }
-        events.append(event)
+        self._state["events"].append(event)
         self._state["stateVersion"] += 1
         return event
 
-    def _acquire(self, evidence_id: str, event: Mapping[str, Any], method: str) -> None:
+    def _observers(self, location_id: str) -> dict[str, Any]:
+        """장소의 행동을 볼 수 있는 범위. 그 장소에 있는 NPC, 없으면 조사관만(#61 7절 관찰 범위)."""
+        present = [
+            npc_id
+            for npc_id, placement in self.resident_placements().items()
+            if placement["locationId"] == location_id
+        ]
+        return {"kind": "npc", "npcIds": present} if present else {"kind": "investigator"}
+
+    def _allocate_event_id(self, sequence: int) -> str:
+        used = {event["eventId"] for event in self._state["serverEvents"]}
+        used.update(event["eventId"] for event in self._state["events"])
+        while True:
+            event_id = new_event_id(self.session_id, sequence)
+            if event_id not in used:
+                return event_id
+
+    def _emit(
+        self,
+        kind: str,
+        payload: Mapping[str, Any],
+        request_id: str | None,
+        *,
+        visibility: Mapping[str, Any],
+        summary: str,
+        actor_id: str = INVESTIGATOR,
+        causation_event_id: str | None = None,
+        event_id: str | None = None,
+    ) -> dict[str, Any]:
+        """계약 GameEvent를 서버 이벤트 기록에 더한다. 공개 상태 버전은 바꾸지 않는다."""
+        sequence = len(self._state["serverEvents"]) + 1
+        event = {
+            "eventId": event_id or self._allocate_event_id(sequence),
+            "sequence": sequence,
+            "sessionId": self.session_id,
+            "type": kind,
+            "actorId": actor_id,
+            "requestId": request_id,
+            "causationEventId": causation_event_id,
+            "locationId": self.location_id,
+            "gameMinute": self.game_minute,
+            "recordedAt": utc_now(),
+            "visibility": copy.deepcopy(dict(visibility)),
+            "payload": copy.deepcopy(dict(payload)),
+            "summary": summary,
+        }
+        self._state["serverEvents"].append(event)
+        return event
+
+    @staticmethod
+    def _can_view(event: Mapping[str, Any], viewer: str) -> bool:
+        """조회 주체가 이벤트를 볼 수 있는지. 조사관은 자신이 행동 주체인 이벤트도 본다."""
+        visibility = event["visibility"]
+        kind = visibility["kind"]
+        if kind == "public":
+            return True
+        if viewer == INVESTIGATOR:
+            return kind == "investigator" or event["actorId"] == INVESTIGATOR
+        return kind == "npc" and viewer in visibility["npcIds"]
+
+    def _visible_event_ids(self, viewer: str) -> set[str]:
+        ids = {
+            event["eventId"]
+            for event in self._state["serverEvents"]
+            if self._can_view(event, viewer)
+        }
+        if viewer == INVESTIGATOR:
+            ids.update(event["eventId"] for event in self._state["events"])
+        return ids
+
+    # ---------- 이벤트 커서(#61 4-3) ----------
+
+    @property
+    def latest_sequence(self) -> int:
+        return len(self._state["serverEvents"])
+
+    def event_page(
+        self, viewer: str, after_sequence: Any, limit: Any = DEFAULT_PAGE_LIMIT
+    ) -> dict[str, Any]:
+        """viewer(조사관 또는 NPC ID)가 볼 수 있는 서버 이벤트를 afterSequence 다음부터 돌려준다.
+
+        걸러진 이벤트도 검사한 것으로 보아 `scannedThroughSequence`가 전진한다. 페이지가 limit에 차면
+        마지막으로 돌려준 이벤트에서 멈춘다. 소비자는 `scannedThroughSequence`를 다음 커서로 쓴다.
+        """
+        if viewer != INVESTIGATOR and self.case.resident(viewer) is None:
+            raise CursorError("FORBIDDEN")
+        for value, low, high in ((after_sequence, 0, None), (limit, 1, MAX_PAGE_LIMIT)):
+            if (
+                not isinstance(value, int)
+                or isinstance(value, bool)
+                or value < low
+                or (high is not None and value > high)
+            ):
+                raise CursorError("INVALID_REQUEST")
+        latest = self.latest_sequence
+        if after_sequence > latest:
+            raise CursorError("STALE_STATE")
+        events: list[dict[str, Any]] = []
+        scanned = after_sequence
+        for event in self._state["serverEvents"][after_sequence:]:
+            if len(events) == limit:
+                break
+            scanned = event["sequence"]
+            if self._can_view(event, viewer):
+                events.append(copy.deepcopy(event))
+        return {
+            "events": events,
+            "lastDeliveredSequence": events[-1]["sequence"] if events else None,
+            "scannedThroughSequence": scanned,
+            "hasMore": scanned < latest,
+            "latestSequence": latest,
+        }
+
+    def _acquire(
+        self,
+        evidence_id: str,
+        event: Mapping[str, Any],
+        method: str,
+        request_id: str | None,
+        event_id: str | None = None,
+    ) -> None:
+        """증거를 확보하고 원인 이벤트(event)를 가리키는 evidence_acquired 서버 이벤트를 남긴다."""
         if evidence_id in self._state["evidence"]:
             return
         view = self.case.evidence[evidence_id]
@@ -770,3 +1037,18 @@ class GameSession:
                 "method": method,
             },
         }
+        # 도착의 첫 초기 증거는 도착 요약과 같은 ID를 쓰므로 원인 이벤트가 없다.
+        causation = None if event_id == event["eventId"] else event["eventId"]
+        self._emit(
+            "evidence_acquired",
+            {
+                "evidenceId": evidence_id,
+                "acquisition": self._state["evidence"][evidence_id]["acquired"],
+            },
+            request_id,
+            visibility={"kind": "investigator"},
+            summary=f"{view['title']} 확보",
+            actor_id=INVESTIGATOR if request_id is not None else SERVER_ACTOR,
+            causation_event_id=causation,
+            event_id=event_id,
+        )

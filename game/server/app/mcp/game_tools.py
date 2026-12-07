@@ -23,6 +23,7 @@ from typing import Any
 
 from app.game.schedule import placement_at
 from app.game.session import (
+    CONTRACT_VERSION,
     ERROR_MESSAGES,
     INVESTIGATOR,
     GameSession,
@@ -31,8 +32,6 @@ from app.game.session import (
     is_id,
 )
 
-# 공통 계약 버전(#78 확정 계약). 호출 측은 값이 없거나 다르면 결과를 쓰지 않는다.
-CONTRACT_VERSION = 1
 TOOL_ARGUMENTS = {
     "get_world_state": ({"sessionId"}, set()),
     "get_accessible_evidence": ({"sessionId"}, {"evidenceId"}),

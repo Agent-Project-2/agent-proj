@@ -1,0 +1,256 @@
+{
+  "description": "서버와 NPC 상태 호스트 사이의 서버 이벤트 커서 조회 예시(#61 4-3). 브라우저와 NPC MCP 도구에는 내보내지 않는다. viewer는 조회 주체(조사관 또는 NPC ID)이며 전송 문맥에서 인증한다. 전송 방식은 #16에서 정한다. 이벤트 ID와 기록 시각은 회귀 비교를 위해 고정한 값이고 실제 서버는 무작위 ID와 현재 UTC 시각을 쓴다.",
+  "caseId": "case-01",
+  "caseVersion": "case-01-draft-2",
+  "sessionId": "cursor-demo",
+  "responderReply": "어제는 가게 문을 일찍 닫았어요.",
+  "setup": [
+    {
+      "sessionId": "cursor-demo",
+      "requestId": "r-1",
+      "action": {
+        "type": "inspect",
+        "objectId": "poster"
+      }
+    },
+    {
+      "sessionId": "cursor-demo",
+      "requestId": "r-2",
+      "action": {
+        "type": "travel",
+        "locationId": "cafe"
+      }
+    },
+    {
+      "sessionId": "cursor-demo",
+      "requestId": "r-3",
+      "action": {
+        "type": "question",
+        "npcId": "haewon",
+        "text": "어제 저녁에 어디 계셨나요?"
+      }
+    },
+    {
+      "sessionId": "cursor-demo",
+      "requestId": "r-4",
+      "action": {
+        "type": "end_interview",
+        "npcId": "haewon"
+      }
+    },
+    {
+      "sessionId": "cursor-demo",
+      "requestId": "r-5",
+      "action": {
+        "type": "travel",
+        "locationId": "office"
+      }
+    },
+    {
+      "sessionId": "cursor-demo",
+      "requestId": "r-6",
+      "action": {
+        "type": "inspect",
+        "objectId": "scene-report"
+      }
+    }
+  ],
+  "queries": [
+    {
+      "name": "주민이 볼 수 있는 이벤트만 받는다(한 페이지가 limit에 참)",
+      "viewer": "haewon",
+      "afterSequence": 0,
+      "limit": 2,
+      "response": {
+        "events": [
+          {
+            "eventId": "ev-61e6c10aacf1",
+            "sequence": 3,
+            "sessionId": "cursor-demo",
+            "type": "player_action_applied",
+            "actorId": "investigator",
+            "requestId": "r-2",
+            "causationEventId": null,
+            "locationId": "cafe",
+            "gameMinute": 848,
+            "recordedAt": "2026-12-06T05:00:00.000Z",
+            "visibility": {
+              "kind": "npc",
+              "npcIds": ["haewon"]
+            },
+            "payload": {
+              "action": {
+                "type": "travel",
+                "locationId": "cafe"
+              }
+            },
+            "summary": "조사관이 해원의 카페에 도착했다."
+          },
+          {
+            "eventId": "ev-447aa8369258",
+            "sequence": 4,
+            "sessionId": "cursor-demo",
+            "type": "player_action_applied",
+            "actorId": "investigator",
+            "requestId": "r-3",
+            "causationEventId": null,
+            "locationId": "cafe",
+            "gameMinute": 850,
+            "recordedAt": "2026-12-06T05:00:00.000Z",
+            "visibility": {
+              "kind": "npc",
+              "npcIds": ["haewon"]
+            },
+            "payload": {
+              "action": {
+                "type": "question",
+                "npcId": "haewon",
+                "text": "어제 저녁에 어디 계셨나요?"
+              }
+            },
+            "summary": "조사관이 윤해원에게 질문했다."
+          }
+        ],
+        "lastDeliveredSequence": 4,
+        "scannedThroughSequence": 4,
+        "hasMore": true,
+        "latestSequence": 8
+      }
+    },
+    {
+      "name": "저장한 scannedThroughSequence로 이어 받는다",
+      "viewer": "haewon",
+      "afterSequence": 4,
+      "limit": 50,
+      "response": {
+        "events": [
+          {
+            "eventId": "ev-3a48415f3543",
+            "sequence": 5,
+            "sessionId": "cursor-demo",
+            "type": "player_action_applied",
+            "actorId": "investigator",
+            "requestId": "r-4",
+            "causationEventId": null,
+            "locationId": "cafe",
+            "gameMinute": 851,
+            "recordedAt": "2026-12-06T05:00:00.000Z",
+            "visibility": {
+              "kind": "npc",
+              "npcIds": ["haewon"]
+            },
+            "payload": {
+              "action": {
+                "type": "end_interview",
+                "npcId": "haewon"
+              }
+            },
+            "summary": "조사관이 윤해원과의 면담을 마쳤다."
+          }
+        ],
+        "lastDeliveredSequence": 5,
+        "scannedThroughSequence": 8,
+        "hasMore": false,
+        "latestSequence": 8
+      }
+    },
+    {
+      "name": "새 이벤트가 없으면 빈 페이지",
+      "viewer": "haewon",
+      "afterSequence": 8,
+      "limit": 50,
+      "response": {
+        "events": [],
+        "lastDeliveredSequence": null,
+        "scannedThroughSequence": 8,
+        "hasMore": false,
+        "latestSequence": 8
+      }
+    },
+    {
+      "name": "걸러진 이벤트만 남아도 검사 위치는 전진한다",
+      "viewer": "taeseok",
+      "afterSequence": 2,
+      "limit": 50,
+      "response": {
+        "events": [],
+        "lastDeliveredSequence": null,
+        "scannedThroughSequence": 8,
+        "hasMore": false,
+        "latestSequence": 8
+      }
+    },
+    {
+      "name": "조사관은 증거 획득과 원인 이벤트를 함께 본다",
+      "viewer": "investigator",
+      "afterSequence": 6,
+      "limit": 50,
+      "response": {
+        "events": [
+          {
+            "eventId": "ev-caf4719a14cd",
+            "sequence": 7,
+            "sessionId": "cursor-demo",
+            "type": "player_action_applied",
+            "actorId": "investigator",
+            "requestId": "r-6",
+            "causationEventId": null,
+            "locationId": "office",
+            "gameMinute": 859,
+            "recordedAt": "2026-12-06T05:00:00.000Z",
+            "visibility": {
+              "kind": "investigator"
+            },
+            "payload": {
+              "action": {
+                "type": "inspect",
+                "objectId": "scene-report"
+              }
+            },
+            "summary": "조사관이 현장 조사표를 살펴봤다."
+          },
+          {
+            "eventId": "ev-157a82a0c7e7",
+            "sequence": 8,
+            "sessionId": "cursor-demo",
+            "type": "evidence_acquired",
+            "actorId": "investigator",
+            "requestId": "r-6",
+            "causationEventId": "ev-caf4719a14cd",
+            "locationId": "office",
+            "gameMinute": 859,
+            "recordedAt": "2026-12-06T05:00:00.000Z",
+            "visibility": {
+              "kind": "investigator"
+            },
+            "payload": {
+              "evidenceId": "E02",
+              "acquisition": {
+                "eventId": "ev-caf4719a14cd",
+                "sourceId": "scene-report",
+                "locationId": "office",
+                "gameMinute": 859,
+                "method": "inspection"
+              }
+            },
+            "summary": "초동 사망 조사 기록 확보"
+          }
+        ],
+        "lastDeliveredSequence": 8,
+        "scannedThroughSequence": 8,
+        "hasMore": false,
+        "latestSequence": 8
+      }
+    },
+    {
+      "name": "서버 최신 순번보다 앞선 커서",
+      "viewer": "haewon",
+      "afterSequence": 9,
+      "limit": 50,
+      "error": {
+        "code": "STALE_STATE",
+        "message": "조사 상태가 바뀌었습니다. 최신 상태를 확인해 주세요."
+      }
+    }
+  ]
+}
