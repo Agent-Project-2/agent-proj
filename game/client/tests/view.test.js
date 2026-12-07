@@ -140,11 +140,11 @@ test("수사 목표는 서버 면담 기록의 제시 증거로 진행한다", (
     title: "19시 통화 기록",
     eventTime: "전날 19:00",
   });
-  assert.match(fieldView(state, ui()), /강도현에게 통화 기록을 제시하세요/);
-  state.interviews.dohyeon = [
+  assert.match(fieldView(state, ui()), /강태석에게 통화 기록을 제시하세요/);
+  state.interviews.taeseok = [
     {
       eventId: "ev-9",
-      sourceId: "dohyeon",
+      sourceId: "taeseok",
       gameMinute: 900,
       kind: "testimony",
       intent: "present_evidence",
@@ -154,7 +154,7 @@ test("수사 목표는 서버 면담 기록의 제시 증거로 진행한다", (
     },
   ];
   assert.match(fieldView(state, ui()), /수첩에서 대조하세요/);
-  const npc = state.residents.find((n) => n.id === "dohyeon");
+  const npc = state.residents.find((n) => n.id === "taeseok");
   state.locationId = npc.locationId;
-  assert.match(interview(state, ui({ npcId: "dohyeon" })), /제시한 증거의 사건 시각 · 전날 19:00/);
+  assert.match(interview(state, ui({ npcId: "taeseok" })), /제시한 증거의 사건 시각 · 전날 19:00/);
 });

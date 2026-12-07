@@ -1,7 +1,7 @@
 {
   "description": "B(윤청우)가 제안하는 게임 MCP 도구의 호출·결과 예시. principal은 서버가 전송 문맥에서 인증한 호출 주체이며 도구 인자에 포함하지 않는다. 실제 MCP 서버 등록·전송 검증은 #12·#14 범위다.",
   "caseId": "case-01",
-  "caseVersion": "case-01-draft-1",
+  "caseVersion": "case-01-draft-2",
   "examples": [
     {
       "name": "조사관의 현재 장소·시각 조회",
@@ -23,7 +23,7 @@
             "locationId": "archive",
             "locationName": "마을 기록관",
             "gameMinute": 851,
-            "residentIds": ["seoyun"],
+            "residentIds": ["yeojin"],
             "stateVersion": 5
           }
         }
@@ -34,7 +34,7 @@
       "name": "NPC의 자기 위치 조회",
       "principal": {
         "role": "npc",
-        "npcId": "harin"
+        "npcId": "haewon"
       },
       "call": {
         "name": "get_world_state",
@@ -49,9 +49,9 @@
           "value": {
             "caseId": "case-01",
             "locationId": "cafe",
-            "locationName": "하린의 카페",
+            "locationName": "해원의 카페",
             "gameMinute": 851,
-            "residentIds": ["harin"],
+            "residentIds": ["haewon"],
             "stateVersion": 5
           }
         }
@@ -77,10 +77,10 @@
             "evidence": [
               {
                 "id": "E01",
-                "title": "도현의 자백서",
-                "source": "강도현 · 접수된 자백서",
+                "title": "태석의 자백서",
+                "source": "강태석 · 접수된 자백서",
                 "eventTime": "전날 18:00경 (진술)",
-                "detail": "도현은 자신이 전날 18시경 구 마을 사무소에서 상대를 숨지게 했다고 진술했다. 자백서에 적힌 시각과 실제 시각이 일치하는지 확인해야 한다."
+                "detail": "태석은 자신이 전날 18시경 구 마을 사무소에서 상대를 숨지게 했다고 진술했다. 자백서에 적힌 시각과 실제 시각이 일치하는지 확인해야 한다."
               }
             ]
           }
@@ -116,7 +116,7 @@
       "name": "공유 승인 전 NPC의 증거 목록",
       "principal": {
         "role": "npc",
-        "npcId": "harin"
+        "npcId": "haewon"
       },
       "call": {
         "name": "get_accessible_evidence",
@@ -145,7 +145,7 @@
         "arguments": {
           "sessionId": "demo-session",
           "requestId": "mcp-1",
-          "npcId": "seoyun",
+          "npcId": "yeojin",
           "evidenceId": "E04"
         }
       },
@@ -248,14 +248,14 @@
       "name": "NPC의 조사관 전용 도구 호출",
       "principal": {
         "role": "npc",
-        "npcId": "harin"
+        "npcId": "haewon"
       },
       "call": {
         "name": "present_evidence",
         "arguments": {
           "sessionId": "demo-session",
           "requestId": "mcp-2",
-          "npcId": "seoyun",
+          "npcId": "yeojin",
           "evidenceId": "E01"
         }
       },

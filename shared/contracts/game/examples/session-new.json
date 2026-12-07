@@ -4,7 +4,7 @@
     "sessionId": "demo-session",
     "caseId": "case-01",
     "caseTitle": "돌아오지 말았어야 할 사람",
-    "caseVersion": "case-01-draft-1",
+    "caseVersion": "case-01-draft-2",
     "stateVersion": 1,
     "locationId": "square",
     "gameMinute": 840,
@@ -20,7 +20,7 @@
         "y": 56,
         "residentX": 53,
         "residentY": 64,
-        "residents": ["dohyeon"],
+        "residents": ["taeseok"],
         "objects": [
           {
             "id": "poster",
@@ -61,21 +61,21 @@
         "y": 36,
         "residentX": 73,
         "residentY": 49,
-        "residents": ["seoyun"],
+        "residents": ["yeojin"],
         "objects": []
       },
       {
         "id": "cafe",
-        "name": "하린의 카페",
+        "name": "해원의 카페",
         "short": "카페",
         "art": "cafe",
-        "summary": "찻잔을 내려놓은 하린이 창가 자리를 권한다.",
+        "summary": "찻잔을 내려놓은 해원이 창가 자리를 권한다.",
         "activity": "관계자 면담",
         "x": 23,
         "y": 38,
         "residentX": 28,
         "residentY": 49,
-        "residents": ["harin"],
+        "residents": ["haewon"],
         "objects": []
       },
       {
@@ -89,60 +89,60 @@
         "y": 72,
         "residentX": 72,
         "residentY": 82,
-        "residents": ["jaehyeon"],
+        "residents": ["seonwoo"],
         "objects": []
       }
     ],
     "residents": [
       {
-        "id": "dohyeon",
+        "id": "taeseok",
         "locationId": "square",
-        "name": "강도현",
+        "name": "강태석",
         "occupation": "수리공",
         "activity": "손목시계를 손질하는 중",
         "attitude": "소매 끝을 걷어 올린다.",
-        "portrait": "dohyeon",
-        "opening": "강도현이 손을 멈추고 조사관을 올려다본다."
+        "portrait": "taeseok",
+        "opening": "강태석이 손을 멈추고 조사관을 올려다본다."
       },
       {
-        "id": "seoyun",
+        "id": "yeojin",
         "locationId": "archive",
-        "name": "한서윤",
+        "name": "한여진",
         "occupation": "기록관",
         "activity": "오래된 서류를 정리하는 중",
         "attitude": "말을 멈추고 만년필을 든다.",
-        "portrait": "seoyun",
-        "opening": "한서윤이 서류철을 덮고 고개를 든다."
+        "portrait": "yeojin",
+        "opening": "한여진이 서류철을 덮고 고개를 든다."
       },
       {
-        "id": "harin",
+        "id": "haewon",
         "locationId": "cafe",
-        "name": "윤하린",
+        "name": "윤해원",
         "occupation": "카페 주인",
         "activity": "손님의 주문을 적는 중",
         "attitude": "먼저 빈 의자를 권한다.",
-        "portrait": "harin",
-        "opening": "윤하린이 주문서를 내려놓고 창가 자리를 가리킨다."
+        "portrait": "haewon",
+        "opening": "윤해원이 주문서를 내려놓고 창가 자리를 가리킨다."
       },
       {
-        "id": "jaehyeon",
+        "id": "seonwoo",
         "locationId": "clinic",
-        "name": "이재현",
+        "name": "이선우",
         "occupation": "진료소 직원",
         "activity": "업무 일지를 확인하는 중",
         "attitude": "잠시 생각한 뒤 고개를 든다.",
-        "portrait": "jaehyeon",
-        "opening": "이재현이 업무 일지에서 눈을 떼고 조사관을 맞는다."
+        "portrait": "seonwoo",
+        "opening": "이선우가 업무 일지에서 눈을 떼고 조사관을 맞는다."
       }
     ],
     "evidence": [
       {
         "id": "E01",
-        "title": "도현의 자백서",
+        "title": "태석의 자백서",
         "kind": "진술서",
-        "source": "강도현 · 접수된 자백서",
+        "source": "강태석 · 접수된 자백서",
         "eventTime": "전날 18:00경 (진술)",
-        "detail": "도현은 자신이 전날 18시경 구 마을 사무소에서 상대를 숨지게 했다고 진술했다. 자백서에 적힌 시각과 실제 시각이 일치하는지 확인해야 한다.",
+        "detail": "태석은 자신이 전날 18시경 구 마을 사무소에서 상대를 숨지게 했다고 진술했다. 자백서에 적힌 시각과 실제 시각이 일치하는지 확인해야 한다.",
         "acquired": {
           "eventId": "ev-1",
           "sourceId": "dispatch",
@@ -161,7 +161,7 @@
         "locationId": "square",
         "gameMinute": 840,
         "sourceId": "dispatch",
-        "text": "무연리에 도착해 도현의 자백서를 인계받았다."
+        "text": "무연리에 도착해 태석의 자백서를 인계받았다."
       }
     ]
   }

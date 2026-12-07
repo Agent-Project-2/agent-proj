@@ -3,7 +3,7 @@ from app.game.session import GameSession
 from app.mcp.game_tools import Principal, call_game_tool
 
 INVESTIGATOR = Principal.investigator()
-HARIN = Principal.npc("harin")
+HARIN = Principal.npc("haewon")
 
 
 @pytest.fixture
@@ -47,10 +47,10 @@ def test_investigator_world_state_shows_current_place_and_observable_residents(c
 
 
 def test_npc_world_state_uses_own_schedule_only(call, session):
-    harin_place = session.resident_placements()["harin"]["locationId"]
+    haewon_place = session.resident_placements()["haewon"]["locationId"]
     value = outcome(call(HARIN, "get_world_state"))["value"]
-    assert value["locationId"] == harin_place
-    assert value["residentIds"] == ["harin"]
+    assert value["locationId"] == haewon_place
+    assert value["residentIds"] == ["haewon"]
     assert value["locationId"] != session.location_id
 
 
@@ -78,7 +78,7 @@ def test_npc_sees_no_evidence_before_sharing_is_approved(call):
 
 def test_present_evidence_rule_rejection_is_action_result(call, session):
     result = call(
-        INVESTIGATOR, "present_evidence", requestId="m-1", npcId="dohyeon", evidenceId="E04"
+        INVESTIGATOR, "present_evidence", requestId="m-1", npcId="taeseok", evidenceId="E04"
     )
     assert outcome(result)["kind"] == "ok"
     assert outcome(result)["value"] == {
@@ -99,7 +99,7 @@ def test_present_evidence_accepts_once_and_replays_like_http(call, session):
         replies.append(context)
         return "자백서에 적은 그대로입니다."
 
-    args = {"requestId": "m-1", "npcId": "dohyeon", "evidenceId": "E01"}
+    args = {"requestId": "m-1", "npcId": "taeseok", "evidenceId": "E01"}
     first = outcome(call(INVESTIGATOR, "present_evidence", responder, **args))["value"]
     again = outcome(call(INVESTIGATOR, "present_evidence", responder, **args))["value"]
 
@@ -112,7 +112,7 @@ def test_present_evidence_accepts_once_and_replays_like_http(call, session):
 
 def test_present_evidence_without_responder_does_not_change_state(call, session):
     result = call(
-        INVESTIGATOR, "present_evidence", requestId="m-1", npcId="dohyeon", evidenceId="E01"
+        INVESTIGATOR, "present_evidence", requestId="m-1", npcId="taeseok", evidenceId="E01"
     )
     assert outcome(result)["value"]["status"] == "failed"
     assert outcome(result)["value"]["error"]["code"] == "RESPONSE_UNAVAILABLE"
@@ -120,7 +120,7 @@ def test_present_evidence_without_responder_does_not_change_state(call, session)
 
 
 def test_npc_cannot_use_investigator_tool(call, session):
-    result = call(HARIN, "present_evidence", requestId="m-2", npcId="seoyun", evidenceId="E01")
+    result = call(HARIN, "present_evidence", requestId="m-2", npcId="yeojin", evidenceId="E01")
     assert outcome(result)["error"]["code"] == "FORBIDDEN"
     assert session.state_version == 1
 
@@ -140,7 +140,7 @@ def test_unknown_principal_is_forbidden(session):
 
 
 def test_tools_outside_mock_are_forbidden(session, contract):
-    payload = {"name": "get_npc_memory", "arguments": {"sessionId": "s-1", "npcId": "harin"}}
+    payload = {"name": "get_npc_memory", "arguments": {"sessionId": "s-1", "npcId": "haewon"}}
     result = call_game_tool(session, HARIN, payload)
     contract(result, "Result", schema="mcp")
     assert result["outcome"]["error"]["code"] == "FORBIDDEN"
@@ -157,12 +157,12 @@ def test_tools_outside_mock_are_forbidden(session, contract):
         {"name": "get_world_state", "arguments": []},
         {"name": "get_world_state", "arguments": {}},
         {"name": "get_world_state", "arguments": {"sessionId": None}},
-        {"name": "get_world_state", "arguments": {"sessionId": "s-1", "npcId": "harin"}},
+        {"name": "get_world_state", "arguments": {"sessionId": "s-1", "npcId": "haewon"}},
         {"name": "get_world_state", "arguments": {"sessionId": "s-1"}, "principal": "npc"},
         {"name": "get_accessible_evidence", "arguments": {"sessionId": "s-1", "evidenceId": 1}},
         {
             "name": "present_evidence",
-            "arguments": {"sessionId": "s-1", "requestId": "m-1", "npcId": "dohyeon"},
+            "arguments": {"sessionId": "s-1", "requestId": "m-1", "npcId": "taeseok"},
         },
     ],
 )
@@ -182,7 +182,7 @@ def test_tool_actions_and_http_actions_share_one_receipt_log(call, session):
     }
     assert session.act(http)["status"] == "accepted"
     result = call(
-        INVESTIGATOR, "present_evidence", requestId="m-1", npcId="harin", evidenceId="E01"
+        INVESTIGATOR, "present_evidence", requestId="m-1", npcId="haewon", evidenceId="E01"
     )
     assert outcome(result)["value"]["error"]["code"] == "REQUEST_CONFLICT"
 
