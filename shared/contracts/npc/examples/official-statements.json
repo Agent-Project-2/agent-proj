@@ -1,0 +1,53 @@
+{
+  "statementCandidates": [
+    {
+      "candidateId": "fixture-delivery-room",
+      "speakerNpcId": "npc-witness",
+      "canonicalText": "상자는 대기실에 두었습니다.",
+      "basisRefs": [],
+      "requires": {},
+      "corrects": null
+    },
+    {
+      "candidateId": "fixture-delivery-room-correction",
+      "speakerNpcId": "npc-witness",
+      "canonicalText": "상자는 대기실이 아니라 접수실에 두었습니다.",
+      "basisRefs": [{ "type": "evidence", "id": "fixture-delivery-log" }],
+      "requires": {
+        "evidenceIds": ["fixture-delivery-log"],
+        "statementCandidateIds": ["fixture-delivery-room"]
+      },
+      "corrects": "fixture-delivery-room"
+    }
+  ],
+  "interviewResponse": {
+    "sessionId": "fixture-session",
+    "requestId": "fixture-question",
+    "npcId": "npc-witness",
+    "status": "proposed",
+    "statementCandidateId": "fixture-delivery-room",
+    "basisRefs": [],
+    "decision": { "decision": "withhold", "reason": "no_candidate" }
+  },
+  "publish": {
+    "type": "publish_statement",
+    "statementCandidateId": "fixture-delivery-room",
+    "utterance": "말씀드리겠습니다. 상자는 대기실에 두었습니다."
+  },
+  "correct": {
+    "type": "correct_statement",
+    "statementId": "st-fixture-delivery-room",
+    "statementCandidateId": "fixture-delivery-room-correction"
+  },
+  "approvedRecord": {
+    "statementId": "st-fixture-delivery-room",
+    "speakerNpcId": "npc-witness",
+    "eventId": "fixture-event",
+    "gameMinute": 60,
+    "text": "상자는 대기실에 두었습니다.",
+    "utterance": "말씀드리겠습니다. 상자는 대기실에 두었습니다.",
+    "basisRefs": [],
+    "visibility": { "kind": "public" },
+    "correctsStatementId": null
+  }
+}
