@@ -1,7 +1,7 @@
 {
   "description": "B(윤청우)가 제안하는 게임 MCP 도구의 호출·결과 예시. principal은 서버가 전송 문맥에서 인증한 호출 주체이며 도구 인자에 포함하지 않는다. 실제 MCP 서버 등록·전송 검증은 #12·#14 범위다.",
   "caseId": "case-01",
-  "caseVersion": "case-01-draft-1",
+  "caseVersion": "case-01-draft-2",
   "examples": [
     {
       "name": "조사관의 현재 장소·시각 조회",
@@ -23,7 +23,7 @@
             "locationId": "archive",
             "locationName": "마을 기록관",
             "gameMinute": 851,
-            "residentIds": ["seoyun"],
+            "residentIds": ["yeojin"],
             "stateVersion": 5
           }
         }
@@ -34,7 +34,7 @@
       "name": "NPC의 자기 위치 조회",
       "principal": {
         "role": "npc",
-        "npcId": "harin"
+        "npcId": "haewon"
       },
       "call": {
         "name": "get_world_state",
@@ -49,9 +49,9 @@
           "value": {
             "caseId": "case-01",
             "locationId": "cafe",
-            "locationName": "하린의 카페",
+            "locationName": "해원의 카페",
             "gameMinute": 851,
-            "residentIds": ["harin"],
+            "residentIds": ["haewon"],
             "stateVersion": 5
           }
         }
@@ -77,10 +77,10 @@
             "evidence": [
               {
                 "id": "E01",
-                "title": "도현의 자백서",
-                "source": "강도현 · 접수된 자백서",
+                "title": "태석의 자백서",
+                "source": "강태석 · 접수된 자백서",
                 "eventTime": "전날 18:00경 (진술)",
-                "detail": "도현은 자신이 전날 18시경 구 마을 사무소에서 상대를 숨지게 했다고 진술했다. 자백서에 적힌 시각과 실제 시각이 일치하는지 확인해야 한다."
+                "detail": "태석은 자신이 전날 18시경 구 마을 사무소에서 상대를 숨지게 했다고 진술했다. 자백서에 적힌 시각과 실제 시각이 일치하는지 확인해야 한다."
               }
             ]
           }
@@ -116,7 +116,7 @@
       "name": "공유 승인 전 NPC의 증거 목록",
       "principal": {
         "role": "npc",
-        "npcId": "harin"
+        "npcId": "haewon"
       },
       "call": {
         "name": "get_accessible_evidence",
@@ -145,7 +145,7 @@
         "arguments": {
           "sessionId": "demo-session",
           "requestId": "mcp-1",
-          "npcId": "seoyun",
+          "npcId": "yeojin",
           "evidenceId": "E04"
         }
       },
@@ -166,17 +166,96 @@
       "note": "게임 규칙상 거절은 HTTP POST /api/actions와 같은 ActionResult로 돌려준다. MCP 전송 시 isError: true."
     },
     {
+      "name": "MCP 요청 결과 조회",
+      "principal": {
+        "role": "investigator"
+      },
+      "call": {
+        "name": "get_action_result",
+        "arguments": {
+          "sessionId": "demo-session",
+          "requestId": "mcp-1"
+        }
+      },
+      "result": {
+        "name": "get_action_result",
+        "outcome": {
+          "kind": "ok",
+          "value": {
+            "status": "found",
+            "receipt": {
+              "status": "rejected",
+              "requestId": "mcp-1",
+              "error": {
+                "code": "EVIDENCE_NOT_ACQUIRED",
+                "message": "이 수사에서 확보한 증거만 제시할 수 있습니다."
+              }
+            }
+          }
+        }
+      },
+      "note": "앞 예시(미획득 증거 제시)의 요청 기록을 같은 주체가 읽는다. 승인 기록은 원래 eventId와 replayed: true로 돌려준다. 조회는 상태를 바꾸지 않는다."
+    },
+    {
+      "name": "기록이 없는 요청 결과 조회",
+      "principal": {
+        "role": "npc",
+        "npcId": "haewon"
+      },
+      "call": {
+        "name": "get_action_result",
+        "arguments": {
+          "sessionId": "demo-session",
+          "requestId": "mcp-1"
+        }
+      },
+      "result": {
+        "name": "get_action_result",
+        "outcome": {
+          "kind": "ok",
+          "value": {
+            "status": "unconfirmed"
+          }
+        }
+      },
+      "note": "요청 기록은 (sessionId, actorId, requestId)로 나뉘어 NPC는 조사관의 요청을 볼 수 없다. 기록이 없으면 다른 프로세스에서 처리 중일 수 있어 미적용을 확정하지 않는다. 호출 측은 자동 재전송·새 ID 제출 없이 같은 ID로 결과를 계속 확인한다(#78). pending·not_applied는 #10 응답기 연결 뒤 쓴다."
+    },
+    {
+      "name": "HTTP로 보낸 요청의 결과 조회",
+      "principal": {
+        "role": "investigator"
+      },
+      "call": {
+        "name": "get_action_result",
+        "arguments": {
+          "sessionId": "demo-session",
+          "requestId": "r-8"
+        }
+      },
+      "result": {
+        "name": "get_action_result",
+        "outcome": {
+          "kind": "error",
+          "error": {
+            "code": "REQUEST_CONFLICT",
+            "message": "같은 요청 번호에 다른 행동이 담겼습니다."
+          }
+        }
+      },
+      "note": "HTTP로 보낸 요청(http-actions.json의 r-8)은 처음 요청한 경로에서 결과를 확인한다(#61 2절)."
+    },
+    {
       "name": "NPC의 조사관 전용 도구 호출",
       "principal": {
         "role": "npc",
-        "npcId": "harin"
+        "npcId": "haewon"
       },
       "call": {
         "name": "present_evidence",
         "arguments": {
           "sessionId": "demo-session",
           "requestId": "mcp-2",
-          "npcId": "seoyun",
+          "npcId": "yeojin",
           "evidenceId": "E01"
         }
       },

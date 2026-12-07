@@ -22,14 +22,14 @@ def reply(context):
 
 @pytest.fixture
 def session(case):
-    """E01·E02·E03을 확보하고 재현과 한 번 면담한 세션."""
+    """E01·E02·E03을 확보하고 선우와 한 번 면담한 세션."""
     session = GameSession.new(case, "s-1")
     steps = [
         {"type": "travel", "locationId": "office"},
         {"type": "inspect", "objectId": "scene-report"},
         {"type": "inspect", "objectId": "pass"},
         {"type": "travel", "locationId": "clinic"},
-        {"type": "question", "npcId": "jaehyeon", "text": "어제 저녁 어디 있었나요?"},
+        {"type": "question", "npcId": "seonwoo", "text": "어제 저녁 어디 있었나요?"},
     ]
     for index, action in enumerate(steps):
         payload = {"sessionId": "s-1", "requestId": f"setup-{index}", "action": action}
@@ -38,7 +38,7 @@ def session(case):
 
 
 def statement_id(session):
-    return session.public_state()["interviews"]["jaehyeon"][0]["eventId"]
+    return session.public_state()["interviews"]["seonwoo"][0]["eventId"]
 
 
 def arguments(session, request_id="n-1", **record):
@@ -48,7 +48,7 @@ def arguments(session, request_id="n-1", **record):
         "causationEventId": session.public_state()["events"][-1]["eventId"],
         "record": {
             "kind": "contradiction",
-            "summary": "출입증은 현장에 있었지만 재현은 진료소에 있었다고 말한다.",
+            "summary": "출입증은 현장에 있었지만 선우는 진료소에 있었다고 말한다.",
             "basisRefs": [
                 {"type": "evidence", "id": "E03"},
                 {"type": "statement", "id": statement_id(session)},
@@ -66,7 +66,7 @@ def test_records_list_public_evidence_and_statements_with_sources(session, contr
     assert ("evidence", "evidence.E01") in kinds
     assert ("evidence", "evidence.E03") in kinds
     statement = next(record for record in records if record["kind"] == "statement")
-    assert statement["summary"].startswith("이재현: ")
+    assert statement["summary"].startswith("이선우: ")
     assert statement["basisRefs"] == [{"type": "statement", "id": statement_id(session)}]
     e03 = next(record for record in records if record["id"] == "evidence.E03")
     assert "현장 조사반" in e03["summary"]
@@ -215,7 +215,7 @@ def test_npc_cannot_use_notebook_tools(session, name):
         if name == "add_investigation_record"
         else {"name": name, "arguments": {"sessionId": session.session_id}}
     )
-    result = call_game_tool(session, Principal.npc("harin"), payload)
+    result = call_game_tool(session, Principal.npc("haewon"), payload)
     assert result["outcome"]["error"]["code"] == "FORBIDDEN"
 
 
@@ -294,7 +294,7 @@ def test_http_deduction_options_and_verdict(tmp_path, contract):
                 "claims": [
                     {
                         "claimType": "culprit",
-                        "valueId": "dohyeon",
+                        "valueId": "taeseok",
                         "basisRefs": [{"type": "evidence", "id": "E01"}],
                     }
                 ],
@@ -355,7 +355,7 @@ def test_http_deduction_rejects_non_string_claim_type_without_verdict(tmp_path):
                 "claims": [
                     {
                         "claimType": ["culprit"],
-                        "valueId": "dohyeon",
+                        "valueId": "taeseok",
                         "basisRefs": [{"type": "evidence", "id": "E01"}],
                     }
                 ],

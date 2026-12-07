@@ -35,7 +35,7 @@ def test_same_request_id_is_independent_per_actor(session):
     first = session.act(request("shared-id", TRAVEL))
     assert first["status"] == "accepted"
     # 다른 주체의 같은 ID는 충돌이나 재전송이 아니라 새 요청이다.
-    other = session.act(request("shared-id", CAFE), actor="npc:harin")
+    other = session.act(request("shared-id", CAFE), actor="npc:haewon")
     assert other["status"] == "accepted"
     assert "replayed" not in other
     # 같은 주체 안에서는 기존 규칙(재전송·충돌)이 그대로다.
@@ -63,13 +63,13 @@ def test_record_requests_share_actor_scope_with_actions(session):
 
 def test_snapshot_version_two_keeps_actor_receipts(case, session):
     session.act(request("a-1", TRAVEL))
-    session.act(request("a-1", CAFE), actor="npc:harin")
+    session.act(request("a-1", CAFE), actor="npc:haewon")
     snapshot = session.to_snapshot()
     assert snapshot["snapshotVersion"] == SNAPSHOT_VERSION == 2
-    assert set(snapshot["state"]["receipts"]) == {"investigator", "npc:harin"}
+    assert set(snapshot["state"]["receipts"]) == {"investigator", "npc:haewon"}
     restored = GameSession.from_snapshot(case, snapshot)
     assert restored.act(request("a-1", TRAVEL))["replayed"] is True
-    assert restored.act(request("a-1", CAFE), actor="npc:harin")["replayed"] is True
+    assert restored.act(request("a-1", CAFE), actor="npc:haewon")["replayed"] is True
 
 
 def test_version_one_snapshot_is_rejected(case, session):
@@ -84,7 +84,7 @@ def test_version_one_snapshot_is_rejected(case, session):
 
 def present(session, request_id, path):
     """같은 증거 제시를 HTTP(act) 또는 MCP(call_game_tool) 경로로 보낸다."""
-    action = {"type": "present_evidence", "npcId": "dohyeon", "evidenceId": "E01"}
+    action = {"type": "present_evidence", "npcId": "taeseok", "evidenceId": "E01"}
     if path == "http":
         return session.act(request(request_id, action), responder=lambda context: "대답")
     call = {
@@ -175,7 +175,7 @@ def test_receipt_without_operation_never_replays(case, session):
 
 def test_responder_failure_is_marked_not_sent(session, contract):
     session.act(request("go", {"type": "travel", "locationId": "square"}))
-    action = {"type": "question", "npcId": "dohyeon", "text": "어제 어디 있었나요?"}
+    action = {"type": "question", "npcId": "taeseok", "text": "어제 어디 있었나요?"}
     result = session.act(request("ask", action), responder=None)
     contract(result, "ActionResult")
     assert result["application"] == "not_sent"

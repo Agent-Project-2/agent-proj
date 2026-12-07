@@ -40,13 +40,13 @@ def test_public_state_lists_observable_residents_and_only_current_objects(sessio
     state = session.public_state()
     residents = {npc["id"]: npc["locationId"] for npc in state["residents"]}
     assert residents == {
-        "dohyeon": "square",
-        "seoyun": "archive",
-        "harin": "cafe",
-        "jaehyeon": "clinic",
+        "taeseok": "square",
+        "yeojin": "archive",
+        "haewon": "cafe",
+        "seonwoo": "clinic",
     }
     places = {place["id"]: place for place in state["places"]}
-    assert places["square"]["residents"] == ["dohyeon"]
+    assert places["square"]["residents"] == ["taeseok"]
     assert places["office"]["residents"] == []
     assert [obj["id"] for obj in places["square"]["objects"]] == ["poster", "dispatch"]
     assert all(place["objects"] == [] for key, place in places.items() if key != "square")
@@ -149,7 +149,7 @@ def test_text_whitespace_is_normalized_for_retries(session):
         responder_calls.append(context)
         return "서류는 이미 냈습니다."
 
-    action = {"type": "question", "npcId": "dohyeon", "text": "  어제 몇 시에 계셨나요? "}
+    action = {"type": "question", "npcId": "taeseok", "text": "  어제 몇 시에 계셨나요? "}
     first = session.act(request(session, "r-1", action), respond)
     again = session.act(
         request(session, "r-1", {**action, "text": "어제 몇 시에 계셨나요?"}), respond
@@ -165,8 +165,8 @@ def test_text_whitespace_is_normalized_for_retries(session):
         {"requestId": "bad id", "action": {"type": "travel", "locationId": "cafe"}},
         {"requestId": "r-1", "action": {"type": "fly", "locationId": "cafe"}},
         {"requestId": "r-1", "action": {"type": "travel", "locationId": "cafe", "minute": 1}},
-        {"requestId": "r-1", "action": {"type": "question", "npcId": "harin", "text": "   "}},
-        {"requestId": "r-1", "action": {"type": "question", "npcId": "harin", "text": "가" * 241}},
+        {"requestId": "r-1", "action": {"type": "question", "npcId": "haewon", "text": "   "}},
+        {"requestId": "r-1", "action": {"type": "question", "npcId": "haewon", "text": "가" * 241}},
         {"requestId": "r-1", "action": {"type": "travel", "locationId": "cafe"}, "x": 1},
         {
             "requestId": "r-1",
@@ -236,7 +236,7 @@ def test_stale_state_is_checked_before_target_rules(session):
 
 def test_interview_requires_resident_at_current_place(session):
     result = session.act(
-        request(session, "r-1", {"type": "question", "npcId": "harin", "text": "안녕하세요"}),
+        request(session, "r-1", {"type": "question", "npcId": "haewon", "text": "안녕하세요"}),
         lambda context: "어서 오세요.",
     )
     assert result["error"]["code"] == "NOT_HERE"
@@ -246,7 +246,7 @@ def test_interview_requires_resident_at_current_place(session):
 
 def test_unacquired_evidence_is_checked_before_location(session):
     """판정 순서 6(공개·존재)이 7(위치)보다 앞선다. 다른 장소의 주민에게 미획득 증거를 제시한 경우."""
-    action = {"type": "present_evidence", "npcId": "harin", "evidenceId": "E04"}
+    action = {"type": "present_evidence", "npcId": "haewon", "evidenceId": "E04"}
     result = session.act(request(session, "r-1", action), lambda context: "네.")
     assert result["error"]["code"] == "EVIDENCE_NOT_ACQUIRED"
 
@@ -257,7 +257,7 @@ def test_present_unacquired_evidence_is_rejected(session):
             request(
                 session,
                 request_id,
-                {"type": "present_evidence", "npcId": "dohyeon", "evidenceId": evidence_id},
+                {"type": "present_evidence", "npcId": "taeseok", "evidenceId": evidence_id},
             ),
             lambda context: "모르는 서류입니다.",
         )
@@ -265,7 +265,7 @@ def test_present_unacquired_evidence_is_rejected(session):
 
 
 def test_interview_without_responder_fails_without_state_change(session):
-    action = {"type": "question", "npcId": "dohyeon", "text": "자백서를 쓰신 이유는요?"}
+    action = {"type": "question", "npcId": "taeseok", "text": "자백서를 쓰신 이유는요?"}
     failed = session.act(request(session, "r-1", action))
     assert failed["status"] == "failed"
     assert failed["error"]["code"] == "RESPONSE_UNAVAILABLE"
@@ -284,11 +284,11 @@ def test_interview_passes_contract_context_and_records_testimony(session, contra
         return "그 자백서에 적은 그대로입니다."
 
     session.act(
-        request(session, "r-1", {"type": "question", "npcId": "dohyeon", "text": "몇 시?"}), respond
+        request(session, "r-1", {"type": "question", "npcId": "taeseok", "text": "몇 시?"}), respond
     )
     result = session.act(
         request(
-            session, "r-2", {"type": "present_evidence", "npcId": "dohyeon", "evidenceId": "E01"}
+            session, "r-2", {"type": "present_evidence", "npcId": "taeseok", "evidenceId": "E01"}
         ),
         respond,
     )
@@ -299,14 +299,14 @@ def test_interview_passes_contract_context_and_records_testimony(session, contra
     assert contexts[1]["presentedEvidence"]["id"] == "E01"
     assert "acquired" not in contexts[1]["presentedEvidence"]
     assert result["status"] == "accepted" and session.game_minute == 844
-    turns = session.public_state()["interviews"]["dohyeon"]
+    turns = session.public_state()["interviews"]["taeseok"]
     assert [turn["intent"] for turn in turns] == ["question", "present_evidence"]
     assert turns[1]["presentedEvidenceId"] == "E01"
     contract(session.public_state(), "PublicSession")
 
 
 def test_end_interview_records_event(session):
-    result = session.act(request(session, "r-1", {"type": "end_interview", "npcId": "dohyeon"}))
+    result = session.act(request(session, "r-1", {"type": "end_interview", "npcId": "taeseok"}))
     assert result["status"] == "accepted"
     assert session.public_state()["events"][-1]["type"] == "end_interview"
     assert session.game_minute == 841

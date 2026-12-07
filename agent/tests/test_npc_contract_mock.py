@@ -23,7 +23,7 @@ def mock(case):
     return NpcContractMock(case["seed"])
 
 
-def principal(npc_id="harin"):
+def principal(npc_id="haewon"):
     return NpcPrincipal("joint-demo", npc_id)
 
 
@@ -99,25 +99,25 @@ def test_share_proposal_does_not_deliver_until_game_approval(mock, case):
         cause_id=event["causationEventId"],
     )
     assert call == case["expectedShare"]
-    assert read_memory(mock, principal("jaehyeon")) == {"kind": "ok", "value": {"memories": []}}
+    assert read_memory(mock, principal("seonwoo")) == {"kind": "ok", "value": {"memories": []}}
 
     followup = {
         **case["interview"],
-        "npcId": "jaehyeon",
+        "npcId": "seonwoo",
         "locationId": "clinic",
         "requestId": "r-followup",
-        "action": {"type": "question", "npcId": "jaehyeon", "text": "무엇부터 확인해야 하나요?"},
+        "action": {"type": "question", "npcId": "seonwoo", "text": "무엇부터 확인해야 하나요?"},
         "presentedEvidence": None,
     }
-    before = mock.respond(principal("jaehyeon"), followup)
+    before = mock.respond(principal("seonwoo"), followup)
     assert mock.apply_approved_share(event)
-    (memory,) = read_memory(mock, principal("jaehyeon"))["value"]["memories"]
+    (memory,) = read_memory(mock, principal("seonwoo"))["value"]["memories"]
     assert (memory["kind"], memory["direct"]) == ("transmitted", False)
-    assert memory["sourceActorId"] == "harin"
+    assert memory["sourceActorId"] == "haewon"
     assert memory["originSourceRef"] == {"type": "evidence", "id": "E04"}
     assert memory["receivedEventId"] == event["eventId"]
     assert read_memory(mock, principal())["value"]["memories"] == []
-    after = mock.respond(principal("jaehyeon"), followup)
+    after = mock.respond(principal("seonwoo"), followup)
     assert after["utterance"] != before["utterance"]
     assert not after["basisRefs"]
     assert memory["summary"] not in after["utterance"]
@@ -130,9 +130,9 @@ def test_replayed_and_relayed_event_do_not_duplicate_memory(mock, case):
 
     other_sender = deepcopy(event)
     other_sender.update(eventId="ev-relay", requestId="r-relay", sequence=11)
-    other_sender["payload"]["senderNpcId"] = "dohyeon"
+    other_sender["payload"]["senderNpcId"] = "taeseok"
     assert not mock.apply_approved_share(other_sender)
-    assert len(read_memory(mock, principal("jaehyeon"))["value"]["memories"]) == 1
+    assert len(read_memory(mock, principal("seonwoo"))["value"]["memories"]) == 1
 
     mismatch = deepcopy(event)
     mismatch["payload"]["summary"] = "다른 내용"
@@ -150,7 +150,7 @@ def test_replayed_and_relayed_event_do_not_duplicate_memory(mock, case):
     ],
 )
 def test_skill_withholds_under_risk_pressure_or_missing_trust(case, field, value, reason):
-    case["seed"]["npcs"]["harin"][field] = value
+    case["seed"]["npcs"]["haewon"][field] = value
     mock = NpcContractMock(case["seed"])
     decision = mock.respond(principal(), case["interview"])["decision"]
     assert decision == {"decision": "withhold", "reason": reason}
@@ -189,7 +189,7 @@ def test_untrusted_candidate_cannot_be_forwarded(mock, case):
 
 def test_private_memory_and_other_session_are_denied(mock, case):
     assert mock.apply_approved_share(case["approvedEvent"])
-    assert read_memory(mock, principal(), npc_id="jaehyeon")["error"]["code"] == "FORBIDDEN"
+    assert read_memory(mock, principal(), npc_id="seonwoo")["error"]["code"] == "FORBIDDEN"
     assert read_memory(mock, principal(), session_id="other")["error"]["code"] == "SESSION_MISMATCH"
 
 
@@ -204,13 +204,13 @@ def test_relationship_lookup_is_directional(mock):
         )["outcome"]
         return outcome["value"]["relationship"]["trust"]
 
-    assert trust("harin", "jaehyeon") == 84
-    assert trust("jaehyeon", "harin") == 61
+    assert trust("haewon", "seonwoo") == 84
+    assert trust("seonwoo", "haewon") == 61
 
 
 def test_cannot_spoof_tool_actor_or_attach_hidden_fields(mock, case):
     call = case["expectedShare"]
-    call["arguments"]["senderNpcId"] = "dohyeon"
+    call["arguments"]["senderNpcId"] = "taeseok"
     with pytest.raises(ContractError, match="공통 계약"):
         mock.contracts.validate("mcp", "Call", call)
     interview = {**case["interview"], "caseTruth": "private"}
@@ -226,13 +226,13 @@ def test_inconsistent_context_or_approval_cannot_add_memory(mock, case, change):
         if change == "case":
             mock.respond(principal(), {**interview, "caseId": "other"})
         elif change == "actor":
-            mock.respond(principal("dohyeon"), interview)
+            mock.respond(principal("taeseok"), interview)
         elif change == "document":
             interview["presentedEvidence"]["id"] = "E09"
             mock.respond(principal(), interview)
         elif change == "visibility":
-            event["payload"]["visibility"]["npcIds"] = ["harin"]
+            event["payload"]["visibility"]["npcIds"] = ["haewon"]
             mock.apply_approved_share(event)
         else:
             mock.apply_approved_share({**event, "sessionId": "old-session"})
-    assert read_memory(mock, principal("jaehyeon"))["value"]["memories"] == []
+    assert read_memory(mock, principal("seonwoo"))["value"]["memories"] == []
