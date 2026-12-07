@@ -1,6 +1,8 @@
 """#5 게임 MCP 도구의 계약 Mock(TodoList 1-19).
 
-MCP 전송 없이 같은 프로세스에서 계약 `mcp#/$defs/Call`을 받아 `Result`를 돌려준다.
+MCP 전송 없이 같은 프로세스에서 계약 `mcp#/$defs/Call`을 받아 `VersionedResult` 봉투
+`{contractVersion, name, outcome}`을 돌려준다(#78 확정 계약). MCP 서버는 이 봉투를 그대로
+`structuredContent`에 싣는다.
 실제 게임 세션(GameSession)의 규칙을 그대로 쓰며, 실제 MCP 서버 등록·전송은 #12·#14 범위다.
 
 - 호출 주체(Principal)는 도구 인자가 아니라 인증된 전송 문맥에서 정한다.
@@ -29,6 +31,8 @@ from app.game.session import (
     is_id,
 )
 
+# 공통 계약 버전(#78 확정 계약). 호출 측은 값이 없거나 다르면 결과를 쓰지 않는다.
+CONTRACT_VERSION = 1
 TOOL_ARGUMENTS = {
     "get_world_state": ({"sessionId"}, set()),
     "get_accessible_evidence": ({"sessionId"}, {"evidenceId"}),
@@ -162,13 +166,13 @@ def call_game_tool(
     call: Any,
     responder: Responder | None = None,
 ) -> dict[str, Any]:
-    """계약 Call 하나를 처리해 계약 Result를 돌려준다. 예외를 밖으로 던지지 않는다."""
+    """계약 Call 하나를 처리해 계약 VersionedResult를 돌려준다. 예외를 밖으로 던지지 않는다."""
     name = call.get("name") if isinstance(call, dict) else None
     if not isinstance(name, str) or name not in TOOL_ARGUMENTS.keys() | SESSION_VALIDATED_TOOLS:
         if isinstance(name, str) and name in OTHER_CONTRACT_TOOLS:
-            return _tool_error(name, "FORBIDDEN")
+            return tool_error(name, "FORBIDDEN")
         # 계약에 없는 이름은 계약 Result로 표현할 수 없다. MCP 서버의 도구 목록 단계에서 막힌다.
-        return _tool_error(str(name), "INVALID_REQUEST")
+        return tool_error(str(name), "INVALID_REQUEST")
     try:
         if principal.role == "npc":
             if session.case.resident(principal.npc_id or "") is None:
@@ -184,7 +188,7 @@ def call_game_tool(
                 value = session.add_record(call["arguments"], operation=f"tool:{name}")
             except RecordRequestError as exc:
                 raise ToolCallError(exc.code) from exc
-            return {"name": name, "outcome": {"kind": "ok", "value": value}}
+            return _ok(name, value)
         arguments = _arguments(name, call)
         if arguments["sessionId"] != session.session_id:
             raise ToolCallError("SESSION_MISMATCH")
@@ -209,12 +213,22 @@ def call_game_tool(
             }
             value = session.act(request, responder, operation=f"tool:{name}")
     except ToolCallError as exc:
-        return _tool_error(name, exc.code)
-    return {"name": name, "outcome": {"kind": "ok", "value": value}}
+        return tool_error(name, exc.code)
+    return _ok(name, value)
 
 
-def _tool_error(name: str, code: str) -> dict[str, Any]:
+def _ok(name: str, value: dict[str, Any]) -> dict[str, Any]:
     return {
+        "contractVersion": CONTRACT_VERSION,
+        "name": name,
+        "outcome": {"kind": "ok", "value": value},
+    }
+
+
+def tool_error(name: str, code: str) -> dict[str, Any]:
+    """도구 오류 봉투. MCP 서버의 전송 단계 거절(토큰·세션 확인)도 같은 형식을 쓴다."""
+    return {
+        "contractVersion": CONTRACT_VERSION,
         "name": name,
         "outcome": {"kind": "error", "error": {"code": code, "message": TOOL_ERROR_MESSAGES[code]}},
     }

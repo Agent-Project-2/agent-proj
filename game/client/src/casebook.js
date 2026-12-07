@@ -13,7 +13,11 @@ import {
 } from "./features/investigation/view.js";
 
 import { attachPan } from "./features/investigation/edge-pan.js";
-import { createPendingRequests, outcomeOf } from "./features/investigation/requests.js";
+import {
+  createPendingRequests,
+  outcomeOf,
+  replyDisplayOf,
+} from "./features/investigation/requests.js";
 import { drawLayout } from "./features/investigation/layout.js";
 import {
   RECORD_KINDS,
@@ -231,7 +235,10 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
     pendingActions.settle(action, requestId);
     const { state: updated, result } = body;
     if (updated) state = updated;
-    if (result.status === "accepted") {
+    if (result.status === "accepted" && replyDisplayOf(result) === "notice") {
+      // 장애 안내는 면담 기록이 아니다. 상태가 바뀌지 않았으므로 성공 처리를 하지 않는다.
+      notice("주민이 대답하지 못했습니다", result.message);
+    } else if (result.status === "accepted") {
       onSuccess(result);
       say(result.message);
     } else if (outcome === "not_applied") {

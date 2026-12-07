@@ -8,7 +8,8 @@
 - **호출 주체.** 도구 인자가 아니라 전송 문맥에서 정한다. 서버를 띄울 때 `GAME_MCP_GRANTS`로
   `{토큰: {"sessionId", "role", "npcId"?}}`를 받고, 호출의 `_meta["agent-proj/game-grant"]` 토큰으로
   세션·역할을 찾는다. A의 #4 검증 서버와 같은 방식이며 실제 발급 절차는 1-20에서 공동 결정한다.
-- **결과 매핑(계약 README).** 결과 값은 `structuredContent`에 싣는다. 도구 오류(`ToolError`)와
+- **결과 매핑(#78 확정 계약).** `VersionedResult` 봉투 `{contractVersion, name, outcome}`를 그대로
+  `structuredContent`에 싣고, 같은 JSON을 텍스트 내용으로도 넣는다. 도구 오류(`ToolError`)와
   규칙상 거절·실패(`status`가 `rejected`·`failed`)는 `isError: true`다. 알 수 없는 도구는 프로토콜
   오류(`INVALID_PARAMS`)로 처리한다.
 - **저장.** 호출마다 SQLite에서 세션을 불러와 쓰기 잠금 안에서 처리하고 저장한다. HTTP 서버와 같은
@@ -31,7 +32,7 @@ from app.game.mock_responder import mock_responder
 from app.game.session import Responder, is_id
 from app.game.store import SessionStore
 from app.main import DEFAULT_DB_PATH
-from app.mcp.game_tools import TOOL_ERROR_MESSAGES, Principal, call_game_tool
+from app.mcp.game_tools import Principal, call_game_tool, tool_error
 from mcp import MCPError, stdio_server, types
 from mcp.server import Server, ServerRequestContext
 
@@ -117,31 +118,22 @@ def contract_tools() -> tuple[types.Tool, ...]:
 
 
 def to_call_result(result: dict[str, Any]) -> types.CallToolResult:
-    """계약 Result를 MCP 결과로 바꾼다. 업무 거절은 isError로 표시한다."""
+    """계약 VersionedResult 봉투를 MCP 결과로 바꾼다. 업무 거절은 isError로 표시한다."""
     outcome = result["outcome"]
-    if outcome["kind"] == "error":
-        data, is_error = outcome["error"], True
-    else:
-        data = outcome["value"]
-        is_error = data.get("status") in ("rejected", "failed")
-    text = json.dumps(data, ensure_ascii=False)
+    is_error = outcome["kind"] == "error" or outcome["value"].get("status") in (
+        "rejected",
+        "failed",
+    )
+    text = json.dumps(result, ensure_ascii=False)
     return types.CallToolResult(
         content=[types.TextContent(type="text", text=text)],
-        structuredContent=data,
+        structuredContent=result,
         isError=is_error,
     )
 
 
 def _error_result(name: str, code: str) -> types.CallToolResult:
-    return to_call_result(
-        {
-            "name": name,
-            "outcome": {
-                "kind": "error",
-                "error": {"code": code, "message": TOOL_ERROR_MESSAGES[code]},
-            },
-        }
-    )
+    return to_call_result(tool_error(name, code))
 
 
 def create_server(

@@ -11,7 +11,9 @@
   같은 결과를 재생하므로 클라이언트는 최신 상태를 받은 뒤 새 요청 ID로 보낸다(#76 합의).
 - NPC 위치·활동은 schedule 모듈의 규칙으로만 계산한다. 일상 이동은 LLM을 호출하지 않는다.
 - 면담 응답은 주입된 responder(#10 A 담당)가 만든다. 없거나 실패하면 상태를 바꾸지 않고
-  `RESPONSE_UNAVAILABLE`을 돌려준다.
+  `RESPONSE_UNAVAILABLE`을 돌려준다. 승인한 발화에는 공개 표시 종류 `displayKind`를 서버가 붙인다
+  (#78 확정 계약). 지금 응답기는 문자열만 돌려주므로 모두 `dialogue`다. 공식 진술 `testimony`는
+  `StatementRecord` 확정(서버·계약 차이 2-6) 뒤, 장애 안내 `notice`는 구조화 응답 연결(#10·#16) 뒤 붙인다.
 - 수첩(#6)은 확보한 증거·공개 진술과 플레이어가 남긴 추론·연결·모순 기록을 계약
   `NotebookRecord`로 돌려준다. 플레이어 기록은 소유한 근거만 참조할 수 있다.
 - 최종 추리(#15)는 세션마다 한 번 판정한다. 판정은 deduction 모듈의 고정 규칙으로만 정한다.
@@ -722,7 +724,12 @@ class GameSession:
                 "text": statement,
             }
         )
-        return {"status": "accepted", "eventId": event["eventId"], "message": statement}
+        return {
+            "status": "accepted",
+            "eventId": event["eventId"],
+            "message": statement,
+            "displayKind": "dialogue",
+        }
 
     # ---------- 내부 기록 ----------
 

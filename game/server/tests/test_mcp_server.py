@@ -56,6 +56,20 @@ def db_path(tmp_path, case):
     return path
 
 
+def unwrap(name, result):
+    """#78 봉투 규칙(A의 게임 MCP 클라이언트와 같은 확인)을 점검하고 결과 값·오류를 꺼낸다."""
+    envelope = result.structured_content
+    assert envelope["contractVersion"] == 1
+    assert envelope["name"] == name
+    assert json.loads(result.content[0].text) == envelope
+    outcome = envelope["outcome"]
+    if outcome["kind"] == "error":
+        assert result.is_error is True
+        return outcome["error"]
+    assert result.is_error is (outcome["value"].get("status") in ("rejected", "failed"))
+    return outcome["value"]
+
+
 def run_client(db_path, script, *, mock_responder=True):
     """MCP 서버 프로세스를 띄우고 script(session, call)을 실행한 결과를 돌려준다."""
     env = {
@@ -76,7 +90,7 @@ def run_client(db_path, script, *, mock_responder=True):
                 async def call(name, arguments, who="investigator"):
                     meta = {GRANT_META_KEY: TOKENS[who]} if who else None
                     result = await session.call_tool(name, arguments, meta=meta)
-                    return result.is_error, result.structured_content
+                    return result.is_error, unwrap(name, result)
 
                 return await script(session, call)
 
@@ -184,13 +198,61 @@ def test_present_evidence_applies_with_responder(db_path, case, contract):
 
     is_error, value = run_client(db_path, script)
     assert is_error is False
-    contract(value, "ActionResult")
+    contract(value, "VersionedActionResult")
     assert value["status"] == "accepted"
     assert value["message"].startswith("[Mock 응답]")
+    assert value["displayKind"] == "dialogue"
     assert (
         stored(case, db_path).public_state()["interviews"]["yeojin"][0]["presentedEvidenceId"]
         == "E02"
     )
+
+
+def test_structured_content_is_versioned_envelope(db_path, contract):
+    """#78 확정 계약: structuredContent는 {contractVersion, name, outcome} 봉투 전체다.
+
+    정상 값·규칙상 거절·도구 오류·전송 단계 거절(토큰 없음) 모두 `VersionedResult`를 통과해야
+    A의 게임 MCP 클라이언트(`agent/app/mcp/game_client.py`)가 결과를 받아들인다.
+    """
+    present = {"sessionId": SESSION_ID, "npcId": "yeojin"}
+
+    async def script(session, call):
+        calls = {
+            "ok": ("get_world_state", {"sessionId": SESSION_ID}, TOKENS["investigator"]),
+            "accepted": (
+                "present_evidence",
+                {**present, "requestId": "env-ok", "evidenceId": "E02"},
+                TOKENS["investigator"],
+            ),
+            "rejected": (
+                "present_evidence",
+                {**present, "requestId": "env-no", "evidenceId": "E09"},
+                TOKENS["investigator"],
+            ),
+            "tool_error": (
+                "get_investigation_records",
+                {"sessionId": SESSION_ID},
+                TOKENS["haewon"],
+            ),
+            "no_grant": ("get_world_state", {"sessionId": SESSION_ID}, None),
+        }
+        results = {}
+        for key, (name, arguments, token) in calls.items():
+            meta = {GRANT_META_KEY: token} if token else None
+            result = await session.call_tool(name, arguments, meta=meta)
+            results[key] = (name, result.is_error, result.structured_content)
+        return results
+
+    results = run_client(db_path, script)
+    for name, _, envelope in results.values():
+        contract(envelope, "VersionedResult", schema="mcp")
+        assert envelope["contractVersion"] == 1 and envelope["name"] == name
+    assert results["ok"][1] is False and results["accepted"][1] is False
+    assert results["accepted"][2]["outcome"]["value"]["displayKind"] == "dialogue"
+    assert results["rejected"][1] is True
+    assert results["tool_error"][2]["outcome"]["error"]["code"] == "FORBIDDEN"
+    assert results["no_grant"][1] is True
+    assert results["no_grant"][2]["outcome"]["error"]["code"] == "FORBIDDEN"
 
 
 def test_responder_failure_is_error_and_not_saved(db_path, case):
@@ -414,8 +476,12 @@ def test_action_result_lookup_over_mcp(db_path, case, contract):
     assert results["http"][0] is True and results["http"][1]["code"] == "REQUEST_CONFLICT"
     for name in ("found", "npc", "missing"):
         contract(
-            {"name": "get_action_result", "outcome": {"kind": "ok", "value": results[name][1]}},
-            "Result",
+            {
+                "contractVersion": 1,
+                "name": "get_action_result",
+                "outcome": {"kind": "ok", "value": results[name][1]},
+            },
+            "VersionedResult",
             schema="mcp",
         )
     assert stored(case, db_path).to_snapshot() == before

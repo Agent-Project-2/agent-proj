@@ -202,7 +202,8 @@
           "requestId": "r-4",
           "status": "accepted",
           "eventId": "ev-3",
-          "message": "자백서에 적은 그대로입니다. 더 할 말은 없습니다."
+          "message": "자백서에 적은 그대로입니다. 더 할 말은 없습니다.",
+          "displayKind": "dialogue"
         },
         "state": {
           "locationId": "square",
