@@ -3,7 +3,7 @@
 import asyncio
 import json
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -160,9 +160,9 @@ def _presented_source(evidence: Record) -> Source:
     )
 
 
-def _conversation_proposal(view, choice, response, status):
+def _conversation_proposal(view, choice, response, status, *, final_reaction=False):
     grounds, claim, next_check, expression_issue = view.resolve_conversation(choice)
-    line = render_conversation(choice, view, next_check)
+    line = render_conversation(choice, view, next_check, final_reaction=final_reaction)
     return AcceptedProposal(
         response(status, line, public_refs(grounds)),
         view.basis_refs(grounds),
@@ -570,6 +570,7 @@ class GameSkills:
             [row for row in context["memories"] if row["memoryId"] in ending["memoryRefs"]],
             context["beliefs"],
         )
+        view.sources = [replace(source, public_text=None) for source in view.sources]
         for statement in ending["visibleStatements"][-4:]:
             ref = {"type": "statement", "id": statement["statementId"]}
             public = statement["visibility"]["kind"] == "public"
@@ -603,6 +604,8 @@ class GameSkills:
             INTERVIEW_SKILL,
             prompt,
             ConversationChoice,
-            lambda choice: _conversation_proposal(view, choice, response, "generated"),
+            lambda choice: _conversation_proposal(
+                view, choice, response, "generated", final_reaction=True
+            ),
             response("fallback", ENDING_FALLBACK[ending["ending"]], []),
         )

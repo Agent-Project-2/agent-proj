@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx2
 import pytest
-from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.exceptions import ModelHTTPError, UsageLimitExceeded
 from pydantic_ai.messages import ModelResponse, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.workspaces import LocalWorkspaceBackend
@@ -16,7 +16,8 @@ from agent.app.npc import state as state_module
 from agent.app.npc.contracts import CONTRACTS, ContractError, Contracts, NpcPrincipal
 from agent.app.npc.relationships import RelationshipSignalKind, VerifiedRelationshipSignal
 from agent.app.npc.state import NpcSession
-from agent.app.skills.runtime import INTERVIEW_SKILL, SOCIAL_SKILL, GameSkills
+from agent.app.skills.ending import ending_reaction
+from agent.app.skills.runtime import ENDING_FALLBACK, INTERVIEW_SKILL, SOCIAL_SKILL, GameSkills
 from agent.app.skills.validation import cases
 from agent.runtime_validation.integration_transport import (
     MODELS,
@@ -993,3 +994,155 @@ def test_gemini_sdk_mock_observes_body_only_after_selection(
     if skill == SOCIAL_SKILL:
         assert {"type": "null"} in schema["properties"]["candidate"]["anyOf"]
         assert result.model_withhold
+
+
+@pytest.fixture
+def ending_host(fixtures, contracts):
+    case = fixtures["final-reaction-before"]
+    interview = case.context["interview"]
+    state = NpcSession(case.principal.session_id, interview["caseVersion"], contracts=contracts)
+    ending = deepcopy(case.event_or_ending)
+    return case, interview, state, ending
+
+
+def confirmed_verdict(ending):
+    return {
+        "verdictId": ending["verdictId"],
+        "ending": ending["ending"],
+        "caseSolved": ending["ending"] in {"true", "normal"},
+        "reactionStatus": "pending",
+        "claims": [],
+    }
+
+
+@pytest.mark.parametrize("kind", ENDING_FALLBACK)
+@pytest.mark.parametrize(
+    "output",
+    [
+        TimeoutError(),
+        ModelHTTPError(503, "mock"),
+        UsageLimitExceeded("mock budget"),
+        ModelHTTPError(429, "mock"),
+        {"text": "PRIVATE_CANARY"},
+        conversation(999),
+    ],
+)
+def test_ending_host_returns_safe_fallback(ending_host, kind, output):
+    case, interview, state, ending = ending_host
+    ending["ending"] = kind
+    verdict = confirmed_verdict(ending)
+    snapshot, original_verdict = state.snapshot(), deepcopy(verdict)
+    skills, observed = scripted(output)
+    result = asyncio.run(
+        ending_reaction(skills, state, case.principal, ending, verdict=verdict, interview=interview)
+    )
+    assert result == {
+        "verdictId": verdict["verdictId"],
+        "npcId": case.principal.npc_id,
+        "status": "fallback",
+        "text": ENDING_FALLBACK[kind],
+        "basisRefs": [],
+    }
+    assert len(observed) == 2
+    assert state.snapshot() == snapshot and verdict == original_verdict
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["sessionId", "npcId", "caseVersion", "verdictId", "relationships", "visibleStatements"],
+)
+def test_ending_host_rejects_unapproved_context(ending_host, fixtures, field):
+    case, interview, state, ending = ending_host
+    verdict = confirmed_verdict(ending)
+    if field == "visibleStatements":
+        ending[field] = deepcopy(fixtures["final-reaction-published"].event_or_ending[field])
+        ending[field][0]["text"] = "PRIVATE_CANARY"
+    elif field == "relationships":
+        ending[field][0]["trust"] = (ending[field][0]["trust"] + 1) % 100
+    else:
+        ending[field] = "different"
+    skills, observed = scripted({})
+    with pytest.raises(ContractError):
+        asyncio.run(
+            ending_reaction(
+                skills, state, case.principal, ending, verdict=verdict, interview=interview
+            )
+        )
+    assert not observed
+
+
+def test_ending_host_uses_npc_voice_without_changing_the_verdict(ending_host, fixtures):
+    case, interview, state, ending = ending_host
+    verdict = confirmed_verdict(ending)
+    lines = []
+    other = fixtures["share-trust"]
+    for npc in (case.principal.npc_id, other.principal.npc_id):
+        speaker = NpcPrincipal(case.principal.session_id, npc)
+        own_interview = deepcopy(interview)
+        own_interview["npcId"] = own_interview["action"]["npcId"] = npc
+        own_interview["previousTurns"] = []
+        context = state.context(speaker, own_interview)
+        own_ending = {
+            **ending,
+            "npcId": npc,
+            "memoryRefs": [],
+            "relationships": context["relationships"],
+        }
+        skills, observed = scripted(conversation(purpose="reflect"))
+        result = asyncio.run(
+            ending_reaction(
+                skills, state, speaker, own_ending, verdict=verdict, interview=own_interview
+            )
+        )
+        assert result["verdictId"] == verdict["verdictId"]
+        assert result["status"] == "generated"
+        assert observed[-1]["prompt"]["relationships"] == context["relationships"]
+        lines.append(result["text"])
+    assert lines[0] != lines[1]
+
+
+def test_ending_host_renders_only_exact_approved_statement(ending_host, fixtures):
+    case, interview, state, ending = ending_host
+    [statement] = fixtures["final-reaction-published"].event_or_ending["visibleStatements"]
+    ending["visibleStatements"] = [deepcopy(statement)]
+    skills, _ = scripted(
+        lambda prompt: conversation(
+            len(prompt["sources"]), purpose="reflect", public_excerpt=len(prompt["sources"])
+        )
+    )
+    result = asyncio.run(
+        ending_reaction(
+            skills,
+            state,
+            case.principal,
+            ending,
+            verdict=confirmed_verdict(ending),
+            interview=interview,
+            approved_statements=[statement],
+        )
+    )
+    assert statement["text"] in result["text"]
+    assert result["basisRefs"] == [{"type": "statement", "id": statement["statementId"]}]
+
+
+def test_ending_host_context_timeout_returns_fallback(ending_host, monkeypatch):
+    case, interview, state, ending = ending_host
+
+    def unavailable(*args, **kwargs):
+        raise TimeoutError("PRIVATE_CANARY")
+
+    monkeypatch.setattr(state, "context", unavailable)
+    skills, observed = scripted({})
+    result = asyncio.run(
+        ending_reaction(
+            skills,
+            state,
+            case.principal,
+            ending,
+            verdict=confirmed_verdict(ending),
+            interview=interview,
+        )
+    )
+    assert result["status"] == "fallback"
+    assert result["text"] == ENDING_FALLBACK[ending["ending"]]
+    assert not observed
