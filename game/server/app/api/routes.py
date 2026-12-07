@@ -15,9 +15,11 @@
 - `POST /api/deduction/reactions`: 확정 판정 뒤 면담한 주민의 마지막 대사(#84). 본문은 `{sessionId}`다.
   처음 요청에서 반응기(#39 연결)를 부르고, 실패한 주민은 엔딩별 기본 대사로 바꿔 판정마다 한 번 저장한다.
   반응기는 쓰기 잠금 밖에서 부르고, 저장할 때 같은 판정에 먼저 저장된 대사가 있으면 그것을 돌려준다.
+  같은 판정의 대사를 정하는 중에 온 동시 요청은 진행 중인 생성 결과를 함께 기다려 반응기를 다시 부르지 않는다.
   `GET /api/deduction`의 `reactions`는 저장된 대사이며, 아직 정하지 않았으면 null이다.
 """
 
+import asyncio
 import json
 import threading
 import uuid
@@ -73,6 +75,8 @@ def create_router(
 ) -> APIRouter:
     router = APIRouter(prefix="/api")
     lock = threading.Lock()
+    # 판정별로 진행 중인 마지막 대사 생성. 이벤트 루프 스레드에서만 읽고 쓴다.
+    settling: dict[tuple[str, str], asyncio.Future[None]] = {}
 
     def current(request: Request) -> GameSession | None:
         session_id = request.cookies.get(COOKIE_NAME)
@@ -275,17 +279,34 @@ def create_router(
                 session.public_state()["interviews"],
                 session.interviewed_npc_ids(),
             )
+            key = (session.session_id, verdict["verdictId"])
+            pending = settling.get(key)
+            if pending is None:
+                pending = asyncio.ensure_future(settle_and_save(key, requests))
+                settling[key] = pending
+                pending.add_done_callback(lambda _: settling.pop(key, None))
+        # 요청 하나가 끊겨도 생성·저장은 끝까지 진행해 함께 기다리던 요청이 결과를 받는다.
+        await asyncio.shield(pending)
+        with lock:
+            session = current(request)
+            if session is None or session.session_id != body["sessionId"]:
+                return mismatch()
+            return _json(200, reactions_body(session.verdict))
+
+    async def settle_and_save(key: tuple[str, str], requests: list[dict[str, Any]]) -> None:
+        """판정 하나의 마지막 대사를 정해 저장한다. 같은 판정의 동시 요청은 이 작업 하나를 기다린다."""
+        session_id, verdict_id = key
         # 반응기(모델 호출)는 시간이 걸리므로 잠금 밖, 이벤트 루프 밖에서 부른다.
         reactions, reaction_status = await run_in_threadpool(
             settle_reactions, case, requests, ending_reactor
         )
         with lock, store.exclusive():
-            session = current(request)
-            if session is None or session.session_id != body["sessionId"]:
-                return mismatch()
-            if session.record_ending_reactions(verdict["verdictId"], reactions, reaction_status):
+            session = store.load(case, session_id)
+            # 그사이 새 조사로 세션이 바뀌었으면 저장하지 않는다.
+            if session is not None and session.record_ending_reactions(
+                verdict_id, reactions, reaction_status
+            ):
                 store.save(session)
-            return _json(200, reactions_body(session.verdict))
 
     @router.post("/actions")
     async def post_action(request: Request) -> JSONResponse:

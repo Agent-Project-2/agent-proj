@@ -27,6 +27,10 @@ EndingReactor = Callable[[dict[str, Any]], Mapping[str, Any]]
 
 REACTION_FIELDS = frozenset({"verdictId", "npcId", "status", "text", "basisRefs"})
 REACTION_STATUSES = frozenset({"generated", "fallback"})
+# 계약 `SourceRef`(core.schema.json)의 필드·종류·식별자 형식.
+SOURCE_REF_FIELDS = frozenset({"type", "id"})
+SOURCE_REF_TYPES = frozenset({"evidence", "statement", "memory", "case_record", "event"})
+SOURCE_REF_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}")
 MAX_TEXT_LENGTH = 2000
 VERDICT_FIELDS = ("verdictId", "ending", "caseSolved", "reactionStatus", "claims")
 # 브라우저에 보내는 마지막 대사 필드. 근거 참조(basisRefs)는 NPC 기억의 내부 참조라 보내지 않는다.
@@ -81,19 +85,37 @@ def _fallback(case: CaseDefinition, request: Mapping[str, Any]) -> dict[str, Any
     }
 
 
+def _valid_source_ref(value: Any) -> bool:
+    return (
+        isinstance(value, Mapping)
+        and set(value) == SOURCE_REF_FIELDS
+        and isinstance(value["type"], str)
+        and value["type"] in SOURCE_REF_TYPES
+        and isinstance(value["id"], str)
+        and SOURCE_REF_ID.fullmatch(value["id"]) is not None
+    )
+
+
 def _valid(value: Any, request: Mapping[str, Any]) -> bool:
-    """반응기 결과가 이 판정·주민의 계약 `EndingReaction`인지 확인한다. 모델 출력은 신뢰하지 않는다."""
+    """반응기 결과가 이 판정·주민의 계약 `EndingReaction`인지 확인한다. 모델 출력은 신뢰하지 않는다.
+
+    필드 값의 형식부터 확인하므로 배열·객체 같은 잘못된 값도 예외 없이 False가 된다.
+    """
     if not isinstance(value, Mapping) or set(value) != REACTION_FIELDS:
         return False
-    text = value["text"]
+    status, text, basis_refs = value["status"], value["text"], value["basisRefs"]
     return (
-        value["verdictId"] == request["verdict"]["verdictId"]
+        isinstance(value["verdictId"], str)
+        and value["verdictId"] == request["verdict"]["verdictId"]
+        and isinstance(value["npcId"], str)
         and value["npcId"] == request["npcId"]
-        and value["status"] in REACTION_STATUSES
+        and isinstance(status, str)
+        and status in REACTION_STATUSES
         and isinstance(text, str)
         and 0 < len(text) <= MAX_TEXT_LENGTH
         and NON_SPACE.search(text) is not None
-        and isinstance(value["basisRefs"], list)
+        and isinstance(basis_refs, list)
+        and all(_valid_source_ref(item) for item in basis_refs)
     )
 
 
@@ -105,16 +127,16 @@ def settle_reactions(
     """주민별 마지막 대사와 판정의 reactionStatus를 정한다. 게임 상태는 바꾸지 않는다."""
     reactions = []
     for request in requests:
-        value = None
+        reaction = None
         if reactor is not None:
             try:
                 value = reactor(copy.deepcopy(request))
-            except Exception:  # noqa: BLE001 - 반응기 장애·시간 초과는 그 주민의 기본 대사로 처리
-                value = None
-        if _valid(value, request):
-            reaction = copy.deepcopy(dict(value))
-            reaction["text"] = reaction["text"].strip()
-        else:
+                if _valid(value, request):
+                    reaction = copy.deepcopy(dict(value))
+                    reaction["text"] = reaction["text"].strip()
+            except Exception:  # noqa: BLE001 - 반응기 장애·시간 초과·검증 중 오류는 그 주민의 기본 대사로 처리
+                reaction = None
+        if reaction is None:
             reaction = _fallback(case, request)
         reactions.append(reaction)
     generated = bool(reactions) and all(item["status"] == "generated" for item in reactions)
