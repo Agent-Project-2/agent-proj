@@ -1,6 +1,6 @@
 # 이슈 #5 공통 계약 초안
 
-공통 계약의 입력·출력과 A의 검증용 Mock을 정의한다. CASE 01의 사건 값은 [#3 인계 자료](../../../docs/game-design/cases/case-01/contract-handoff.md), B의 공개 화면·행동과 면담 입력의 기준은 [PR #36의 공통 예시](https://github.com/Agent-Project-2/agent-proj/tree/a23b874ce22ede51a843b4e48dc2f06ab198cf41/shared/contracts)다. 기존 B 파일과 병합할 수 있도록 이 초안을 별도 하위 디렉터리에 둔다.
+공통 계약의 입력·출력과 A의 검증용 Mock을 정의한다. CASE 01의 사건 값은 [#3 인계 자료](../../../docs/game-design/cases/case-01/contract-handoff.md), B의 공개 화면·행동과 면담 입력은 [게임 측 계약](../game/README.md)에 있다. 이 초안의 초기 입력은 [PR #36 공통 예시](https://github.com/Agent-Project-2/agent-proj/tree/a23b874ce22ede51a843b4e48dc2f06ab198cf41/shared/contracts)에서 가져왔다.
 
 | 경로                                           | 내용                                                               |
 | ---------------------------------------------- | ------------------------------------------------------------------ |
@@ -8,9 +8,11 @@
 | [game.schema.json](schemas/game.schema.json)   | 공개 세션, 플레이어 행동, 서버 이벤트, 추리와 엔딩                 |
 | [agent.schema.json](schemas/agent.schema.json) | B의 면담 입력, A의 판단 문맥·기억·관계, Skills의 입출력, 응답 제안 |
 | [mcp.schema.json](schemas/mcp.schema.json)     | 도구별 입력·결과와 승인 결과 조회                                  |
-| [examples](examples/)                          | 하린→재현 승인 전달, 네 엔딩, 미획득 근거 제출 거절                |
+| [examples](examples/)                          | 해원→선우 승인 전달, 네 엔딩, 미획득 근거 제출 거절                |
 
 Draft 2020-12 검증 시 네 스키마를 각 `$id`로 로컬 등록하고 `#/$defs/<이름>`으로 사용할 형식을 선택한다. ID는 대소문자를 구별한다. `contractVersion`은 공통 형식, `caseVersion`은 불변 사건 버전, `stateVersion`은 세션 상태의 비교 기준이다. 기존 목업의 공개 상태와 면담 입력은 버전 필드 없이도 받는다. 초기 상태는 `case-01`, `square`, `gameMinute: 840`, 초기 획득 E01이다.
+
+A 측 CASE 01 예시는 `caseVersion: case-01-draft-2`와 `contractVersion: 1`을 사용한다. 게임 측 CASE 01 예시와 실행 데이터의 동기화는 #79에서 진행한다.
 
 ## 게임과 NPC의 소유권
 
