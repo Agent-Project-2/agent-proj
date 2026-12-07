@@ -319,6 +319,13 @@ class GameSession:
         # 정렬은 안정적이므로 같은 시각에서는 증거 → 진술 → 플레이어 기록 순서를 유지한다.
         return copy.deepcopy(sorted(records, key=lambda record: record["gameMinute"]))
 
+    def receipt(self, actor: str, request_id: str) -> dict[str, Any] | None:
+        """주체의 요청 기록 하나(`operation`·`result`). 결과 조회(`get_action_result`)용이며 읽기 전용이다."""
+        prior = self._state["receipts"].get(actor, {}).get(request_id)
+        if prior is None:
+            return None
+        return {"operation": prior.get("operation"), "result": copy.deepcopy(prior["result"])}
+
     def _receipts(self, actor: str) -> dict[str, Any]:
         """행동 주체별 요청 기록. 계약의 중복 처리 키는 (sessionId, actorId, requestId)다."""
         return self._state["receipts"].setdefault(actor, {})
