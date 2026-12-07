@@ -144,7 +144,7 @@
         "eventTime": "전날 18:00경 (진술)",
         "detail": "태석은 자신이 전날 18시경 구 마을 사무소에서 상대를 숨지게 했다고 진술했다. 자백서에 적힌 시각과 실제 시각이 일치하는지 확인해야 한다.",
         "acquired": {
-          "eventId": "ev-1",
+          "eventId": "ev-49560ca86fa1",
           "sourceId": "dispatch",
           "locationId": "square",
           "gameMinute": 840,
@@ -155,14 +155,14 @@
     "interviews": {},
     "events": [
       {
-        "eventId": "ev-1",
-        "requestId": null,
+        "eventId": "ev-49560ca86fa1",
         "type": "arrival",
-        "locationId": "square",
         "gameMinute": 840,
+        "locationId": "square",
         "sourceId": "dispatch",
         "text": "무연리에 도착해 태석의 자백서를 인계받았다."
       }
-    ]
+    ],
+    "contractVersion": 1
   }
 }

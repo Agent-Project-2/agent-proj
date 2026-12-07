@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from app.api.routes import COOKIE_NAME
-from app.game.session import GameSession
+from app.game.session import CursorError, GameSession, error
 from app.main import create_app
 from app.mcp.game_tools import Principal, call_game_tool
 from fastapi.testclient import TestClient
@@ -99,3 +99,30 @@ def test_game_tool_example_matches_mock(played, example, contract):
     result = call_game_tool(session, principal(example["principal"]), example["call"])
     assert result == example["result"]
     assert session.public_state() == before
+
+
+CURSOR = load("event-cursor.json")
+
+
+@pytest.fixture(scope="module")
+def cursor_session(case):
+    session = GameSession.new(case, CURSOR["sessionId"])
+    for request in CURSOR["setup"]:
+        result = session.act(request, lambda context: CURSOR["responderReply"])
+        assert result["status"] == "accepted"
+    return session
+
+
+@pytest.mark.parametrize(
+    "query", CURSOR["queries"], ids=[query["name"] for query in CURSOR["queries"]]
+)
+def test_event_cursor_example_matches_server(cursor_session, query, contract):
+    """#61 4-3 커서 조회 예시. 돌려준 이벤트는 공통 계약 GameEvent 형식이다."""
+    try:
+        page = cursor_session.event_page(query["viewer"], query["afterSequence"], query["limit"])
+    except CursorError as exc:
+        assert "error" in query and error(exc.code) == query["error"]
+        return
+    assert page == query["response"]
+    for event in page["events"]:
+        contract(event, "GameEvent")
