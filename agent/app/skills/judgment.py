@@ -258,7 +258,11 @@ class DecisionContext:
 
 
 def render_conversation(
-    choice: ConversationChoice, view: DecisionContext, next_check: Source | None
+    choice: ConversationChoice,
+    view: DecisionContext,
+    next_check: Source | None,
+    *,
+    final_reaction: bool = False,
 ) -> str:
     # Only host-authorized text or labels are copied. Model output contains selectors.
     label = next_check.public_label if next_check else None
@@ -272,6 +276,22 @@ def render_conversation(
         "reflect": "오늘 확인한 일을 더 생각해 보겠습니다.",
         "reconsider": "제가 가지고 있던 생각을 다시 살펴보게 됐습니다.",
     }
+    if final_reaction:
+        voices = {
+            "다정하고 눈치가 빠름": "여기까지 오느라 애쓰셨어요.",
+            "분석적": "확인한 것부터 차분히 정리하겠습니다.",
+            "사교적이고 대담함": "이렇게 마무리되는군요. 생각할 거리가 생겼어요.",
+            "침착하고 정중함": "오늘 들은 이야기는 오래 기억하겠습니다.",
+        }
+        voice = next((voices[trait] for trait in view.profile["traits"] if trait in voices), None)
+        lines.update(
+            answer=voice or "오늘 확인한 일은 기억하겠습니다.",
+            clarify="아직 이해하지 못한 부분이 남아 있습니다.",
+            defer="지금은 여기까지만 이야기하겠습니다.",
+            cross_check="기록은 다시 살펴보겠습니다.",
+        )
+        if voice:
+            lines["reflect"] = f"{voice} 오늘 일을 좀 더 생각해 보겠습니다."
     line = lines[choice.purpose]
     if choice.public_excerpt is None:
         return line

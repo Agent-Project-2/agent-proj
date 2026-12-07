@@ -5,10 +5,10 @@ from time import monotonic
 import httpx
 import httpx2
 from pydantic import BaseModel, Field
-from pydantic_ai.models.google import GoogleModel
 from pydantic_ai.models.groq import GroqModel
-from pydantic_ai.providers.google import GoogleProvider
 from pydantic_ai.providers.groq import GroqProvider
+
+from agent.app.skills.model import gemini_model
 
 from .llm import FREE_MODELS, LiveProvider, TokenUsage
 from .llm_providers import HOSTS, read_token_usage
@@ -211,12 +211,9 @@ class HttpMeter:
         )
 
     def model(self, key, client):
-        url = f"https://{HOSTS[self.provider]}"
         if self.provider == "gemini":
-            return GoogleModel(
-                MODELS[self.provider],
-                provider=GoogleProvider(api_key=key, base_url=url, http_client=client),
-            )
+            return gemini_model(key, client)
+        url = f"https://{HOSTS[self.provider]}"
         return GroqModel(
             MODELS[self.provider],
             provider=GroqProvider(api_key=key, base_url=url, http_client=client),

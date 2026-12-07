@@ -2,9 +2,11 @@
 
 import asyncio
 import json
+from collections.abc import Callable
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+from time import monotonic
 from typing import Literal
 
 import httpx
@@ -67,6 +69,9 @@ class SkillTrace(AbstractCapability[None]):
     selected: str | None = None
     loaded: str | None = None
     requests: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    reserve_request: Callable[[], bool] | None = None
 
     async def wrap_model_request(self, ctx, *, request_context, handler):
         entries = request_context.model_request_parameters.deferred_capabilities
@@ -85,8 +90,12 @@ class SkillTrace(AbstractCapability[None]):
                 raise RejectedJudgmentError("skill_not_loaded")
             self.loaded = self.expected
 
+        if self.reserve_request is not None and not self.reserve_request():
+            raise RejectedJudgmentError("session_budget")
         self.requests += 1
         response = await handler(request_context)
+        self.input_tokens += response.usage.input_tokens
+        self.output_tokens += response.usage.output_tokens
         calls = [part for part in response.parts if isinstance(part, ToolCallPart)]
         if self.loaded is None:
             if len(calls) != 1 or calls[0].tool_name != "load_capability":
@@ -120,6 +129,9 @@ class Judgment:
     next_check: Record | None = None
     acceptance: Literal["full", "partial"] | None = None
     expression_issue: str | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    latency_seconds: float = 0
 
     @property
     def model_withhold(self) -> bool:
@@ -160,9 +172,9 @@ def _presented_source(evidence: Record) -> Source:
     )
 
 
-def _conversation_proposal(view, choice, response, status):
+def _conversation_proposal(view, choice, response, status, *, final_reaction=False):
     grounds, claim, next_check, expression_issue = view.resolve_conversation(choice)
-    line = render_conversation(choice, view, next_check)
+    line = render_conversation(choice, view, next_check, final_reaction=final_reaction)
     return AcceptedProposal(
         response(status, line, public_refs(grounds)),
         view.basis_refs(grounds),
@@ -181,11 +193,17 @@ class GameSkills:
         contracts: Contracts | None = None,
         workspace: LocalWorkspaceBackend | None = None,
         timeout_seconds: float = 15,
+        request_limit: int = REQUEST_LIMIT,
+        reserve_request: Callable[[], bool] | None = None,
     ):
         self.model = model
         self.contracts = contracts or Contracts()
         self.workspace = workspace or LocalWorkspaceBackend(Path(__file__).parent)
         self.timeout_seconds = timeout_seconds
+        if type(request_limit) is not int or not 0 <= request_limit <= REQUEST_LIMIT:
+            raise ValueError("Skill request limit must be between zero and two")
+        self.request_limit = request_limit
+        self.reserve_request = reserve_request
 
     def _context(self, principal: NpcPrincipal, context: Record) -> DecisionContext:
         self.contracts.validate("agent", "NpcContext", context)
@@ -216,7 +234,10 @@ class GameSkills:
         return DecisionContext(context["profile"], context["relationships"], context["pressure"])
 
     async def _run(self, name, prompt, schema, interpret, fallback) -> Judgment:
-        trace = SkillTrace(name)
+        if not self.request_limit:
+            return Judgment(fallback, name, failure="skill_budget", result_source="host_fallback")
+        started = monotonic()
+        trace = SkillTrace(name, reserve_request=self.reserve_request)
         agent = Agent(
             self.model,
             instructions=BASE_INSTRUCTIONS,
@@ -243,7 +264,7 @@ class GameSkills:
             async with asyncio.timeout(self.timeout_seconds):
                 result = await agent.run(
                     json.dumps(prompt, ensure_ascii=False),
-                    usage_limits=UsageLimits(request_limit=REQUEST_LIMIT, tool_calls_limit=1),
+                    usage_limits=UsageLimits(request_limit=self.request_limit, tool_calls_limit=1),
                 )
             if trace.loaded != name:
                 raise RejectedJudgmentError("skill_not_loaded")
@@ -264,6 +285,11 @@ class GameSkills:
             failure = "model_error"
         except (AgentRunError, ValidationError, ValueError, OSError):
             failure = "invalid_judgment"
+        metrics = {
+            "input_tokens": trace.input_tokens,
+            "output_tokens": trace.output_tokens,
+            "latency_seconds": monotonic() - started,
+        }
         if accepted is None:
             return Judgment(
                 value=fallback,
@@ -274,6 +300,7 @@ class GameSkills:
                 requests=trace.requests,
                 failure=failure,
                 result_source="host_fallback",
+                **metrics,
             )
 
         choice = result.output
@@ -296,6 +323,7 @@ class GameSkills:
             next_check=accepted.next_check,
             acceptance="partial" if accepted.expression_issue else "full",
             expression_issue=accepted.expression_issue,
+            **metrics,
         )
 
     async def interview(
@@ -366,9 +394,13 @@ class GameSkills:
         payload = event["payload"]
         if event["type"] == "information_shared" and payload["recipientNpcId"] != principal.npc_id:
             raise _forbidden()
-        if event["type"] == "player_action_applied" and (
-            payload["action"] != context["interview"]["action"]
-            or event["requestId"] != context["interview"]["requestId"]
+        if (
+            event["type"] == "player_action_applied"
+            and "npcId" in payload["action"]
+            and (
+                payload["action"] != context["interview"]["action"]
+                or event["requestId"] != context["interview"]["requestId"]
+            )
         ):
             raise _forbidden()
         for action in action_candidates:
@@ -395,7 +427,11 @@ class GameSkills:
             for row in context["memories"]
             if row["kind"] in ("direct", "official_record")
         ]
-        if evidence and event["type"] == "player_action_applied":
+        if (
+            evidence
+            and event["type"] == "player_action_applied"
+            and payload["action"]["type"] == "present_evidence"
+        ):
             source = _presented_source(evidence)
             known.append(source.ref)
             view.sources.append(source)
@@ -570,6 +606,7 @@ class GameSkills:
             [row for row in context["memories"] if row["memoryId"] in ending["memoryRefs"]],
             context["beliefs"],
         )
+        view.sources = [replace(source, public_text=None) for source in view.sources]
         for statement in ending["visibleStatements"][-4:]:
             ref = {"type": "statement", "id": statement["statementId"]}
             public = statement["visibility"]["kind"] == "public"
@@ -603,6 +640,8 @@ class GameSkills:
             INTERVIEW_SKILL,
             prompt,
             ConversationChoice,
-            lambda choice: _conversation_proposal(view, choice, response, "generated"),
+            lambda choice: _conversation_proposal(
+                view, choice, response, "generated", final_reaction=True
+            ),
             response("fallback", ENDING_FALLBACK[ending["ending"]], []),
         )
