@@ -1207,7 +1207,7 @@ def test_interview_proposes_statement_with_only_verified_expression(
         "malformed": {"text": "PRIVATE_CANARY"},
     }
     choice = conversation(
-        purpose="answer",
+        purpose="clarify" if placement == "interview" else "answer",
         statement_candidate=1,
         **({"statement_utterance": lines[variant]} if variant in lines else {}),
     )
@@ -1251,8 +1251,11 @@ def test_interview_can_withhold_and_cannot_invent_a_candidate(fixtures, statemen
         **statement_example["statementCandidates"][0],
         "speakerNpcId": case.principal.npc_id,
     }
+    choice = conversation(purpose="defer", statement_utterance="PRIVATE_CANARY")
+    baseline, _ = run(case, choice)
     case = replace(case, context={**case.context, "statementCandidates": [candidate]})
-    held, _ = run(case, conversation(purpose="defer", statement_utterance="PRIVATE_CANARY"))
+    held, _ = run(case, choice)
+    assert held.value == baseline.value
     assert held.value["status"] == "proposed"
     assert "statementCandidateId" not in held.value and "PRIVATE_CANARY" not in str(held)
     invented, _ = run(case, conversation(purpose="answer", statement_candidate=2))

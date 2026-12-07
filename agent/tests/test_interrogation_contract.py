@@ -655,3 +655,32 @@ def test_statement_with_private_basis_does_not_reach_injected_judge(session, con
     assert result["status"] == "fallback"
     assert "statementCandidateId" not in result
     assert PRIVATE_MARKER not in str(result)
+
+
+def test_statement_selection_is_independent_of_host_reply_mode(session, contracts, example):
+    interview = deepcopy(example["interview"])
+    candidate_id = "fixture-observation"
+    interview["statementCandidates"] = [
+        {
+            "candidateId": candidate_id,
+            "speakerNpcId": interview["npcId"],
+            "canonicalText": "접수실에서 따로 확인한 기록이 있습니다.",
+            "basisRefs": [],
+            "requires": {},
+            "corrects": None,
+        }
+    ]
+    regular = answer(session, contracts, interview, lambda _: Judgment(HOLD.id))
+    assert regular["utterance"] == HOLD.utterance
+    assert "statementCandidateId" not in regular
+
+    proposal = answer(
+        session,
+        contracts,
+        interview,
+        lambda _: Judgment(HOLD.id, statement_candidate_id=candidate_id),
+    )
+    assert proposal["status"] == "proposed"
+    assert proposal["statementCandidateId"] == candidate_id
+    assert "utterance" not in proposal
+    assert session.snapshot()["entries"] == []

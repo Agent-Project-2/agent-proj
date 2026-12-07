@@ -124,7 +124,7 @@ def respond_to_interview(
         candidate_id = judgment.statement_candidate_id
         if candidate_id is not None:
             candidate = statements.get(candidate_id) if type(candidate_id) is str else None
-            if candidate is None or reply.mode != "answer":
+            if candidate is None:
                 proposed = None
             else:
                 proposed["statementCandidateId"] = candidate_id

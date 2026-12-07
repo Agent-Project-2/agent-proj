@@ -392,7 +392,7 @@ class GameSkills:
         def interpret(choice):
             if choice.statement_candidate is None:
                 return _conversation_proposal(view, choice, response, "proposed")
-            if choice.purpose != "answer" or choice.statement_candidate > len(statements):
+            if choice.statement_candidate > len(statements):
                 raise RejectedJudgmentError("invalid_statement_candidate")
             grounds, claim, next_check, issue = view.resolve_conversation(choice)
             candidate = statements[choice.statement_candidate - 1]
