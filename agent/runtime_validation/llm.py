@@ -6,12 +6,14 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, Field, ValidationError
 
+from agent.app.skills.model import GEMINI_MODEL
+
 from .scenario import Decision, Scenario
 
 LiveProvider = Literal["gemini", "groq"]
 
 FREE_MODELS: dict[LiveProvider, tuple[str, ...]] = {
-    "gemini": ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"),
+    "gemini": (GEMINI_MODEL, "gemini-3.1-flash-lite"),
     "groq": ("openai/gpt-oss-20b", "openai/gpt-oss-120b"),
 }
 KEY_VARIABLES = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY"}

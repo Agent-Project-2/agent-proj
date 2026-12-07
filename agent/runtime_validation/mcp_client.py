@@ -1,26 +1,20 @@
 import asyncio
 import json
 import sys
-from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
 from secrets import token_urlsafe
-from typing import Literal, TextIO
+from typing import Literal
 
-from mcp import ClientSession, MCPError, StdioServerParameters, stdio_client, types
+from mcp import MCPError, StdioServerParameters, types
+
+from agent.app.mcp.connection import TRANSPORT_ERRORS, Connection
+from agent.app.mcp.connection import connect_stdio as connect_stdio
 
 from .mcp_server import GRANT_META_KEY, GRANTS_ENV, Scope
 from .scenario import SCENARIOS
 
-TRANSPORT_ERRORS = {types.CONNECTION_CLOSED, types.REQUEST_TIMEOUT}
 SHARE_TOOL = "request_information_share"
-
-
-@dataclass(frozen=True)
-class Connection:
-    session: ClientSession
-    initialized: types.InitializeResult
 
 
 def fixture_parameters() -> tuple[StdioServerParameters, dict[Scope, str]]:
@@ -36,28 +30,6 @@ def fixture_parameters() -> tuple[StdioServerParameters, dict[Scope, str]]:
         env={GRANTS_ENV: json.dumps({token: scope for scope, token in grants.items()})},
     )
     return parameters, grants
-
-
-@asynccontextmanager
-async def connect_stdio(parameters: StdioServerParameters, *, errlog: TextIO | None = None):
-    async with AsyncExitStack() as stack:
-        try:
-            read, write = await stack.enter_async_context(
-                stdio_client(parameters, errlog=errlog if errlog is not None else sys.stderr)
-            )
-            session = await stack.enter_async_context(
-                ClientSession(read, write, read_timeout_seconds=5.0)
-            )
-            initialized = await session.initialize()
-        except OSError:
-            connection = None
-        except MCPError as exc:
-            if exc.code not in TRANSPORT_ERRORS:
-                raise
-            connection = None
-        else:
-            connection = Connection(session, initialized)
-        yield connection
 
 
 async def call_tool(

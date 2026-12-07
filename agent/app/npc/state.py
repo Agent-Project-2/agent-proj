@@ -204,6 +204,17 @@ class NpcSession:
                 ),
             }
 
+    def change_refs(self, principal: NpcPrincipal) -> tuple:
+        """Compare private state before and after approval without logging contents."""
+        npc_id = principal.npc_id
+        self.require_owner(principal, principal.session_id, npc_id)
+        with self._lock:
+            return (
+                tuple(self._memories[npc_id]),
+                deepcopy(self._beliefs[npc_id]),
+                self._relationships.for_npc(npc_id),
+            )
+
     def query_memories(
         self,
         principal: NpcPrincipal,
