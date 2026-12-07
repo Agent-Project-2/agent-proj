@@ -189,7 +189,7 @@ def test_tool_actions_and_http_actions_share_one_receipt_log(call, session):
 
 def test_action_result_finds_own_mcp_rejection_without_changing_state(call, session):
     rejected = call(
-        INVESTIGATOR, "present_evidence", requestId="m-1", npcId="dohyeon", evidenceId="E04"
+        INVESTIGATOR, "present_evidence", requestId="m-1", npcId="taeseok", evidenceId="E04"
     )
     before = session.to_snapshot()
     value = outcome(call(INVESTIGATOR, "get_action_result", requestId="m-1"))["value"]
@@ -220,7 +220,7 @@ def test_action_result_finds_notebook_record_written_over_mcp(call, session):
 
 
 def test_action_result_is_unconfirmed_without_record_or_for_other_actor(call, session):
-    call(INVESTIGATOR, "present_evidence", requestId="m-1", npcId="dohyeon", evidenceId="E04")
+    call(INVESTIGATOR, "present_evidence", requestId="m-1", npcId="taeseok", evidenceId="E04")
     for principal, request_id in ((INVESTIGATOR, "never"), (HARIN, "m-1")):
         value = outcome(call(principal, "get_action_result", requestId=request_id))["value"]
         assert value == {"status": "unconfirmed"}

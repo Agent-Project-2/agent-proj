@@ -200,7 +200,7 @@
       "name": "기록이 없는 요청 결과 조회",
       "principal": {
         "role": "npc",
-        "npcId": "harin"
+        "npcId": "haewon"
       },
       "call": {
         "name": "get_action_result",

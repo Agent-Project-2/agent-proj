@@ -376,7 +376,7 @@ def test_action_result_lookup_over_mcp(db_path, case, contract):
             {
                 "sessionId": SESSION_ID,
                 "requestId": "mcp-p1",
-                "npcId": "seoyun",
+                "npcId": "yeojin",
                 "evidenceId": "E02",
             },
         )
@@ -384,7 +384,7 @@ def test_action_result_lookup_over_mcp(db_path, case, contract):
         return {
             "present": present,
             "found": await call("get_action_result", lookup),
-            "npc": await call("get_action_result", lookup, "harin"),
+            "npc": await call("get_action_result", lookup, "haewon"),
             "missing": await call(
                 "get_action_result", {"sessionId": SESSION_ID, "requestId": "never-sent"}
             ),
