@@ -18,6 +18,7 @@ import { drawLayout } from "./features/investigation/layout.js";
 import {
   RECORD_KINDS,
   deductionClaims,
+  interviewNotes,
   parseRef,
   recordsTab,
   reportView,
@@ -107,7 +108,12 @@ function render() {
     return;
   }
   if (ui.modal === "interview") {
-    sheet.innerHTML = interview(state, ui);
+    sheet.innerHTML = interview(
+      state,
+      ui,
+      interviewNotes(state, records, ui.npcId, recordDraft.refs),
+      recordDraft.refs,
+    );
   } else if (ui.modal === "confirm-report") {
     const count = deductionClaims(report.options, report.draft).length;
     sheet.innerHTML =
@@ -432,7 +438,21 @@ const handlers = {
         intent: "question",
         draft: "",
       });
+      if (records === null) loadRecords();
     });
+  },
+  "note-ref": (key) => {
+    // 면담에서 고른 진술을 다음 수첩 기록(연결·모순·추론)의 근거로 담는다. 저장은 수첩에서 한다.
+    const refs = recordDraft.refs.includes(key)
+      ? recordDraft.refs.filter((ref) => ref !== key)
+      : [...recordDraft.refs, key];
+    recordDraft = { ...recordDraft, refs };
+    say(
+      refs.includes(key)
+        ? "수첩 기록 근거로 골랐습니다. 수첩의 연결·모순 탭에서 저장하세요."
+        : "수첩 기록 근거에서 뺐습니다.",
+    );
+    render();
   },
   intent: (id) => {
     ui.intent = id;
@@ -463,7 +483,12 @@ sheet.addEventListener("cancel", (event) => {
 });
 sheet.addEventListener("input", (event) => {
   if (event.target.name === "text") ui.draft = event.target.value;
-  if (event.target.name === "evidence") ui.selectedEvidenceId = event.target.value;
+  if (event.target.name === "evidence") {
+    ui.selectedEvidenceId = event.target.value;
+    const e = state.evidence.find((item) => item.id === event.target.value);
+    const hint = sheet.querySelector("#evidence-hint");
+    if (e && hint) hint.textContent = `출처 · ${e.source} · 사건 시각 · ${e.eventTime}`;
+  }
 });
 function readChecked(form, name) {
   return [...form.querySelectorAll(`input[name="${name}"]:checked`)].map((input) => input.value);

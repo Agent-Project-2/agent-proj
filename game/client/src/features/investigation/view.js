@@ -162,14 +162,21 @@ export function fieldView(state, ui) {
     <aside><section class="goal"><p class="eyeline">수사 목표</p><h2>자백의 시각</h2><p>${goal}</p></section><section class="panel"><header class="panel-head"><h2>마을 주민</h2><span class="meta">${state.residents.length}명</span></header>${residents}</section></aside></div>`;
 }
 
-function interviewRecord(state, npc, turn) {
+// pick: 면담 화면에서 진술을 다음 수첩 기록의 근거로 고르는 버튼(#8 2-14). selected는 고른 근거 키 목록이다.
+function interviewRecord(state, npc, turn, pick = false, selected = []) {
   const evidence = state.evidence.find((e) => e.id === turn.presentedEvidenceId);
   const prompt = evidence ? evidence.title : turn.question;
   const finding = evidence
     ? `<p class="finding">제시한 증거의 사건 시각 · ${esc(evidence.eventTime)}</p>`
     : "";
+  const key = `statement:${turn.eventId}`;
+  const chosen = selected.includes(key);
+  const action =
+    pick && turn.text && turn.eventId
+      ? `<button type="button" class="text-btn" data-cmd="note-ref" data-id="${esc(key)}" aria-pressed="${chosen}">${chosen ? "수첩 근거에서 빼기" : "수첩 근거로 고르기"}</button>`
+      : "";
   return `<article class="record"><header><strong>${esc(npc.name)} · ${esc(motives[turn.intent])}</strong><time>${when(turn.gameMinute)}</time></header>
-    <p class="prompt">${esc(prompt)}</p>${turn.text ? `<p class="answer">${esc(turn.text)}</p>` : "<small>면담 접수 · 응답 문구 미연결</small>"}${finding}</article>`;
+    <p class="prompt">${esc(prompt)}</p>${turn.text ? `<p class="answer">${esc(turn.text)}</p>` : "<small>면담 접수 · 응답 문구 미연결</small>"}${finding}${action}</article>`;
 }
 
 // extraTabs: 화면 조립부가 넘기는 추가 탭 [id, 제목, 개수, 본문 HTML]. 수첩 기록·타임라인(#13)이 쓴다.
@@ -218,7 +225,8 @@ export function notebook(state, selectedTab, extraTabs = []) {
     <nav class="tabs" aria-label="수첩 분류">${tabs.map(([id, title, count]) => `<button data-cmd="tab" data-id="${id}" aria-pressed="${id === selectedTab}">${title}${count === null ? "" : " " + count}</button>`).join("")}</nav><div class="notes-body">${rows}</div></section>`;
 }
 
-export function interview(state, ui) {
+// notes: 화면 조립부가 넘기는 수첩 칸 HTML(report.js interviewNotes), noteRefs: 고른 수첩 근거 키.
+export function interview(state, ui, notes = "", noteRefs = []) {
   const npc = state.residents.find((n) => n.id === ui.npcId);
   const turns = state.interviews[npc.id] ?? [];
   const tabs = Object.entries(motives)
@@ -228,12 +236,13 @@ export function interview(state, ui) {
     )
     .join("");
   const evidenceMode = ui.intent === "present_evidence";
+  const shown = state.evidence.find((e) => e.id === ui.selectedEvidenceId) ?? state.evidence[0];
   const field = evidenceMode
-    ? `<label for="evidence-select">확보한 증거</label><select id="evidence-select" name="evidence" required>${state.evidence.map((e) => `<option value="${esc(e.id)}" ${e.id === ui.selectedEvidenceId ? "selected" : ""}>${esc(e.id)} · ${esc(e.title)}</option>`).join("")}</select>`
+    ? `<label for="evidence-select">확보한 증거</label><select id="evidence-select" name="evidence" required>${state.evidence.map((e) => `<option value="${esc(e.id)}" ${e.id === ui.selectedEvidenceId ? "selected" : ""}>${esc(e.id)} · ${esc(e.title)}</option>`).join("")}</select>${shown ? `<p class="evidence-hint" id="evidence-hint">출처 · ${esc(shown.source)} · 사건 시각 · ${esc(shown.eventTime)}</p>` : ""}`
     : `<label for="speech-input">${esc(motives[ui.intent])} 내용</label><input id="speech-input" name="text" maxlength="240" required autocomplete="off" value="${esc(ui.draft)}">`;
   return `${dialogHead("주민 면담", current(state).name)}
     <div class="interview-profile">${person(npc, true)}<div><small>${esc(npc.occupation)}</small><h3>${esc(npc.name)}</h3><p>${esc(npc.attitude)}</p></div></div>
-    <section id="transcript" tabindex="0" aria-label="이전 대화">${turns.map((t) => interviewRecord(state, npc, t)).join("") || '<p class="empty">이 주민과의 첫 면담입니다.</p>'}</section>
+    <section id="transcript" tabindex="0" aria-label="이전 대화">${turns.map((t) => interviewRecord(state, npc, t, true, noteRefs)).join("") || '<p class="empty">이 주민과의 첫 면담입니다.</p>'}</section>${notes}
     <form id="interview-form"><div class="tabs">${tabs}</div><div class="compose">${field}<button class="gold" type="submit">${evidenceMode ? "제시" : "전송"}</button></div></form>
     <footer class="dialog-actions">${button("end", "면담 종료")}</footer>`;
 }

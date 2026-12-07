@@ -59,7 +59,7 @@
 - [x] 2-11. B(윤청우): 증거 제시 UI를 구현한다. (PRD #4-3, #6, #7-6) · GitHub #8 · [PR #59](https://github.com/Agent-Project-2/agent-proj/pull/59) Mock 화면 범위 병합·검증; 실제 응답은 2-13.
 - [x] 2-12. B(윤청우): 설득·약속·대화 종료 흐름을 구현한다. (PRD #4-3, #6, #7-6) · GitHub #8 · [PR #59](https://github.com/Agent-Project-2/agent-proj/pull/59) Mock 화면 범위 병합·검증; 실제 응답은 2-13.
 - [ ] 2-13. B(윤청우): 실제 #10 응답을 대화 UI에 연결한다. (PRD #4-3, #6, #7-6) · GitHub #8 · #10 독립 모델 병합(3-1~3-4), 구조화 실제 응답 연결은 #16·#8.
-- [ ] 2-14. B(윤청우): #6 공개 기록을 대화 UI에 연결한다. (PRD #4-3, #6, #7-6) · GitHub #8
+- [x] 2-14. B(윤청우): #6 공개 기록을 대화 UI에 연결한다. (PRD #4-3, #6, #7-6) · GitHub #8 · 면담 화면에 이 주민의 공개 진술·제시 증거를 근거로 쓴 수첩 기록(연결·모순·추론) 칸, 진술을 다음 수첩 기록 근거로 고르는 버튼, 증거 제시 시 출처·사건 시각 표시를 추가. 고른 근거는 수첩 연결·모순 탭 양식에 그대로 선택돼 저장되고 다시 면담하면 칸에 보임을 브라우저(Mock 응답기, 1280×900·iPhone SE 넘침 0·콘솔 오류 0)로 확인. 리뷰 대기.
 - [ ] 2-15. B(윤청우): 대기·거부·실패·복구 표시를 확인한다. (PRD #4-3, #6, #7-6) · GitHub #8 · [PR #70](https://github.com/Agent-Project-2/agent-proj/pull/70) Mock 장애 표시·안전 재시도 검증 보고, main 미병합.
 - [x] 2-16. A(김민경): 성격·목표·비밀·초기 지식을 NPC별 허용 범위에 맞게 저장·조회한다. (PRD #4-3, #7-3, #7-4) · GitHub #9 · P1 · 12/04 · [PR #46](https://github.com/Agent-Project-2/agent-proj/pull/46)의 모듈 구현·독립 검증. PR #45 브랜치에 병합됨.
 - [x] 2-17. A(김민경): 기억 유형·출처·시점·직접 경험 여부·열람 범위·관련 사건이 저장 후 유지되는지 확인한다. (PRD #4-3, #7-3, #7-4) · GitHub #9 · [PR #46](https://github.com/Agent-Project-2/agent-proj/pull/46)의 모듈 스냅샷 복원 검증 포함 194개 통과. 2026-12-02(KST) 팀 합의에 따라 #9는 독립 모듈 구현·검증과 [PR #45](https://github.com/Agent-Project-2/agent-proj/pull/45)의 main 반영 및 회귀 통과까지 추적한다. 실제 게임 저장·재접속은 [#7](https://github.com/Agent-Project-2/agent-proj/issues/7), 플레이 통합 검증은 [#17](https://github.com/Agent-Project-2/agent-proj/issues/17)·[#19](https://github.com/Agent-Project-2/agent-proj/issues/19)의 기존 기준에 연결한다.

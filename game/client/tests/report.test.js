@@ -5,6 +5,7 @@ import { test } from "node:test";
 import {
   basisItems,
   deductionClaims,
+  interviewNotes,
   parseRef,
   recordsTab,
   refKey,
@@ -193,4 +194,46 @@ test("판정 결과는 계약 예시의 엔딩과 주장별 입증 상태를 표
     verdictView(fresh(), { options: OPTIONS, verdict: solved, ending: { title: "t", text: "x" } }),
     /사건 해결/,
   );
+});
+
+test("면담 수첩 칸은 이 주민 진술·제시 증거를 쓴 기록과 고른 근거만 보인다", () => {
+  const state = withStatement(fresh());
+  const records = [
+    {
+      id: "evidence.E01",
+      kind: "evidence",
+      summary: "태석의 자백서",
+      basisRefs: [{ type: "evidence", id: "E01" }],
+      gameMinute: 840,
+    },
+    {
+      id: "note-1",
+      kind: "contradiction",
+      summary: "자백 시각과 진술이 다르다",
+      basisRefs: [
+        { type: "evidence", id: "E01" },
+        { type: "statement", id: "ev-3" },
+      ],
+      gameMinute: 852,
+    },
+    {
+      id: "note-2",
+      kind: "inference",
+      summary: "다른 주민 관련 <i>",
+      basisRefs: [{ type: "statement", id: "ev-99" }],
+      gameMinute: 860,
+    },
+  ];
+  const html = interviewNotes(state, records, "taeseok", []);
+  assert.match(html, /자백 시각과 진술이 다르다/);
+  assert.doesNotMatch(html, /다른 주민 관련/, "다른 주민의 근거만 쓴 기록은 보이지 않는다");
+  assert.doesNotMatch(html, /note-evidence/, "자동 증거 항목은 표시하지 않는다");
+  assert.doesNotMatch(html, /<details[^>]*open/);
+
+  const chosen = interviewNotes(state, records, "taeseok", ["statement:ev-3"]);
+  assert.match(chosen, /<details class="interview-notes" open>/);
+  assert.match(chosen, /다음 수첩 기록 근거 1개 · 강태석 진술/);
+
+  assert.match(interviewNotes(state, null, "taeseok", []), /불러오는 중/);
+  assert.match(interviewNotes(state, [], "yeojin", []), /남긴 연결·모순 기록이 없습니다/);
 });
