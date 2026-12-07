@@ -98,12 +98,12 @@ def test_error_status_codes(db_path):
             client,
             state,
             "r-1",
-            {"type": "present_evidence", "npcId": "dohyeon", "evidenceId": "E04"},
+            {"type": "present_evidence", "npcId": "taeseok", "evidenceId": "E04"},
         )
         assert forbidden.status_code == 403
         assert forbidden.json()["result"]["error"]["code"] == "EVIDENCE_NOT_ACQUIRED"
         unavailable = act(
-            client, state, "r-2", {"type": "question", "npcId": "dohyeon", "text": "질문"}
+            client, state, "r-2", {"type": "question", "npcId": "taeseok", "text": "질문"}
         )
         assert unavailable.status_code == 503
         conflict = act(client, state, "r-1", {"type": "travel", "locationId": "cafe"})
@@ -127,11 +127,11 @@ def test_responder_is_used_for_interview(db_path):
     with client_for(db_path, lambda context: f"{context['npcId']} 응답") as client:
         state = client.get("/api/session").json()
         response = act(
-            client, state, "r-1", {"type": "question", "npcId": "dohyeon", "text": "질문"}
+            client, state, "r-1", {"type": "question", "npcId": "taeseok", "text": "질문"}
         )
         body = response.json()
-        assert body["result"]["message"] == "dohyeon 응답"
-        assert body["state"]["interviews"]["dohyeon"][0]["text"] == "dohyeon 응답"
+        assert body["result"]["message"] == "taeseok 응답"
+        assert body["state"]["interviews"]["taeseok"][0]["text"] == "taeseok 응답"
 
 
 def test_incompatible_snapshot_starts_new_session(db_path):
@@ -200,13 +200,13 @@ def test_mock_responder_is_labelled_and_records_interview(db_path):
 
     with client_for(db_path, mock_responder) as client:
         state = client.get("/api/session").json()
-        response = act(client, state, "r-1", {"type": "question", "npcId": "dohyeon", "text": "?"})
+        response = act(client, state, "r-1", {"type": "question", "npcId": "taeseok", "text": "?"})
         assert response.status_code == 200
         assert response.json()["result"]["message"].startswith("[Mock 응답]")
         presented = act(
             client,
             state,
             "r-2",
-            {"type": "present_evidence", "npcId": "dohyeon", "evidenceId": "E01"},
+            {"type": "present_evidence", "npcId": "taeseok", "evidenceId": "E01"},
         )
-        assert "도현의 자백서" in presented.json()["result"]["message"]
+        assert "태석의 자백서" in presented.json()["result"]["message"]

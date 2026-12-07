@@ -33,12 +33,12 @@ test("적용 전 실패만 '적용되지 않음'이고, 응답이 없거나 unkn
 
 test("결과를 모르는 요청은 같은 내용으로 다시 보내면 처음 요청 ID를 쓴다", () => {
   const pending = createPendingRequests();
-  const action = { type: "question", npcId: "dohyeon", text: "어제 어디 있었나요?" };
+  const action = { type: "question", npcId: "taeseok", text: "어제 어디 있었나요?" };
   assert.equal(pending.reuse(action, "new-1"), "new-1");
   pending.remember(action, "first");
   // 키 순서가 달라도 같은 내용이면 같은 요청이다. 다른 내용은 새 ID다.
   assert.equal(
-    pending.reuse({ text: action.text, npcId: "dohyeon", type: "question" }, "x"),
+    pending.reuse({ text: action.text, npcId: "taeseok", type: "question" }, "x"),
     "first",
   );
   assert.equal(pending.reuse({ ...action, text: "다른 질문" }, "new-2"), "new-2");
@@ -50,7 +50,7 @@ test("결과를 모르는 요청은 같은 내용으로 다시 보내면 처음 
 
 test("다른 요청이 확정돼도 미확정 요청의 ID는 남는다 (#70 A 리뷰)", () => {
   const pending = createPendingRequests();
-  const question = { type: "question", npcId: "dohyeon", text: "어제 어디 있었나요?" };
+  const question = { type: "question", npcId: "taeseok", text: "어제 어디 있었나요?" };
   const travel = { type: "travel", locationId: "office" };
   pending.remember(question, "unknown-1");
   // 이동이 정상 처리돼도 질문의 결과는 여전히 모른다.

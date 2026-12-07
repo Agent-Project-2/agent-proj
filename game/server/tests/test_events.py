@@ -75,11 +75,11 @@ def test_server_event_has_confirmed_envelope_fields(session):
     session.act(request(session, "r-1", {"type": "travel", "locationId": "cafe"}))
     arrival, travelled = server_events(session)
     assert (arrival["actorId"], arrival["visibility"]) == ("server", {"kind": "investigator"})
-    assert arrival["summary"] == "도현의 자백서 확보"
+    assert arrival["summary"] == "태석의 자백서 확보"
     assert travelled["actorId"] == "investigator"
     assert travelled["locationId"] == "cafe"
-    assert travelled["visibility"] == {"kind": "npc", "npcIds": ["harin"]}
-    assert travelled["summary"] == "조사관이 하린의 카페에 도착했다."
+    assert travelled["visibility"] == {"kind": "npc", "npcIds": ["haewon"]}
+    assert travelled["summary"] == "조사관이 해원의 카페에 도착했다."
 
 
 def gather_at(session, location_id, *npc_ids):
@@ -92,34 +92,34 @@ def gather_at(session, location_id, *npc_ids):
 
 def test_interview_details_reach_only_the_target_npc(session, contract):
     """같은 장소의 다른 NPC에게 질문 내용이나 제시한 증거 ID를 넘기지 않는다(#104 A 리뷰)."""
-    gather_at(session, "cafe", "seoyun")
+    gather_at(session, "cafe", "yeojin")
     session.act(request(session, "r-1", {"type": "travel", "locationId": "cafe"}))
-    question = {"type": "question", "npcId": "harin", "text": "어제 저녁에 어디 계셨나요?"}
+    question = {"type": "question", "npcId": "haewon", "text": "어제 저녁에 어디 계셨나요?"}
     session.act(request(session, "r-2", question), reply)
-    presented = {"type": "present_evidence", "npcId": "harin", "evidenceId": "E01"}
+    presented = {"type": "present_evidence", "npcId": "haewon", "evidenceId": "E01"}
     session.act(request(session, "r-3", presented), reply)
-    session.act(request(session, "r-4", {"type": "end_interview", "npcId": "harin"}))
+    session.act(request(session, "r-4", {"type": "end_interview", "npcId": "haewon"}))
 
     def page(viewer):
         return session.event_page(viewer, 0)["events"]
 
-    bystander = page("seoyun")
+    bystander = page("yeojin")
     # 다른 NPC는 같은 장소로 온 이동만 본다.
     assert [event["requestId"] for event in bystander] == ["r-1"]
-    assert bystander[0]["visibility"] == {"kind": "npc", "npcIds": ["seoyun", "harin"]}
+    assert bystander[0]["visibility"] == {"kind": "npc", "npcIds": ["yeojin", "haewon"]}
     assert "어제 저녁" not in str(bystander) and "E01" not in str(bystander)
-    target = page("harin")
+    target = page("haewon")
     assert [event["requestId"] for event in target] == ["r-1", "r-2", "r-3", "r-4"]
     for event in target[1:]:
-        assert event["visibility"] == {"kind": "npc", "npcIds": ["harin"]}
+        assert event["visibility"] == {"kind": "npc", "npcIds": ["haewon"]}
         contract(event, "GameEvent")
     assert target[1]["payload"]["action"]["text"] == question["text"]
     assert target[2]["payload"]["action"]["evidenceId"] == "E01"
     # NPC에게 넘기는 요약에도 질문 본문·증거 ID를 넣지 않는다.
     assert [event["summary"] for event in target[1:]] == [
-        "조사관이 윤하린에게 질문했다.",
-        "조사관이 윤하린에게 증거를 제시했다.",
-        "조사관이 윤하린과의 면담을 마쳤다.",
+        "조사관이 윤해원에게 질문했다.",
+        "조사관이 윤해원에게 증거를 제시했다.",
+        "조사관이 윤해원과의 면담을 마쳤다.",
     ]
     # 조사관은 자신이 행동 주체인 이벤트를 모두 본다.
     assert [event["requestId"] for event in page("investigator")] == [
@@ -133,10 +133,10 @@ def test_interview_details_reach_only_the_target_npc(session, contract):
 
 def test_bystander_does_not_learn_evidence_from_inspection(session):
     """조사 행동은 같은 장소 NPC가 보지만 증거 확보는 조사관만 본다. 요약에도 확보 사실을 넣지 않는다."""
-    gather_at(session, "office", "dohyeon")
+    gather_at(session, "office", "taeseok")
     session.act(request(session, "r-1", {"type": "travel", "locationId": "office"}))
     session.act(request(session, "r-2", {"type": "inspect", "objectId": "scene-report"}))
-    seen = session.event_page("dohyeon", 0)["events"]
+    seen = session.event_page("taeseok", 0)["events"]
     assert [event["type"] for event in seen] == ["player_action_applied"] * 2
     assert seen[1]["summary"] == "조사관이 현장 조사표를 살펴봤다."
     assert "E02" not in str(seen) and "확보" not in str(seen)
@@ -176,7 +176,7 @@ def test_replay_rejection_and_failure_add_no_events(session):
     session.act(request(session, "r-1", action))
     session.act(request(session, "r-2", {"type": "inspect", "objectId": "clock"}))
     session.act(request(session, "r-3", action, expectedStateVersion=0))
-    question = {"type": "question", "npcId": "harin", "text": "안녕하세요"}
+    question = {"type": "question", "npcId": "haewon", "text": "안녕하세요"}
     failed = session.act(request(session, "r-4", question), lambda context: None)
     assert failed["status"] == "failed"
     session.act(request(session, "r-5", {"type": "travel", "locationId": "cafe"}))
@@ -184,14 +184,14 @@ def test_replay_rejection_and_failure_add_no_events(session):
 
 
 def test_deduction_event_is_investigator_only(session):
-    claims = [{"claimType": "culprit", "valueId": "harin", "basisRefs": []}]
+    claims = [{"claimType": "culprit", "valueId": "haewon", "basisRefs": []}]
     result = session.act(request(session, "r-1", {"type": "submit_deduction", "claims": claims}))
     [decided] = server_events(session)[-1:]
     assert decided["type"] == "deduction_decided"
     assert decided["payload"] == {"verdictId": result["verdict"]["verdictId"]}
     assert decided["requestId"] == "r-1"
-    harin = session.event_page("harin", 0)
-    assert harin["events"] == [] and harin["scannedThroughSequence"] == session.latest_sequence
+    haewon = session.event_page("haewon", 0)
+    assert haewon["events"] == [] and haewon["scannedThroughSequence"] == session.latest_sequence
 
 
 def test_npcs_observe_only_actions_at_their_location(session):
@@ -199,15 +199,15 @@ def test_npcs_observe_only_actions_at_their_location(session):
     session.act(request(session, "r-1", {"type": "inspect", "objectId": "poster"}))
     session.act(request(session, "r-2", {"type": "travel", "locationId": "cafe"}))
     session.act(
-        request(session, "r-3", {"type": "question", "npcId": "harin", "text": "네"}), reply
+        request(session, "r-3", {"type": "question", "npcId": "haewon", "text": "네"}), reply
     )
 
     def seen(viewer):
         return [event["requestId"] for event in session.event_page(viewer, 0)["events"]]
 
-    assert seen("dohyeon") == ["r-1"]
-    assert seen("harin") == ["r-2", "r-3"]
-    assert seen("seoyun") == []
+    assert seen("taeseok") == ["r-1"]
+    assert seen("haewon") == ["r-2", "r-3"]
+    assert seen("yeojin") == []
     assert seen("investigator") == [None, "r-1", "r-2", "r-3"]
 
 
@@ -224,7 +224,7 @@ def test_cursor_page_stops_at_last_returned_event(session):
 
 def test_cursor_read_does_not_change_public_state(session):
     before = session.to_snapshot()
-    session.event_page("harin", 0)
+    session.event_page("haewon", 0)
     assert session.to_snapshot() == before
 
 

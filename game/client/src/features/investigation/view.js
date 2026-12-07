@@ -150,12 +150,12 @@ export function fieldView(state, ui) {
     })
     .join("");
   // 서버 면담 기록(InterviewTurn)의 제시 증거로 진행을 판단한다.
-  const presented = state.interviews.dohyeon?.some((t) => t.presentedEvidenceId === "E04");
+  const presented = state.interviews.taeseok?.some((t) => t.presentedEvidenceId === "E04");
   const hasCall = state.evidence.some((e) => e.id === "E04");
   const goal = presented
     ? "자백서와 통화 기록의 시각을 수첩에서 대조하세요."
     : hasCall
-      ? "강도현에게 통화 기록을 제시하세요."
+      ? "강태석에게 통화 기록을 제시하세요."
       : "기록관에서 전날의 통화 자료를 확인하세요.";
   return `<div class="field-grid"><div>${fieldPanel(state, ui)}
     <section class="recent"><strong>최근 활동</strong><time>${clock(latest.gameMinute)}</time><span>${esc(latest.text)}</span>${button("log", "기록 보기", "", "text-btn")}</section></div>
