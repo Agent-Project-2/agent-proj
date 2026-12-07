@@ -52,6 +52,7 @@ TOOL_DESCRIPTIONS = {
     "present_evidence": "조사관이 확보한 증거를 같은 장소의 주민에게 제시한다.",
     "get_investigation_records": "조사관의 공개 수첩(증거·진술·연결·모순·추론)을 조회한다.",
     "add_investigation_record": "조사관이 소유한 근거로 연결·모순·추론 기록을 수첩에 추가한다.",
+    "get_action_result": "적용 여부를 모르는 자신의 MCP 요청 결과를 읽기 전용으로 조회한다.",
 }
 # 상태를 바꿀 수 있는 도구. 처리 뒤 세션을 저장한다.
 WRITE_TOOLS = frozenset({"present_evidence", "add_investigation_record"})
