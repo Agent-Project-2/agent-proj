@@ -1,6 +1,6 @@
 // 수첩 기록·타임라인(#13, TodoList 3-13·3-14)과 최종 보고·판정 결과(3-15·3-16) 화면.
 // 서버가 돌려준 공개 상태·수첩 기록·판정만 그린다. 정답이나 근거 조합은 화면에 없다.
-import { button, esc, when } from "./view.js";
+import { button, esc, person, when } from "./view.js";
 
 export const RECORD_KINDS = {
   link: { label: "연결", hint: "두 근거가 같은 사실을 가리킨다", min: 2 },
@@ -147,6 +147,31 @@ export function verdictView(state, report) {
       .join("") || '<li class="empty">제출한 주장이 없습니다.</li>';
   return `<section class="panel report verdict ending-${esc(verdict.ending)}"><header class="panel-head"><div><p class="eyeline">판정 · ${esc(ENDING_LABELS[verdict.ending])} 엔딩</p><h1>${esc(ending.title)}</h1></div><span class="meta">${verdict.caseSolved ? "사건 해결" : "사건 미해결"}</span></header>
     <div class="report-body"><p class="brief">${esc(ending.text)}</p><h2>주장별 판정</h2><ul class="claim-results">${claims}</ul>
-    <p class="reaction">${verdict.reactionStatus === "pending" ? "주민들의 마지막 반응은 아직 연결되지 않았습니다." : ""}</p>
+    ${endingReactions(state, report.reactions)}
     <div class="form-actions">${button("notes", "수첩 다시 보기")}${button("restart", "새 조사", "", "gold")}</div></div></section>`;
+}
+
+// 확정 판정 뒤 면담한 주민의 마지막 대사(#84). 면담 기록과 같은 대사 표시를 쓴다.
+// reactions: null(아직 요청 전), {phase: "loading"|"failed"}, {phase: "ready", items}.
+// 기본 대사(status "fallback")는 생성 대사와 구분해 표시한다. 대사 결과와 관계없이 판정은 그대로다.
+export function endingReactions(state, reactions) {
+  const head = '<h2 id="ending-lines">주민들의 마지막 한마디</h2>';
+  const close =
+    '<p class="ending-close">조사를 마쳤습니다. 수첩을 다시 보거나 새 조사를 시작할 수 있습니다.</p>';
+  if (!reactions || reactions.phase === "loading") {
+    return `<section class="ending-reactions" aria-labelledby="ending-lines" aria-busy="true">${head}<p class="reaction" role="status">주민들이 마지막으로 남길 말을 고르는 중…</p></section>`;
+  }
+  if (reactions.phase === "failed") {
+    return `<section class="ending-reactions" aria-labelledby="ending-lines">${head}<p class="reaction" role="alert">마지막 대사를 불러오지 못했습니다. 판정 결과는 그대로 남아 있습니다.</p><div class="form-actions">${button("reactions", "다시 불러오기", "", "small-btn")}</div>${close}</section>`;
+  }
+  const lines = reactions.items
+    .map((item) => {
+      const npc = state.residents.find((n) => n.id === item.npcId);
+      if (!npc) return "";
+      const mark =
+        item.status === "fallback" ? '<small class="fallback-mark">기본 대사</small>' : "";
+      return `<article class="record ending-line">${person(npc)}<div><header><strong>${esc(npc.name)}</strong>${mark}</header><p class="answer">${esc(item.text)}</p></div></article>`;
+    })
+    .join("");
+  return `<section class="ending-reactions" aria-labelledby="ending-lines">${head}${lines || '<p class="empty">이번 조사에서 면담한 주민이 없어 남긴 말이 없습니다.</p>'}${close}</section>`;
 }

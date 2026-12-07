@@ -12,8 +12,14 @@
   NPC 호스트 연결(#16) 전에는 초기화 단계를 건너뛰고 저장·활성화 순서만 지킨다.
 - `GET /api/deduction`: 최종 추리 화면(#13)의 주장·선택지와 이미 내린 판정. 정답과 근거 조합은 넣지 않는다.
   제출은 `POST /api/actions`의 `submit_deduction`이다(#15).
+- `POST /api/deduction/reactions`: 확정 판정 뒤 면담한 주민의 마지막 대사(#84). 본문은 `{sessionId}`다.
+  처음 요청에서 반응기(#39 연결)를 부르고, 실패한 주민은 엔딩별 기본 대사로 바꿔 판정마다 한 번 저장한다.
+  반응기는 쓰기 잠금 밖에서 부르고, 저장할 때 같은 판정에 먼저 저장된 대사가 있으면 그것을 돌려준다.
+  같은 판정의 대사를 정하는 중에 온 동시 요청은 진행 중인 생성 결과를 함께 기다려 반응기를 다시 부르지 않는다.
+  `GET /api/deduction`의 `reactions`는 저장된 대사이며, 아직 정하지 않았으면 null이다.
 """
 
+import asyncio
 import json
 import threading
 import uuid
@@ -21,10 +27,18 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from app.game.case_data import CaseDefinition
+from app.game.ending import (
+    EndingReactor,
+    public_reactions,
+    public_verdict,
+    reaction_requests,
+    settle_reactions,
+)
 from app.game.session import GameSession, RecordRequestError, Responder, error
 from app.game.store import SessionStore
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 COOKIE_NAME = "muyeon"
 MAX_BODY_BYTES = 8192
@@ -35,7 +49,7 @@ STATUS_BY_ERROR = {
     "STALE_STATE": 409,
     "RESPONSE_UNAVAILABLE": 503,
 }
-VERDICT_FIELDS = ("verdictId", "ending", "caseSolved", "reactionStatus", "claims")
+NO_VERDICT = "최종 보고서를 제출한 뒤에 주민들의 마지막 대사를 들을 수 있습니다."
 INITIALIZATION_FAILED = (
     "주민 상태를 준비하지 못했습니다. 기존 조사를 유지합니다. 다시 시도해 주세요."
 )
@@ -57,9 +71,12 @@ def create_router(
     store: SessionStore,
     responder: Responder | None = None,
     npc_initializer: NpcInitializer | None = None,
+    ending_reactor: EndingReactor | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api")
     lock = threading.Lock()
+    # 판정별로 진행 중인 마지막 대사 생성. 이벤트 루프 스레드에서만 읽고 쓴다.
+    settling: dict[tuple[str, str], asyncio.Future[None]] = {}
 
     def current(request: Request) -> GameSession | None:
         session_id = request.cookies.get(COOKIE_NAME)
@@ -217,10 +234,79 @@ def create_router(
                 200,
                 {
                     "claims": case.deduction.public_options(),
-                    "verdict": ({key: verdict[key] for key in VERDICT_FIELDS} if verdict else None),
-                    "ending": dict(case.deduction.endings[verdict["ending"]]) if verdict else None,
+                    "verdict": public_verdict(verdict) if verdict else None,
+                    "ending": ending_text(verdict),
+                    "reactions": public_reactions(verdict) if verdict else None,
                 },
             )
+
+    def ending_text(verdict: Mapping[str, Any] | None) -> dict[str, str] | None:
+        if verdict is None:
+            return None
+        ending = case.deduction.endings[verdict["ending"]]
+        return {"title": ending["title"], "text": ending["text"]}
+
+    def reactions_body(verdict: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            "verdictId": verdict["verdictId"],
+            "reactionStatus": verdict["reactionStatus"],
+            "reactions": public_reactions(verdict),
+        }
+
+    @router.post("/deduction/reactions")
+    async def post_reactions(request: Request) -> JSONResponse:
+        body, failure = await read_json(request)
+        if failure is not None:
+            return failure
+        if not isinstance(body, dict) or set(body) != {"sessionId"}:
+            return _json(400, {"result": {"status": "rejected", "error": error("INVALID_REQUEST")}})
+        with lock:
+            session = current(request)
+            if session is None or body["sessionId"] != session.session_id:
+                return mismatch()
+            verdict = session.verdict
+            if verdict is None:
+                return _json(
+                    403,
+                    {"result": {"status": "rejected", "error": error("UNAVAILABLE", NO_VERDICT)}},
+                )
+            if "reactions" in verdict:
+                return _json(200, reactions_body(verdict))
+            requests = reaction_requests(
+                case,
+                session.session_id,
+                verdict,
+                session.public_state()["interviews"],
+                session.interviewed_npc_ids(),
+            )
+            key = (session.session_id, verdict["verdictId"])
+            pending = settling.get(key)
+            if pending is None:
+                pending = asyncio.ensure_future(settle_and_save(key, requests))
+                settling[key] = pending
+                pending.add_done_callback(lambda _: settling.pop(key, None))
+        # 요청 하나가 끊겨도 생성·저장은 끝까지 진행해 함께 기다리던 요청이 결과를 받는다.
+        await asyncio.shield(pending)
+        with lock:
+            session = current(request)
+            if session is None or session.session_id != body["sessionId"]:
+                return mismatch()
+            return _json(200, reactions_body(session.verdict))
+
+    async def settle_and_save(key: tuple[str, str], requests: list[dict[str, Any]]) -> None:
+        """판정 하나의 마지막 대사를 정해 저장한다. 같은 판정의 동시 요청은 이 작업 하나를 기다린다."""
+        session_id, verdict_id = key
+        # 반응기(모델 호출)는 시간이 걸리므로 잠금 밖, 이벤트 루프 밖에서 부른다.
+        reactions, reaction_status = await run_in_threadpool(
+            settle_reactions, case, requests, ending_reactor
+        )
+        with lock, store.exclusive():
+            session = store.load(case, session_id)
+            # 그사이 새 조사로 세션이 바뀌었으면 저장하지 않는다.
+            if session is not None and session.record_ending_reactions(
+                verdict_id, reactions, reaction_status
+            ):
+                store.save(session)
 
     @router.post("/actions")
     async def post_action(request: Request) -> JSONResponse:
