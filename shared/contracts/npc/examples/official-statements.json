@@ -42,7 +42,7 @@
   "approvedRecord": {
     "statementId": "st-fixture-delivery-room",
     "speakerNpcId": "npc-witness",
-    "eventId": "fixture-event",
+    "eventId": "ev-000000000002",
     "gameMinute": 60,
     "text": "상자는 대기실에 두었습니다.",
     "utterance": "말씀드리겠습니다. 상자는 대기실에 두었습니다.",

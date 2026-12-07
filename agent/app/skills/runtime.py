@@ -28,9 +28,11 @@ from agent.app.npc.contracts import (
     Record,
     can_read,
 )
+from agent.app.npc.statements import STATEMENT_ACTIONS, scoped_statements, verified_utterance
 from agent.app.skills.judgment import (
     ConversationChoice,
     DecisionContext,
+    InterviewChoice,
     RejectedJudgmentError,
     SocialChoice,
     Source,
@@ -58,7 +60,8 @@ BASE_INSTRUCTIONS = (
     "investigator_interview와 final_reaction_after_verdict는 interview-judgment다. "
     "첫 턴에는 load_capability만 한 번 호출한다. 지침을 읽은 다음 submit_judgment만 "
     "한 번 호출한다. 번호는 제시된 목록에서 고르고 선택 항목은 해당 Skill 지침을 따른다. "
-    "한국어 대사나 사실, 실행 인자, 추가 필드는 직접 생성하지 않는다."
+    "공식 진술을 선택했을 때만 Skill이 허용하는 statement_utterance를 제안할 수 있다. "
+    "그 외 대사, 사실, 실행 인자, 추가 필드는 직접 생성하지 않는다."
 )
 
 
@@ -231,6 +234,7 @@ class GameSkills:
             != len(context["relationships"])
         ):
             raise _forbidden()
+        scoped_statements(npc_id, interview, context)
         return DecisionContext(context["profile"], context["relationships"], context["pressure"])
 
     async def _run(self, name, prompt, schema, interpret, fallback) -> Judgment:
@@ -304,7 +308,9 @@ class GameSkills:
             )
 
         choice = result.output
-        excluded = {choice.expression_field} if accepted.expression_issue else set()
+        excluded = {"statement_utterance"}
+        if accepted.expression_issue:
+            excluded.add(choice.expression_field)
         return Judgment(
             value=accepted.value,
             skill=name,
@@ -344,6 +350,7 @@ class GameSkills:
         if evidence is not None:
             view.sources.append(_presented_source(evidence))
         view.add_memories(context["memories"], context["beliefs"])
+        statements = list(scoped_statements(principal.npc_id, interview, context).values())
         prompt = {
             "task": "investigator_interview",
             "player_action": interview["action"],
@@ -351,13 +358,23 @@ class GameSkills:
             **view.project(),
         }
 
-        def response(status, text, refs):
+        if statements:
+            prompt["disclosure_risk"] = context["disclosureRisk"]
+            prompt["statement_candidates"] = [
+                {
+                    "number": number,
+                    "canonicalText": candidate["canonicalText"],
+                    "corrects": candidate["corrects"],
+                }
+                for number, candidate in enumerate(statements, 1)
+            ]
+
+        def response(status, text, refs, *, candidate_id=None):
             value = {
                 "sessionId": principal.session_id,
                 "requestId": interview["requestId"],
                 "npcId": principal.npc_id,
                 "status": status,
-                "utterance": text,
                 "basisRefs": refs,
                 "decision": _withhold(
                     "unavailable"
@@ -365,14 +382,38 @@ class GameSkills:
                     else "no_candidate"
                 ),
             }
+            if text is not None:
+                value["utterance"] = text
+            if candidate_id is not None:
+                value["statementCandidateId"] = candidate_id
             self.contracts.validate("agent", "InterviewResponse", value)
             return value
+
+        def interpret(choice):
+            if choice.statement_candidate is None:
+                return _conversation_proposal(view, choice, response, "proposed")
+            if choice.purpose != "answer" or choice.statement_candidate > len(statements):
+                raise RejectedJudgmentError("invalid_statement_candidate")
+            grounds, claim, next_check, issue = view.resolve_conversation(choice)
+            candidate = statements[choice.statement_candidate - 1]
+            line = verified_utterance(candidate, choice.statement_utterance)
+            return AcceptedProposal(
+                response(
+                    "proposed", line, candidate["basisRefs"], candidate_id=candidate["candidateId"]
+                ),
+                view.basis_refs(grounds),
+                choice.purpose,
+                claim=claim.ref if claim else None,
+                next_check=next_check.ref if next_check else None,
+                expression_issue=issue
+                or ("unverified_statement_utterance" if line is None else None),
+            )
 
         return await self._run(
             INTERVIEW_SKILL,
             prompt,
-            ConversationChoice,
-            lambda choice: _conversation_proposal(view, choice, response, "proposed"),
+            InterviewChoice,
+            interpret,
             response("fallback", FALLBACK_LINE, []),
         )
 
@@ -403,8 +444,18 @@ class GameSkills:
             )
         ):
             raise _forbidden()
+        statements = scoped_statements(principal.npc_id, context["interview"], context)
+        actions_in_scope = []
         for action in action_candidates:
             self.contracts.validate("mcp", "NpcAction", action)
+            if action["type"] in STATEMENT_ACTIONS:
+                statement = statements.get(action["statementCandidateId"])
+                correcting = action["type"] == "correct_statement"
+                if statement is None or correcting != (statement["corrects"] is not None):
+                    continue
+                # The host grants execution arguments, not model expression.
+                action.pop("utterance", None)
+            actions_in_scope.append(action)
         input_data = {
             "skill": SOCIAL_SKILL,
             "contractVersion": CONTRACT_VERSION,
@@ -459,7 +510,7 @@ class GameSkills:
         ]
         actions = [
             {"number": number, "kind": "action", "candidate": action, "blocked": None}
-            for number, action in enumerate(action_candidates, len(shares) + 1)
+            for number, action in enumerate(actions_in_scope, len(shares) + 1)
         ]
         candidates = shares + actions
 
@@ -469,7 +520,9 @@ class GameSkills:
             self.contracts.validate("agent", "SkillOutput", value)
             return value
 
-        if event["type"] == "npc_action_applied" and payload["npcId"] == principal.npc_id:
+        if (event["type"] == "npc_action_applied" and payload["npcId"] == principal.npc_id) or (
+            event["type"] == "statement_published" and payload["speakerNpcId"] == principal.npc_id
+        ):
             return Judgment(
                 output(_withhold("unavailable")),
                 SOCIAL_SKILL,
@@ -508,7 +561,14 @@ class GameSkills:
             else None,
             "disclosure_risk": context["disclosureRisk"],
             "candidates": [
-                entry
+                {
+                    **entry,
+                    "canonicalText": statements[entry["candidate"]["statementCandidateId"]][
+                        "canonicalText"
+                    ],
+                }
+                if entry["kind"] == "action" and entry["candidate"]["type"] in STATEMENT_ACTIONS
+                else entry
                 if entry["blocked"] is None
                 else {key: entry[key] for key in ("number", "kind", "blocked")}
                 for entry in candidates
@@ -547,6 +607,13 @@ class GameSkills:
             if entry["kind"] == "action":
                 if reason is not None and reason != "goal_alignment":
                     reason, issue = None, "invalid_action_reason"
+                if candidate["type"] in STATEMENT_ACTIONS:
+                    statement = statements[candidate["statementCandidateId"]]
+                    line = verified_utterance(statement, choice.statement_utterance)
+                    if line is not None:
+                        candidate = {**candidate, "utterance": line}
+                    else:
+                        issue = issue or "unverified_statement_utterance"
                 return AcceptedProposal(
                     output(_withhold("unavailable" if shares else "no_candidate")),
                     basis,

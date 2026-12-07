@@ -1146,3 +1146,116 @@ def test_ending_host_context_timeout_returns_fallback(ending_host, monkeypatch):
     assert result["status"] == "fallback"
     assert result["text"] == ENDING_FALLBACK[ending["ending"]]
     assert not observed
+
+
+@pytest.fixture
+def statement_example():
+    return json.loads((CONTRACTS / "examples/official-statements.json").read_text(encoding="utf-8"))
+
+
+def test_official_statement_contract(contracts, statement_example):
+    example = statement_example
+    for candidate in example["statementCandidates"]:
+        contracts.validate("game", "StatementCandidate", candidate)
+    with pytest.raises(ContractError):
+        contracts.validate(
+            "game", "StatementCandidate", {**example["statementCandidates"][0], "text": "old"}
+        )
+    for group, schema, example_key in [
+        ("agent", "InterviewResponse", "interviewResponse"),
+        ("game", "StatementRecord", "approvedRecord"),
+        ("mcp", "NpcAction", "publish"),
+        ("mcp", "NpcAction", "correct"),
+    ]:
+        record = example[example_key].copy()
+        record.pop("utterance", None)
+        contracts.validate(group, schema, record)
+        for length in (1, 500):
+            contracts.validate(group, schema, {**record, "utterance": "가" * length})
+        for value in ("", " ", "가" * 501, None):
+            with pytest.raises(ContractError):
+                contracts.validate(group, schema, {**record, "utterance": value})
+    reply = example["interviewResponse"]
+    with pytest.raises(ContractError):
+        contracts.validate("agent", "InterviewResponse", {**reply, "status": "fallback"})
+    with pytest.raises(ContractError):
+        contracts.validate(
+            "agent",
+            "InterviewResponse",
+            {k: v for k, v in reply.items() if k != "statementCandidateId"},
+        )
+
+
+@pytest.mark.parametrize("placement", ["interview", "npc"])
+@pytest.mark.parametrize("variant", ["safe", "missing", "extra-fact", "contradiction", "malformed"])
+def test_interview_proposes_statement_with_only_verified_expression(
+    fixtures, statement_example, placement, variant
+):
+    case = fixtures["evidence-e04"]
+    candidate = {
+        **statement_example["statementCandidates"][0],
+        "speakerNpcId": case.principal.npc_id,
+    }
+    context = deepcopy(case.context)
+    target = context["interview"] if placement == "interview" else context
+    target["statementCandidates"] = [candidate]
+    safe = statement_example["publish"]["utterance"]
+    lines = {
+        "safe": safe,
+        "extra-fact": safe + " PRIVATE_CANARY",
+        "contradiction": "상자는 대기실에 두지 않았습니다.",
+        "malformed": {"text": "PRIVATE_CANARY"},
+    }
+    choice = conversation(
+        purpose="answer",
+        statement_candidate=1,
+        **({"statement_utterance": lines[variant]} if variant in lines else {}),
+    )
+    result, observed = run(replace(case, context=context), choice)
+    assert len(observed) == 2
+    assert result.value["status"] == "proposed"
+    assert result.value["statementCandidateId"] == candidate["candidateId"]
+    assert result.value.get("utterance") == (safe if variant == "safe" else None)
+    assert result.value["basisRefs"] == candidate["basisRefs"]
+    assert "statement_utterance" not in result.plan
+    assert "PRIVATE_CANARY" not in str(result)
+
+
+@pytest.mark.parametrize("variant", ["foreign", "duplicate", "conflict"])
+def test_invalid_statement_projection_is_rejected_before_model(
+    fixtures, statement_example, variant
+):
+    case = fixtures["evidence-e04"]
+    context = deepcopy(case.context)
+    candidate = {
+        **statement_example["statementCandidates"][0],
+        "speakerNpcId": case.principal.npc_id,
+    }
+    context["statementCandidates"] = [candidate]
+    if variant == "foreign":
+        candidate["speakerNpcId"] = "npc-elsewhere"
+    elif variant == "duplicate":
+        context["statementCandidates"].append({**candidate, "canonicalText": "다른 내용"})
+    else:
+        context["interview"]["statementCandidates"] = []
+    skills, observed = scripted({})
+    with pytest.raises(ContractError) as exc:
+        asyncio.run(replace(case, context=context).run(skills))
+    assert exc.value.code == ("FORBIDDEN" if variant == "foreign" else "INVALID_REQUEST")
+    assert not observed
+
+
+def test_interview_can_withhold_and_cannot_invent_a_candidate(fixtures, statement_example):
+    case = fixtures["evidence-e04"]
+    candidate = {
+        **statement_example["statementCandidates"][0],
+        "speakerNpcId": case.principal.npc_id,
+    }
+    case = replace(case, context={**case.context, "statementCandidates": [candidate]})
+    held, _ = run(case, conversation(purpose="defer", statement_utterance="PRIVATE_CANARY"))
+    assert held.value["status"] == "proposed"
+    assert "statementCandidateId" not in held.value and "PRIVATE_CANARY" not in str(held)
+    invented, _ = run(case, conversation(purpose="answer", statement_candidate=2))
+    assert invented.failure == "invalid_statement_candidate"
+    assert invented.value["status"] == "fallback"
+    assert "statementCandidateId" not in invented.value
