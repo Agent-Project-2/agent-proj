@@ -4,11 +4,17 @@
 `call_game_tool`(game_tools.py)·`GameSession`을 그대로 쓰고, 이 모듈은 전송 매핑만 맡는다.
 
 - **도구 목록.** 공통 계약 `mcp.schema.json`의 `Call` 인자 스키마를 그대로 `inputSchema`로 낸다.
-  NPC 도구(#14)·NPC 행동 요청(#16)은 A의 모듈이 준비된 뒤 등록한다.
+  NPC 행동 요청(`request_npc_action`)은 게임 규칙으로 처리한다(#82).
+- **NPC 도구(#82).** `get_npc_memory`·`get_relationship`·`send_message`는 `create_server`에
+  `NpcToolHandler`를 주입했을 때만 목록에 내고, 인증된 NPC 주체의 호출을 처리기에 넘긴다
+  (npc_registration.py). 조사관은 `FORBIDDEN`이다. 게임 서버는 agent 패키지를 import하지 않는다.
+  `python -m app.mcp.server` 실행에는 처리기가 없어 NPC 도구가 목록에 없다. 운영 진입점의 처리기 주입
+  위치는 #82 댓글 4절에서 A와 정한다.
 - **호출 주체.** 도구 인자가 아니라 전송 문맥에서 정한다. 서버를 띄울 때 `GAME_MCP_GRANTS`로
   `{토큰: {"sessionId", "role", "npcId"?}}`를 받고, 호출의 `_meta["agent-proj/game-grant"]` 토큰으로
   세션·역할을 찾는다. A의 #4 검증 서버와 같은 방식이며 실제 발급 절차는 1-20에서 공동 결정한다.
-- **결과 매핑(계약 README).** 결과 값은 `structuredContent`에 싣는다. 도구 오류(`ToolError`)와
+- **결과 매핑(#78 확정 계약).** `VersionedResult` 봉투 `{contractVersion, name, outcome}`를 그대로
+  `structuredContent`에 싣고, 같은 JSON을 텍스트 내용으로도 넣는다. 도구 오류(`ToolError`)와
   규칙상 거절·실패(`status`가 `rejected`·`failed`)는 `isError: true`다. 알 수 없는 도구는 프로토콜
   오류(`INVALID_PARAMS`)로 처리한다.
 - **저장.** 호출마다 SQLite에서 세션을 불러와 쓰기 잠금 안에서 처리하고 저장한다. HTTP 서버와 같은
@@ -31,7 +37,14 @@ from app.game.mock_responder import mock_responder
 from app.game.session import Responder, is_id
 from app.game.store import SessionStore
 from app.main import DEFAULT_DB_PATH
-from app.mcp.game_tools import TOOL_ERROR_MESSAGES, Principal, call_game_tool
+from app.mcp.game_tools import Principal, call_game_tool, tool_error
+from app.mcp.npc_registration import (
+    NPC_TOOL_NAMES,
+    NPC_WRITE_TOOLS,
+    NpcToolHandler,
+    call_npc_tool,
+    npc_contract_tools,
+)
 from mcp import MCPError, stdio_server, types
 from mcp.server import Server, ServerRequestContext
 
@@ -53,9 +66,10 @@ TOOL_DESCRIPTIONS = {
     "get_investigation_records": "조사관의 공개 수첩(증거·진술·연결·모순·추론)을 조회한다.",
     "add_investigation_record": "조사관이 소유한 근거로 연결·모순·추론 기록을 수첩에 추가한다.",
     "get_action_result": "적용 여부를 모르는 자신의 MCP 요청 결과를 읽기 전용으로 조회한다.",
+    "request_npc_action": "NPC가 자신의 주요 행동을 요청한다. 서버가 권한·조건을 검증해 반영한다.",
 }
 # 상태를 바꿀 수 있는 도구. 처리 뒤 세션을 저장한다.
-WRITE_TOOLS = frozenset({"present_evidence", "add_investigation_record"})
+WRITE_TOOLS = frozenset({"present_evidence", "add_investigation_record", "request_npc_action"})
 
 
 @dataclass(frozen=True)
@@ -117,31 +131,22 @@ def contract_tools() -> tuple[types.Tool, ...]:
 
 
 def to_call_result(result: dict[str, Any]) -> types.CallToolResult:
-    """계약 Result를 MCP 결과로 바꾼다. 업무 거절은 isError로 표시한다."""
+    """계약 VersionedResult 봉투를 MCP 결과로 바꾼다. 업무 거절은 isError로 표시한다."""
     outcome = result["outcome"]
-    if outcome["kind"] == "error":
-        data, is_error = outcome["error"], True
-    else:
-        data = outcome["value"]
-        is_error = data.get("status") in ("rejected", "failed")
-    text = json.dumps(data, ensure_ascii=False)
+    is_error = outcome["kind"] == "error" or outcome["value"].get("status") in (
+        "rejected",
+        "failed",
+    )
+    text = json.dumps(result, ensure_ascii=False)
     return types.CallToolResult(
         content=[types.TextContent(type="text", text=text)],
-        structuredContent=data,
+        structuredContent=result,
         isError=is_error,
     )
 
 
 def _error_result(name: str, code: str) -> types.CallToolResult:
-    return to_call_result(
-        {
-            "name": name,
-            "outcome": {
-                "kind": "error",
-                "error": {"code": code, "message": TOOL_ERROR_MESSAGES[code]},
-            },
-        }
-    )
+    return to_call_result(tool_error(name, code))
 
 
 def create_server(
@@ -149,9 +154,12 @@ def create_server(
     grants: dict[str, Grant],
     case: CaseDefinition | None = None,
     responder: Responder | None = None,
+    npc_tool_handler: NpcToolHandler | None = None,
 ) -> Server:
     case = case or load_case("case-01")
     tools = contract_tools()
+    if npc_tool_handler is not None:
+        tools += npc_contract_tools(str(CONTRACT_SCHEMA.parent))
     names = {tool.name for tool in tools}
 
     async def list_tools(
@@ -173,6 +181,12 @@ def create_server(
             session = store.load(case, grant.session_id)
             if session is None:
                 return _error_result(params.name, "SESSION_MISMATCH")
+            if params.name in NPC_TOOL_NAMES:
+                result = call_npc_tool(npc_tool_handler, session, grant.principal, call)
+                # 처리기가 결과를 확인하지 못해도(application unknown) 요청 기록은 세션에 남긴다.
+                if params.name in NPC_WRITE_TOOLS:
+                    store.save(session)
+                return to_call_result(result)
             result = call_game_tool(session, grant.principal, call, responder)
             value = result["outcome"].get("value", {})
             if params.name in WRITE_TOOLS and value.get("status") != "failed":

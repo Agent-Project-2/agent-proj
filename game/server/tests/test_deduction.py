@@ -273,6 +273,14 @@ def test_public_options_hide_answers_and_proofs(case):
         (lambda d: d["deduction"]["claims"][0].update(answer="nobody"), "선택지와 정답"),
         (lambda d: d["deduction"]["claims"][0].update(proofs=[["E99"]]), "정의되지 않은 증거"),
         (lambda d: d["deduction"]["endings"].pop("bad"), "네 가지 기본 엔딩"),
+        (
+            lambda d: d["deduction"]["endings"]["bad"].pop("reactionFallback"),
+            "bad 엔딩의 제목·설명·기본 마지막 대사",
+        ),
+        (
+            lambda d: d["deduction"]["endings"]["true"].update(reactionFallback=" "),
+            "true 엔딩의 제목·설명·기본 마지막 대사",
+        ),
         (lambda d: d["deduction"].update(badCulprit="nobody"), "Bad 엔딩"),
     ],
 )

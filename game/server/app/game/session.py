@@ -10,8 +10,15 @@
 - `STALE_STATE`는 공개 `stateVersion` 불일치일 때만 돌려주고 요청 기록에 남긴다. 같은 ID 재전송은
   같은 결과를 재생하므로 클라이언트는 최신 상태를 받은 뒤 새 요청 ID로 보낸다(#76 합의).
 - NPC 위치·활동은 schedule 모듈의 규칙으로만 계산한다. 일상 이동은 LLM을 호출하지 않는다.
+- NPC 주요 행동 요청(`request_npc_action`, #82 TodoList 3-23)은 인증된 NPC 주체로만 받는다. 지금은 이동
+  (`move`)만 실행한다. 승인한 이동은 일정 위에 덮어쓰는 위치(`npcLocations`)로 남아 다음 이동 요청까지
+  유지되고, 게임 시각은 바꾸지 않는다. 증언·정정(`publish_statement`·`correct_statement`)은
+  `StatementRecord` 확정(서버·계약 차이 2-6), 자료 제공·면담 요청(`offer_evidence`·`request_meeting`)은
+  #16 자발적 제공 경로와 함께 열며 그전에는 `UNAVAILABLE`로 거절해 요청 기록에 남긴다.
 - 면담 응답은 주입된 responder(#10 A 담당)가 만든다. 없거나 실패하면 상태를 바꾸지 않고
-  `RESPONSE_UNAVAILABLE`을 돌려준다.
+  `RESPONSE_UNAVAILABLE`을 돌려준다. 승인한 발화에는 공개 표시 종류 `displayKind`를 서버가 붙인다
+  (#78 확정 계약). 지금 응답기는 문자열만 돌려주므로 모두 `dialogue`다. 공식 진술 `testimony`는
+  `StatementRecord` 확정(서버·계약 차이 2-6) 뒤, 장애 안내 `notice`는 구조화 응답 연결(#10·#16) 뒤 붙인다.
 - 수첩(#6)은 확보한 증거·공개 진술과 플레이어가 남긴 추론·연결·모순 기록을 계약
   `NotebookRecord`로 돌려준다. 플레이어 기록은 소유한 근거만 참조할 수 있다.
 - 최종 추리(#15)는 세션마다 한 번 판정한다. 판정은 deduction 모듈의 고정 규칙으로만 정한다.
@@ -79,7 +86,15 @@ def _has_final_consonant(word: str) -> bool:
 
 def _particles(word: str) -> dict[str, str]:
     final = _has_final_consonant(word)
-    return {"name": word, "eul": "을" if final else "를", "gwa": "과" if final else "와"}
+    # 받침이 ㄹ이면 '으로'가 아니라 '로'를 쓴다.
+    rieul = final and (ord(word[-1]) - ord("가")) % 28 == 8
+    return {
+        "name": word,
+        "eul": "을" if final else "를",
+        "gwa": "과" if final else "와",
+        "i": "이" if final else "가",
+        "euro": "으로" if final and not rieul else "로",
+    }
 
 
 # 요청 기록의 작업 이름(operation). HTTP 행동은 `action:<type>`, MCP 도구는 `tool:<이름>`이다.
@@ -117,6 +132,20 @@ ERROR_MESSAGES = {
 DEDUCTION_BASIS_MESSAGE = "이 수사에서 확보한 근거만 제출할 수 있습니다."
 RECORD_BASIS_MESSAGE = "이 수사에서 확보한 근거만 수첩에 연결할 수 있습니다."
 VERDICT_DONE_MESSAGE = "이미 최종 보고서를 제출했습니다. 새 조사를 시작해 주세요."
+NPC_ACTION_OPERATION = "tool:request_npc_action"
+NPC_ACTION_TYPES = {
+    "move": {"locationId"},
+    "request_meeting": {"targetNpcId"},
+    "offer_evidence": {"evidenceId"},
+    "publish_statement": {"statementCandidateId"},
+    "correct_statement": {"statementId", "statementCandidateId"},
+}
+# 이 서버가 지금 실행하는 NPC 행동. 나머지는 계약에는 있지만 아직 열지 않았다(모듈 설명 참고).
+SUPPORTED_NPC_ACTIONS = frozenset({"move"})
+NPC_ACTION_PENDING_MESSAGE = "아직 이 행동을 처리할 수 없습니다."
+NPC_ALREADY_THERE_MESSAGE = "이미 그 장소에 있습니다."
+CASE_CLOSED_MESSAGE = "조사가 끝나 더 이상 행동을 반영하지 않습니다."
+MOVED_ACTIVITY = "방금 이곳으로 왔다"
 
 Responder = Callable[[dict[str, Any]], str]
 
@@ -261,6 +290,7 @@ class GameSession:
                 "receipts": {INVESTIGATOR: {}},
                 "records": [],
                 "verdict": None,
+                "npcLocations": {},
             },
         )
         # 도착은 서버가 만든 사건이다. 계약에 도착 이벤트 종류가 없어, 첫 초기 증거 획득 이벤트가
@@ -299,6 +329,8 @@ class GameSession:
         # 수첩·판정 이전의 저장본도 그대로 이어서 쓸 수 있게 빈 값으로 채운다.
         state.setdefault("records", [])
         state.setdefault("verdict", None)
+        # NPC 이동(#82) 이전의 형식 3 저장본은 덮어쓴 위치가 없다. 일정 위치를 그대로 쓴다.
+        state.setdefault("npcLocations", {})
         return cls(case, snapshot["sessionId"], state)
 
     # ---------- 공개 상태 ----------
@@ -315,13 +347,21 @@ class GameSession:
     def state_version(self) -> int:
         return self._state["stateVersion"]
 
+    def npc_location(self, npc_id: str) -> str:
+        """NPC의 현재 장소. 승인한 이동이 있으면 그 장소, 없으면 규칙 일정의 장소다."""
+        moved = self._state["npcLocations"].get(npc_id)
+        if moved is not None:
+            return moved
+        return placement_at(self.case.resident(npc_id), self.game_minute).location_id
+
     def resident_placements(self) -> dict[str, dict[str, str]]:
         placements = {}
         for npc in self.case.residents:
             placement = placement_at(npc, self.game_minute)
+            moved = self._state["npcLocations"].get(npc.id)
             placements[npc.id] = {
-                "locationId": placement.location_id,
-                "activity": placement.activity,
+                "locationId": moved or placement.location_id,
+                "activity": MOVED_ACTIVITY if moved else placement.activity,
             }
         return placements
 
@@ -335,6 +375,25 @@ class GameSession:
     @property
     def verdict(self) -> dict[str, Any] | None:
         return copy.deepcopy(self._state["verdict"])
+
+    def interviewed_npc_ids(self) -> list[str]:
+        """이 세션에서 조사관이 면담한 NPC. 처음 면담한 순서다(#84 마지막 대사 대상)."""
+        return list(self._state["interviews"])
+
+    def record_ending_reactions(
+        self, verdict_id: str, reactions: list[dict[str, Any]], reaction_status: str
+    ) -> bool:
+        """판정의 마지막 대사를 한 번만 남긴다. 판정이 다르거나 이미 남겼으면 바꾸지 않고 False다.
+
+        판정·엔딩·주장 입증 상태는 바꾸지 않는다. 공개 상태(PublicSession)에 없는 값이라
+        `stateVersion`도 올리지 않는다.
+        """
+        verdict = self._state["verdict"]
+        if verdict is None or verdict["verdictId"] != verdict_id or "reactions" in verdict:
+            return False
+        verdict["reactions"] = copy.deepcopy(reactions)
+        verdict["reactionStatus"] = reaction_status
+        return True
 
     def evidence_records(self) -> list[dict[str, Any]]:
         """확보한 증거의 계약 EvidenceRecord. 서버가 사건 시각 순서를 비교할 때 쓴다(차이 2-8).
@@ -513,6 +572,123 @@ class GameSession:
         }
         return result
 
+    def request_npc_action(
+        self, npc_id: str, arguments: Any, operation: str = NPC_ACTION_OPERATION
+    ) -> dict[str, Any]:
+        """인증된 NPC의 계약 request_npc_action 인자를 검증해 한 번만 반영하고 WriteReceipt를 돌려준다.
+
+        형식·세션·주체 오류는 요청 ID를 신뢰할 수 없어 RecordRequestError를 던진다. 사건에 없는 장소와
+        NPC가 볼 수 없는 원인 이벤트도 형식 오류로 본다. 규칙상 거절과 `STALE_STATE`는 요청 기록에 남긴다.
+        """
+        if self.case.resident(npc_id) is None:
+            raise RecordRequestError("FORBIDDEN")
+        allowed = {"sessionId", "requestId", "expectedStateVersion", "causationEventId", "action"}
+        required = allowed - {"expectedStateVersion"}
+        if not isinstance(arguments, dict) or not required <= set(arguments) <= allowed:
+            raise RecordRequestError("INVALID_REQUEST")
+        request_id = arguments["requestId"]
+        expected = arguments.get("expectedStateVersion")
+        action = arguments["action"]
+        if (
+            not is_id(request_id)
+            or not is_id(arguments["causationEventId"])
+            or not (
+                "expectedStateVersion" not in arguments
+                or (isinstance(expected, int) and not isinstance(expected, bool) and expected >= 0)
+            )
+            or not isinstance(action, dict)
+            or action.get("type") not in NPC_ACTION_TYPES
+            or set(action) != {"type"} | NPC_ACTION_TYPES[action["type"]]
+            or not all(is_id(value) for key, value in action.items() if key != "type")
+            or ("locationId" in action and self.case.place(action["locationId"]) is None)
+        ):
+            raise RecordRequestError("INVALID_REQUEST")
+        if arguments["sessionId"] != self.session_id:
+            raise RecordRequestError("SESSION_MISMATCH")
+        causation = arguments["causationEventId"]
+        if causation not in self._visible_event_ids(npc_id):
+            raise RecordRequestError("INVALID_REQUEST")
+
+        action = dict(action)
+        key = json.dumps(
+            ["request_npc_action", action, expected, causation], ensure_ascii=False, sort_keys=True
+        )
+        prior = self._receipts(npc_id).get(request_id)
+        if prior is not None:
+            if self._replay_conflicts(prior, operation, key):
+                return {"requestId": request_id, **_rejected("REQUEST_CONFLICT")}
+            return {**copy.deepcopy(prior["result"]), "replayed": True}
+        if expected is not None and expected != self.state_version:
+            result = {"requestId": request_id, **_rejected("STALE_STATE")}
+        elif self._state["verdict"] is not None:
+            result = {"requestId": request_id, **_rejected("UNAVAILABLE", CASE_CLOSED_MESSAGE)}
+        elif action["type"] not in SUPPORTED_NPC_ACTIONS:
+            result = {
+                "requestId": request_id,
+                **_rejected("UNAVAILABLE", NPC_ACTION_PENDING_MESSAGE),
+            }
+        elif action["locationId"] == self.npc_location(npc_id):
+            result = {
+                "requestId": request_id,
+                **_rejected("UNAVAILABLE", NPC_ALREADY_THERE_MESSAGE),
+            }
+        else:
+            event = self._move_npc(npc_id, action, request_id, causation)
+            result = {
+                "status": "accepted",
+                "requestId": request_id,
+                "eventId": event["eventId"],
+                "replayed": False,
+            }
+        self._receipts(npc_id)[request_id] = {
+            "operation": operation,
+            "key": key,
+            "result": copy.deepcopy(result),
+        }
+        return result
+
+    def _move_npc(
+        self, npc_id: str, action: Mapping[str, Any], request_id: str, causation: str
+    ) -> dict[str, Any]:
+        """승인한 NPC 이동을 반영한다. 출발·도착 장소에 있던 NPC와 이동한 NPC가 서버 이벤트를 본다.
+
+        주민 위치는 조사관 지도에 공개되므로 공개 요약을 남기고 상태 버전을 올린다. 시각은 그대로다.
+        """
+        npc = self.case.resident(npc_id)
+        origin = self.npc_location(npc_id)
+        destination = action["locationId"]
+        place = self.case.place(destination)
+        watchers = {npc_id} | {
+            other
+            for other, placement in self.resident_placements().items()
+            if placement["locationId"] in (origin, destination)
+        }
+        self._state["npcLocations"][npc_id] = destination
+        particles = _particles(place["name"])
+        text = f"{npc.name}{_particles(npc.name)['i']} {place['name']}{particles['euro']} 자리를 옮겼다."
+        event = self._emit(
+            "npc_action_applied",
+            {"npcId": npc_id, "action": dict(action)},
+            request_id,
+            visibility={"kind": "npc", "npcIds": sorted(watchers)},
+            summary=text,
+            actor_id=npc_id,
+            causation_event_id=causation,
+            location_id=destination,
+        )
+        self._state["events"].append(
+            {
+                "eventId": event["eventId"],
+                "type": "npc_action_applied",
+                "gameMinute": self.game_minute,
+                "locationId": destination,
+                "sourceId": npc_id,
+                "text": text,
+            }
+        )
+        self._state["stateVersion"] += 1
+        return event
+
     def _visible_objects(self, place: Mapping[str, Any]) -> list[Mapping[str, Any]]:
         """확보한 증거로 열린 조사 대상만 돌려준다. 잠긴 대상은 존재 여부도 드러내지 않는다."""
         acquired = self._state["evidence"]
@@ -684,7 +860,7 @@ class GameSession:
             "verdictId": f"verdict-{self.session_id[:12]}",
             "ending": decided["ending"],
             "caseSolved": decided["caseSolved"],
-            # 적응형 마지막 반응(#39)은 아직 연결되지 않았다.
+            # 마지막 대사는 판정 뒤 별도 요청(#84 `POST /api/deduction/reactions`)으로 정한다.
             "reactionStatus": "pending",
             "claims": decided["claims"],
         }
@@ -772,7 +948,7 @@ class GameSession:
         evidence = self._state["evidence"]
         if action["type"] == "present_evidence" and action["evidenceId"] not in evidence:
             return _rejected("EVIDENCE_NOT_ACQUIRED")
-        if placement_at(npc, self.game_minute).location_id != self.location_id:
+        if self.npc_location(npc.id) != self.location_id:
             return _rejected("NOT_HERE")
         if action["type"] == "end_interview":
             self._advance("end_interview")
@@ -845,7 +1021,12 @@ class GameSession:
                 "text": statement,
             }
         )
-        return {"status": "accepted", "eventId": event["eventId"], "message": statement}
+        return {
+            "status": "accepted",
+            "eventId": event["eventId"],
+            "message": statement,
+            "displayKind": "dialogue",
+        }
 
     # ---------- 내부 기록 ----------
 
@@ -918,8 +1099,12 @@ class GameSession:
         actor_id: str = INVESTIGATOR,
         causation_event_id: str | None = None,
         event_id: str | None = None,
+        location_id: str | None = None,
     ) -> dict[str, Any]:
-        """계약 GameEvent를 서버 이벤트 기록에 더한다. 공개 상태 버전은 바꾸지 않는다."""
+        """계약 GameEvent를 서버 이벤트 기록에 더한다. 공개 상태 버전은 바꾸지 않는다.
+
+        location_id를 생략하면 조사관의 현재 장소다. NPC 행동은 그 NPC가 행동한 장소를 넘긴다.
+        """
         sequence = len(self._state["serverEvents"]) + 1
         event = {
             "eventId": event_id or self._allocate_event_id(sequence),
@@ -929,7 +1114,7 @@ class GameSession:
             "actorId": actor_id,
             "requestId": request_id,
             "causationEventId": causation_event_id,
-            "locationId": self.location_id,
+            "locationId": location_id or self.location_id,
             "gameMinute": self.game_minute,
             "recordedAt": utc_now(),
             "visibility": copy.deepcopy(dict(visibility)),

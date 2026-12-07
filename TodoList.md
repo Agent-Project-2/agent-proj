@@ -32,7 +32,7 @@
   - [ ] 공동(A·B): #76 세부 규격 합의 근거와 이슈 완료 기준을 대조한다. · [합의 댓글](https://github.com/Agent-Project-2/agent-proj/issues/76#issuecomment-7441261091) 확인, 이슈 열림.
   - [ ] A(김민경): #77 CASE 01 NPC 이름·ID 및 사건 버전 전환. · [PR #92](https://github.com/Agent-Project-2/agent-proj/pull/92) 독립 회귀 297개 통과, main 미병합. 신규 스냅샷 형식 2·계약 버전 1 유지, 이전 사건 버전 거부. B 서버 교차 판정 3건 실패는 #79 동기화 후 재검증.
   - [ ] A(김민경): #78 합의 규격의 계약·예시·Mock 반영 및 독립 검증. · P0 · 12/08 · 실제 클라이언트 재시도·결과 조회·이벤트 처리는 #16.
-  - [ ] B(윤청우): #79 게임 측 확정 계약과 #77 이름·ID·버전 동기화 및 독립 검증. · P0 · 12/08. · 오류 판정 순서·`STALE_STATE` 기록(PR #101), `get_action_result`(PR #103), 서버 이벤트·커서와 HTTP `contractVersion`(PR #104), 새 세션 활성화 순서(PR #105), 이름·ID·사건 버전 동기화(PR #110) main 병합 확인. MCP 결과 봉투 `contractVersion`·면담 `displayKind`([PR #111](https://github.com/Agent-Project-2/agent-proj/pull/111)) 리뷰 대기.
+  - [ ] B(윤청우): #79 게임 측 확정 계약과 #77 이름·ID·버전 동기화 및 독립 검증. · P0 · 12/08. · 오류 판정 순서·`STALE_STATE` 기록(PR #101), `get_action_result`(PR #103), 서버 이벤트·커서와 HTTP `contractVersion`(PR #104), 새 세션 활성화 순서(PR #105), 이름·ID·사건 버전 동기화(PR #110) main 병합 확인. MCP 결과 봉투 `contractVersion`·`structuredContent` 봉투 전달과 면담 `displayKind`(`dialogue`) 투영·화면 처리([PR #121](https://github.com/Agent-Project-2/agent-proj/pull/121)) 리뷰 대기. `testimony`·`notice` 투영은 2-6·#10·#16 이후.
   - [ ] 공동(A·B): #80 양측 Mock·권한·오류·이벤트·참조·복원·판정 호환성을 검증하고 #5를 확정한다. · P0 · 12/09.
 - [x] 1-21. B(윤청우): 11/27 중간 목표로 시작·마을·조사·대화 진입 화면을 Mock으로 연결해 브라우저에서 보여 준다. 기본 도형으로 먼저 확인하고 확정 아트는 2단계에서 보완한다. (PRD #4-1~#4-3, #6, #7-6) · GitHub #24 · P1 · [PR #59](https://github.com/Agent-Project-2/agent-proj/pull/59)에서 `game/client`의 시작·지도·현장·면담·수첩 화면을 #7 게임 서버에 연결하고 `GAME_MOCK_RESPONDER=1`의 `[Mock 응답]`으로 면담 흐름을 확인했다. 현장 조사 대상은 main 기준 광장 1건이며 #6(PR #57) 병합 후 2-22에서 대조한다.
 
@@ -54,7 +54,7 @@
 - [x] 2-6. B(윤청우): 이동·일정·행동 시간 처리를 구현하고 일상 이동에서 LLM을 호출하지 않는다. (PRD #4-1, #7-3, #7-5, #10-1) · GitHub #7 · 행동별 시간(이동 5·조사 3·면담 2·종료 1분)과 규칙 기반 일정 엔진 구현. 일정 이동 시 응답기 미호출을 테스트로 확인. CASE 01 일정 값은 시작 배치를 유지하며 이동 시간대는 공동 검토 대상. [PR #53](https://github.com/Agent-Project-2/agent-proj/pull/53) A(김민경) 승인 후 병합.
 - [x] 2-7. B(윤청우): 행동 권한 검증을 구현한다. (PRD #4-1, #7-3, #7-5, #10-1) · GitHub #7 · 플레이어 행동의 형식·세션·상태 버전·장소·NPC 위치·미획득 증거 검증 구현. NPC 행동 요청 검증은 #14(3-22·3-23). [PR #53](https://github.com/Agent-Project-2/agent-proj/pull/53) A(김민경) 승인 후 병합.
 - [x] 2-8. B(윤청우): 상태·이벤트가 한 번만 반영되는지 검증한다. (PRD #4-1, #7-3, #7-5, #10-1) · GitHub #7 · 같은 요청 재전송은 `replayed` 결과만 반환하고 다른 행동은 `REQUEST_CONFLICT`로 거절함을 복원 후까지 확인. [PR #53](https://github.com/Agent-Project-2/agent-proj/pull/53) A(김민경) 승인 후 병합.
-- [ ] 2-9. B(윤청우): Mock으로 NPC 초상화와 대화창을 구현한다. (PRD #4-3, #6, #7-6) · GitHub #8 · P1 · 12/05 · [PR #59](https://github.com/Agent-Project-2/agent-proj/pull/59) Mock 대화창 병합, [PR #66](https://github.com/Agent-Project-2/agent-proj/pull/66) NPC 아트 병합. 확정 아트 화면 연결은 별도.
+- [ ] 2-9. B(윤청우): Mock으로 NPC 초상화와 대화창을 구현한다. (PRD #4-3, #6, #7-6) · GitHub #8 · P1 · 12/05 · [PR #59](https://github.com/Agent-Project-2/agent-proj/pull/59) Mock 대화창 병합, [PR #66](https://github.com/Agent-Project-2/agent-proj/pull/66) NPC 아트 병합. 확정 아트 화면 연결: 면담 창·주민 목록에 초상화, 현장·지도에 정면 서 있는 그림을 연결하고 불러오지 못하면 기존 도형을 유지(후속 PR, 브라우저·모바일 확인).
 - [x] 2-10. B(윤청우): 자연어 질문 입력과 이전 대화 표시를 구현한다. (PRD #4-3, #6, #7-6) · GitHub #8 · [PR #59](https://github.com/Agent-Project-2/agent-proj/pull/59) Mock 화면 범위 병합·검증; 실제 응답은 2-13.
 - [x] 2-11. B(윤청우): 증거 제시 UI를 구현한다. (PRD #4-3, #6, #7-6) · GitHub #8 · [PR #59](https://github.com/Agent-Project-2/agent-proj/pull/59) Mock 화면 범위 병합·검증; 실제 응답은 2-13.
 - [x] 2-12. B(윤청우): 설득·약속·대화 종료 흐름을 구현한다. (PRD #4-3, #6, #7-6) · GitHub #8 · [PR #59](https://github.com/Agent-Project-2/agent-proj/pull/59) Mock 화면 범위 병합·검증; 실제 응답은 2-13.
@@ -65,7 +65,7 @@
 - [x] 2-17. A(김민경): 기억 유형·출처·시점·직접 경험 여부·열람 범위·관련 사건이 저장 후 유지되는지 확인한다. (PRD #4-3, #7-3, #7-4) · GitHub #9 · [PR #46](https://github.com/Agent-Project-2/agent-proj/pull/46)의 모듈 스냅샷 복원 검증 포함 194개 통과. 2026-12-02(KST) 팀 합의에 따라 #9는 독립 모듈 구현·검증과 [PR #45](https://github.com/Agent-Project-2/agent-proj/pull/45)의 main 반영 및 회귀 통과까지 추적한다. 실제 게임 저장·재접속은 [#7](https://github.com/Agent-Project-2/agent-proj/issues/7), 플레이 통합 검증은 [#17](https://github.com/Agent-Project-2/agent-proj/issues/17)·[#19](https://github.com/Agent-Project-2/agent-proj/issues/19)의 기존 기준에 연결한다.
 - [x] 2-18. B(윤청우): 재사용할 기본 픽셀 아트로 장소 5곳을 구성한다. (PRD #4-1~#4-3, #6, #7-6) · GitHub #24 · P1 · 12/05 · [PR #50](https://github.com/Agent-Project-2/agent-proj/pull/50) 장소 아트 병합, [PR #71](https://github.com/Agent-Project-2/agent-proj/pull/71) 화면 연결: 장소 배경 5장·단서 레이어 4장을 현장 조사 화면에 연결(배경 위 핫스폿 좌표 일치, 단서 레이어는 대상이 열렸을 때만 표시, 불러오지 못하면 그림만 지우고 기존 화면 유지). 새 그림은 생성하지 않음. 두 PR main 병합 확인(PR #71 12/06).
 - [x] 2-19. B(윤청우): NPC 4명의 기본 픽셀 아트를 구성한다. (PRD #4-1~#4-3, #6, #7-6) · GitHub #24 · [PR #66](https://github.com/Agent-Project-2/agent-proj/pull/66) NPC 초상화·스프라이트 원본 병합; 실제 화면 연결과 ID 동기화 별도.
-- [ ] 2-20. B(윤청우): 마을·조사·대화 진입 화면을 구성한다. (PRD #4-1~#4-3, #6, #7-6) · GitHub #24 · [PR #59](https://github.com/Agent-Project-2/agent-proj/pull/59) Mock 화면 병합; [PR #71](https://github.com/Agent-Project-2/agent-proj/pull/71) 확정 아트 연결 병합(12/06): 지도 선택 장소에 외관 그림 표시, 현장 조사 화면 배경 연결. 모바일 기기 에뮬레이션(iPhone SE·13, Pixel 7, iPad Mini)에서 시작→지도→현장(단서 레이어)→면담→수첩→최종 보고 흐름의 가로 넘침 0, 24px 미만 터치 대상 0, 콘솔 오류 0 확인. 좁은 화면의 버튼 줄바꿈과 터치 안내 문구 수정. NPC 초상화·스프라이트 화면 연결은 별도([PR #113](https://github.com/Agent-Project-2/agent-proj/pull/113) 리뷰 대기).
+- [ ] 2-20. B(윤청우): 마을·조사·대화 진입 화면을 구성한다. (PRD #4-1~#4-3, #6, #7-6) · GitHub #24 · [PR #59](https://github.com/Agent-Project-2/agent-proj/pull/59) Mock 화면 병합; [PR #71](https://github.com/Agent-Project-2/agent-proj/pull/71) 확정 아트 연결 병합(12/06): 지도 선택 장소에 외관 그림 표시, 현장 조사 화면 배경 연결. 모바일 기기 에뮬레이션(iPhone SE·13, Pixel 7, iPad Mini)에서 시작→지도→현장(단서 레이어)→면담→수첩→최종 보고 흐름의 가로 넘침 0, 24px 미만 터치 대상 0, 콘솔 오류 0 확인. 좁은 화면의 버튼 줄바꿈과 터치 안내 문구 수정. NPC 초상화·스프라이트 화면 연결은 2-9([PR #120](https://github.com/Agent-Project-2/agent-proj/pull/120))에서 반영.
 - [x] 2-21. B(윤청우): #7을 연결해 새 세션·초기화·이동을 확인한다. (PRD #4-1~#4-3, #6, #7-6) · GitHub #24 · [PR #70](https://github.com/Agent-Project-2/agent-proj/pull/70) 새 세션·초기화·이동 브라우저 검증, main 병합 확인(12/06).
 - [x] 2-22. B(윤청우): #6을 연결해 조사 대상·증거 상세·획득·해금 상태를 확인한다. (PRD #4-1~#4-3, #6, #7-6) · GitHub #24 · PR #57 병합 후 장소 5곳 조사 대상 19건을 브라우저(Playwright)에서 서버 공개 상태와 대조. 현장 표시·목록 버튼·해금 시점·증거 상세(출처·사건 시각·최초 획득 경로)·조사 완료 표시·수첩 증거 13건 일치. 옛 Mock 필드(`comparison`)에 기대던 수사 목표 진행과, 해금된 대상의 안내 부재를 수정. [PR #67](https://github.com/Agent-Project-2/agent-proj/pull/67) main 병합 확인.
 - [x] 2-23. B(윤청우): #8을 연결해 대화 진입을 확인한다. (PRD #4-1~#4-3, #6, #7-6) · GitHub #24 · [PR #70](https://github.com/Agent-Project-2/agent-proj/pull/70) 대화 진입 Mock 검증, main 병합 확인(12/06).
@@ -100,9 +100,9 @@
 - [ ] 3-18. A(김민경): NPC 관계 조회 도구 모듈을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #81 · PR #91 독립 검증 완료 보고, main 미병합.
 - [ ] 3-19. A(김민경): 정보 공유 도구 모듈을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #81 · PR #91 승인 이벤트·권한·중복 방지 검증 보고, main 미병합.
 - [x] 3-20. A(김민경): 수신 정보를 NPC 기억에 반영하는 처리를 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #81 · [PR #46](https://github.com/Agent-Project-2/agent-proj/pull/46)의 승인 이벤트 독립 실행에서 수신 기억 반영과 재시도 중복 방지를 확인했다.
-- [ ] 3-21. B(윤청우): NPC 도구의 공통 서버 등록을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #82
-- [ ] 3-22. B(윤청우): 게임 상태 조회의 권한 검증을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #82
-- [ ] 3-23. B(윤청우): 이동·증언 요청의 권한 검증과 실행을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #82
+- [ ] 3-21. B(윤청우): NPC 도구의 공통 서버 등록을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #82 · `create_server(npc_tool_handler=)`로 A의 `get_npc_memory`·`get_relationship`·`send_message`를 등록하고, `send_message`의 게임 측 호스트 함수(서버 발췌 재확인·같은 장소 조건·중복 처리·수신 NPC 전용 `information_shared` 이벤트)를 구현. `scripts/check_npc_tools_bridge.py`로 A의 실제 `NpcTools`와 공식 MCP SDK 호출(조회·이동 후 전달 승인·전달 기억 반영·재시도·충돌) 확인. 리뷰 대기. 실제 발췌 공급(#73)·운영 처리기 주입 위치·NPC 상태 저장(2-11)은 #82 댓글 A 확인 대기.
+- [x] 3-22. B(윤청우): 게임 상태 조회의 권한 검증을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #82 · NPC의 `get_world_state`는 자기 위치(승인된 이동 반영)와 자신만, `get_accessible_evidence`는 공유 승인 전 빈 목록, 수첩·증거 제시는 `FORBIDDEN`, 사건에 없는 NPC·토큰 없음 `FORBIDDEN`, 다른 세션 `SESSION_MISMATCH`, 이벤트 커서는 조회 주체가 볼 수 있는 이벤트만(`test_game_tools.py`·`test_mcp_server.py` 권한 검사, `test_events.py`, PR #112 `test_npc_world_state_follows_move`). NPC 도구(기억·관계·전달) 호출 주체 확인은 PR #117. 운영 NPC 호스트에 커서 페이지를 넘기는 연결 위치는 #82 댓글 4절 A 확인 대기.
+- [ ] 3-23. B(윤청우): 이동·증언 요청의 권한 검증과 실행을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #82 · NPC 이동(`move`)의 권한·조건 검증과 실행, `npc_action_applied` 이벤트·공개 요약·중복 처리를 후속 PR에서 구현. A `GameClient`로 실제 MCP stdio 이동 요청 확인. 증언·정정은 `StatementRecord` 확정(서버·계약 차이 2-6) 후.
 - [ ] 3-24. 공동(A·B): 실제 MCP 호출의 전후 상태를 검증한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #14
 - [ ] 3-25. 공동(A·B): 비허용 요청 거부를 검증한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #14
 - [ ] 3-26. 공동(A·B): 중복 처리 방지를 검증한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #14
@@ -139,7 +139,7 @@
 - [ ] 4-3. B(윤청우): 시작·마을·조사·대화·수첩·판정 화면을 연결해 증언 근거로 결말까지 확인한다. (PRD #4-1~#4-5, #10-4, #10-6) · GitHub #17
 - [ ] 4-9. 공동(A·B): 12/12까지 적응형 엔딩의 계약·Mock과 실제 연동 준비를 확인한다. 12/14까지 같은 엔딩에서 수사 경로에 따라 NPC 반응이 달라지고, 네 가지 기본 엔딩의 서버 판정과 사건 진실이 유지되는지 검증한다. Mock과 실제 연동 결과를 구분한다. · GitHub #39 · P1 · 12/14
   - [ ] A(김민경): #83 허용 문맥 기반 마지막 대사 생성·누설/판정 변경 방지·실패 대체 대사를 독립 검증한다. · P1 · 12/14.
-  - [ ] B(윤청우): #84 확정 판정 후 대사·대기·실패·기본 대사 표시와 종료 흐름을 독립 검증한다. · P1 · 12/14.
+  - [ ] B(윤청우): #84 확정 판정 후 대사·대기·실패·기본 대사 표시와 종료 흐름을 독립 검증한다. · P1 · 12/14. · 판정 뒤 면담한 주민의 마지막 대사 요청(`POST /api/deduction/reactions`)·대기·실패 후 다시 불러오기·주민별 기본 대사 표시·종료 흐름을 Mock 반응기로 구현·검증, PR 검토 대기. A `ending_reaction()` 실제 연결은 #39.
 
 #39는 #3·#5를 바탕으로 시작하며 실제 연동에는 #8·#9·#11·#15·#16이 필요하다. A는 허용된 NPC 문맥으로 마지막 대사를 생성하고 정보 노출·판정 변경을 방지하며 비정상 출력·호출 실패 시 기본 대사를 제공한다. B는 확정 판정 후 기존 출력 UI를 연결하고 로딩·실패·기본 대사 표시·종료를 확인한다.
 
