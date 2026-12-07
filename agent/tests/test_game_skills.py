@@ -186,7 +186,7 @@ def test_social_skill_adapts_to_directional_trust_and_pressure(fixtures, contrac
 
     trust, _ = run(fixtures["share-trust"], choose)
     assert trust.loaded == SOCIAL_SKILL
-    assert trust.value["decision"]["candidate"]["recipientNpcId"] == "jaehyeon"
+    assert trust.value["decision"]["candidate"]["recipientNpcId"] == "seonwoo"
     contracts.validate("agent", "SkillOutput", trust.value)
     assert trust.action is None
     for case, reason in [
@@ -217,7 +217,7 @@ def test_current_skill_prompt_uses_all_outgoing_session_relationships(fixtures, 
             npc_id=principal.npc_id,
             target_actor_id=target,
         )
-        for target in {"dohyeon", "harin", "jaehyeon", "seoyun", "investigator"}
+        for target in {"taeseok", "haewon", "seonwoo", "yeojin", "investigator"}
         - {principal.npc_id}
     }
     if case.task == "ending":
@@ -283,7 +283,7 @@ def test_only_approved_event_changes_receiver_memory_and_followup(fixtures):
     assert "E04" not in json.dumps(before_trace[-1]["prompt"], ensure_ascii=False)
     [new_source] = [row for row in after_trace[-1]["prompt"]["sources"] if row["relatedToQuestion"]]
     assert new_source["origin"]["id"] == "E04"
-    assert new_source["sourceActorId"] == "harin"
+    assert new_source["sourceActorId"] == "haewon"
     assert new_source["receivedGameMinute"] == 861
     assert new_source["direct"] is False
     assert (before.judgment, after.judgment) == ("clarify", "cross_check")
@@ -367,7 +367,7 @@ def test_claim_can_cite_multiple_sources_with_different_roles(fixtures):
     ]
 
 
-@pytest.mark.parametrize("npc_id", ["dohyeon", "seoyun", "harin", "jaehyeon"])
+@pytest.mark.parametrize("npc_id", ["taeseok", "yeojin", "haewon", "seonwoo"])
 def test_common_skill_does_not_supply_unseen_case_evidence(fixtures, contracts, npc_id):
     interview = {**fixtures["before-transfer"].context["interview"], "npcId": npc_id}
     interview["action"] = {
@@ -405,7 +405,7 @@ def test_social_comparisons_vary_trust_and_pressure_independently(fixtures, low_
 def test_reconsideration_requires_revised_belief_after_both_official_findings(fixtures, contracts):
     case = fixtures["evidence-e04"]
     interview = deepcopy(case.context["interview"])
-    npc_id = "dohyeon"
+    npc_id = "taeseok"
     interview.update(npcId=npc_id, locationId="square", presentedEvidence=None)
     interview["action"] = {
         "type": "question",
@@ -474,11 +474,11 @@ def test_wrong_owner_or_server_scope_is_rejected_before_model(fixtures, target):
     context = deepcopy(case.context)
     principal = case.principal
     if target == "memory":
-        context["memories"][0]["ownerNpcId"] = "harin"
+        context["memories"][0]["ownerNpcId"] = "haewon"
     elif target == "belief":
-        context["beliefs"][0]["ownerNpcId"] = "harin"
+        context["beliefs"][0]["ownerNpcId"] = "haewon"
     elif target == "relationship":
-        context["relationships"][0]["fromNpcId"] = "harin"
+        context["relationships"][0]["fromNpcId"] = "haewon"
     elif target == "server_memory":
         context["memories"][0]["visibility"] = {"kind": "server"}
     else:
@@ -697,7 +697,7 @@ def test_ending_reaction_changes_with_memory_under_same_verdict(fixtures):
 def test_ending_rejects_absent_memory_reference(fixtures):
     case = fixtures["final-reaction"]
     skills, observed = scripted({})
-    ending = {**case.event_or_ending, "memoryRefs": ["harin-private"]}
+    ending = {**case.event_or_ending, "memoryRefs": ["haewon-private"]}
     with pytest.raises(ContractError, match="문맥"):
         asyncio.run(skills.ending(case.principal, case.context, ending))
     assert not observed
@@ -770,7 +770,7 @@ def test_received_event_supports_more_than_one_authorized_followup(fixtures, act
     def choose(prompt):
         [received] = prompt["received_sources"]
         source = prompt["sources"][received - 1]
-        assert source["kind"] == "transmitted" and source["sourceActorId"] == "harin"
+        assert source["kind"] == "transmitted" and source["sourceActorId"] == "haewon"
         assert source["origin"]["id"] == "E04"
         assert {row["candidate"]["type"] for row in prompt["candidates"]} == {
             "request_meeting",
@@ -818,7 +818,7 @@ def test_received_information_cannot_be_rebroadcast(fixtures):
     incoming = next(row for row in context["memories"] if row["receivedEventId"])
     context["shareCandidates"] = [
         {
-            "recipientNpcId": "harin",
+            "recipientNpcId": "haewon",
             "fragmentId": "e04",
             "sourceRef": incoming["originSourceRef"],
         }
@@ -839,7 +839,7 @@ def test_own_approved_action_does_not_trigger_another_action(fixtures):
         **case.event_or_ending,
         "type": "npc_action_applied",
         "payload": {
-            "npcId": "harin",
+            "npcId": "haewon",
             "action": {"type": "move", "locationId": "archive"},
         },
     }
@@ -878,7 +878,7 @@ def test_private_memory_can_inform_judgment_without_being_published(fixtures):
     skills, observed = scripted(conversation(last))
     result = asyncio.run(skills.interview(case.principal, context))
     assert "SECRET_CANARY" in json.dumps(observed[-1]["prompt"])
-    assert "secret-jaehyeon-" not in json.dumps(observed[-1]["prompt"])
+    assert "secret-seonwoo-" not in json.dumps(observed[-1]["prompt"])
     assert "SECRET_CANARY" not in json.dumps(result.value)
     assert result.value["status"] == "proposed" and result.value["basisRefs"] == []
 

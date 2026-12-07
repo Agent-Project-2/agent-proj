@@ -42,15 +42,16 @@ def test_initialization_example_and_main_snapshot_round_trip():
         contracts.validate("agent", "NpcInitializationRequest", wire_round_trip(row["request"]))
         contracts.validate("agent", "NpcInitializationResponse", wire_round_trip(row["response"]))
 
-    # The protocol example names the target version. Start with the version present in this tree.
     seed = example("case-01-npc")["seed"]
-    request = {**document["request"], "caseVersion": seed["caseVersion"]}
+    request = document["request"]
+    assert (request["caseId"], request["caseVersion"]) == (seed["caseId"], seed["caseVersion"])
     host = NpcHostContractMock(seed["caseVersion"], set())
     acknowledgment = host.initialize(request)
+    assert acknowledgment == document["response"]
     assert host.confirms_initialization(request, acknowledgment)
     for field in ("sessionId", "caseId", "caseVersion"):
         assert not host.confirms_initialization(request, {**acknowledgment, field: "mismatch"})
-    rejected = host.initialize({**request, "caseVersion": "case-01-previous"})
+    rejected = host.initialize(document["versionMismatch"]["request"])
     assert rejected == document["versionMismatch"]["response"]
     assert not host.confirms_initialization(request, rejected)
     assert host.initialize({**request, "caseId": "other"}) == rejected
