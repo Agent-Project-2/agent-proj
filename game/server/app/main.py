@@ -9,7 +9,7 @@
 import os
 from pathlib import Path
 
-from app.api.routes import create_router
+from app.api.routes import NpcInitializer, create_router
 from app.game.case_data import load_case
 from app.game.mock_responder import mock_responder
 from app.game.session import Responder
@@ -25,11 +25,12 @@ def create_app(
     db_path: str | Path | None = None,
     responder: Responder | None = None,
     client_dir: Path | None = CLIENT_DIR,
+    npc_initializer: NpcInitializer | None = None,
 ) -> FastAPI:
     case = load_case("case-01")
     store = SessionStore(db_path or os.environ.get("GAME_DB_PATH", DEFAULT_DB_PATH))
     app = FastAPI(title="무연리 게임 서버")
-    app.include_router(create_router(case, store, responder))
+    app.include_router(create_router(case, store, responder, npc_initializer))
     # API 경로를 먼저 등록하고 나머지 경로에서 화면 파일만 제공한다. 서버 데이터는 포함하지 않는다.
     if client_dir is not None and client_dir.is_dir():
         app.mount("/", StaticFiles(directory=client_dir, html=True), name="client")

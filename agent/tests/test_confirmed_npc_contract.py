@@ -281,9 +281,15 @@ def test_timeout_and_explicit_finalization_block_late_workers(action_host, wire)
     assert action_host.finalize_not_applied(INVESTIGATOR, request_id, now=56)
     assert action_host.lookup(INVESTIGATOR, call) == wire["lookup"]["results"][2]
     assert action_host.complete(INVESTIGATOR, request_id, now=57, worker=next_worker) is None
-    assert action_host.submit(INVESTIGATOR, submitted, operation=MCP_PRESENT) == {
-        "status": "not_applied",
-    }
+    write = action_host.submit(INVESTIGATOR, submitted, operation=MCP_PRESENT)
+    assert write == wire["failures"][1]
+    contracts = action_host.contracts
+    for definition in ("ActionResult", "VersionedActionResult"):
+        contracts.validate("game", definition, wire_round_trip(write))
+    lookup = action_host.lookup(INVESTIGATOR, call)
+    assert lookup == wire["lookup"]["results"][2]
+    contracts.validate("mcp", "VersionedResult", wire_round_trip(lookup))
+    assert action_host.complete(INVESTIGATOR, request_id, now=58, worker=next_worker) is None
     assert not action_host.applied_event_ids and action_host.state_version == 0
 
 
