@@ -8,7 +8,7 @@
         "claims": [
           {
             "claimType": "culprit",
-            "valueId": "harin",
+            "valueId": "haewon",
             "basisRefs": [
               {
                 "type": "evidence",
@@ -78,7 +78,7 @@
           },
           {
             "claimType": "actualIdentity",
-            "valueId": "jaehyeon",
+            "valueId": "seonwoo",
             "basisRefs": [
               {
                 "type": "evidence",
@@ -88,7 +88,7 @@
           },
           {
             "claimType": "protectionMotive",
-            "valueId": "protect-jaehyeon",
+            "valueId": "protect-seonwoo",
             "basisRefs": [
               {
                 "type": "evidence",
@@ -223,7 +223,7 @@
         "claims": [
           {
             "claimType": "culprit",
-            "valueId": "harin",
+            "valueId": "haewon",
             "basisRefs": [
               {
                 "type": "evidence",
@@ -354,7 +354,7 @@
         "claims": [
           {
             "claimType": "culprit",
-            "valueId": "dohyeon",
+            "valueId": "taeseok",
             "basisRefs": [
               {
                 "type": "evidence",
@@ -393,7 +393,7 @@
         "claims": [
           {
             "claimType": "culprit",
-            "valueId": "harin",
+            "valueId": "haewon",
             "basisRefs": []
           }
         ]
@@ -422,7 +422,7 @@
         "claims": [
           {
             "claimType": "actualIdentity",
-            "valueId": "jaehyeon",
+            "valueId": "seonwoo",
             "basisRefs": [
               {
                 "type": "evidence",

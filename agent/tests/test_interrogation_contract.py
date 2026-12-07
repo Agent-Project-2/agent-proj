@@ -1,4 +1,4 @@
-"""CASE 01 draft-1 fixtures. Update IDs and case version after the #5 transition PR."""
+"""CASE 01 interrogation and decision regression against the active NPC data."""
 
 import json
 from copy import deepcopy
@@ -19,7 +19,7 @@ from agent.app.npc.interrogation import (
 from agent.app.npc.interrogation_host import SAFE_UTTERANCE, respond_to_interview
 
 SESSION_ID = "joint-demo"
-CASE_VERSION = "case-01-draft-1"
+CASE_VERSION = "case-01-draft-2"
 E04 = SourceRef("evidence", "E04")
 PUBLIC_REPLY = ReplyOption(
     "time", "answer", "통화 기록의 시각과 자백서의 시각을 대조해 보겠습니다.", (E04,)
@@ -73,18 +73,18 @@ def test_b_v1_evidence_input_projects_actual_state_and_assembles_response(sessio
         "requestId": "r-5",
         "locationId": "square",
         "gameMinute": 853,
-        "npcId": "dohyeon",
-        "action": {"type": "present_evidence", "npcId": "dohyeon", "evidenceId": "E04"},
+        "npcId": "taeseok",
+        "action": {"type": "present_evidence", "npcId": "taeseok", "evidenceId": "E04"},
         "previousTurns": [],
         "presentedEvidence": {
             "id": "E04",
             "title": "19시 통화 기록",
             "source": "공개 수사 자료 · 통화 내역과 상대 진술",
             "eventTime": "전날 19:00",
-            "detail": "통화 내역의 19시 발신과 상대의 확인 진술이 일치한다. 피해자가 도현이 자백한 시각 뒤에도 살아 있었다는 근거다.",
+            "detail": "통화 내역의 19시 발신과 상대의 확인 진술이 일치한다. 피해자가 태석이 자백한 시각 뒤에도 살아 있었다는 근거다.",
         },
     }
-    memory = "initial-dohyeon-argument-account"
+    memory = "initial-taeseok-argument-account"
 
     def judge(view):
         seen.append(view)
@@ -96,12 +96,12 @@ def test_b_v1_evidence_input_projects_actual_state_and_assembles_response(sessio
         contracts,
         interview,
         judge,
-        allowed_memory_ids=frozenset({memory, "initial-harin-last-encounter"}),
+        allowed_memory_ids=frozenset({memory, "initial-haewon-last-encounter"}),
         allowed_belief_ids=frozenset({"argument-caused-death"}),
     )
     (view,) = seen
     owner = session.decision_state(
-        contract_module.NpcPrincipal(SESSION_ID, "dohyeon"), session_id=SESSION_ID, npc_id="dohyeon"
+        contract_module.NpcPrincipal(SESSION_ID, "taeseok"), session_id=SESSION_ID, npc_id="taeseok"
     )
     assert view.interview == interview
     assert view.signals.presented_evidence_id == "E04"
@@ -115,7 +115,7 @@ def test_b_v1_evidence_input_projects_actual_state_and_assembles_response(sessio
     assert result == {
         "sessionId": SESSION_ID,
         "requestId": "r-5",
-        "npcId": "dohyeon",
+        "npcId": "taeseok",
         "status": "proposed",
         "utterance": PUBLIC_REPLY.utterance,
         "basisRefs": [E04.record()],
@@ -141,10 +141,10 @@ def _repeat_turn(npc_id):
 @pytest.mark.parametrize(
     ("npc_id", "location", "expected_mode"),
     [
-        ("dohyeon", "square", "withhold"),
-        ("seoyun", "archive", "answer"),
-        ("harin", "cafe", "withhold"),
-        ("jaehyeon", "clinic", "clarify"),
+        ("taeseok", "square", "withhold"),
+        ("yeojin", "archive", "answer"),
+        ("haewon", "cafe", "withhold"),
+        ("seonwoo", "clinic", "clarify"),
     ],
 )
 def test_same_question_uses_actual_goals_and_separately_authorized_replies(
@@ -159,13 +159,13 @@ def test_same_question_uses_actual_goals_and_separately_authorized_replies(
     )
     clarify = ReplyOption("clarify", "clarify", "어떤 기록을 뜻하는지 알려 주시겠어요?")
     options = [HOLD, clarify, PUBLIC_REPLY]
-    refs = [E04] if npc_id == "seoyun" else []
+    refs = [E04] if npc_id == "yeojin" else []
     seen = []
 
     def judge(view):
         seen.append(view)
         goals = " ".join(view.profile["goals"])
-        if "재현을 지키고" in goals or "현재 책임" in goals:
+        if "선우를 지키고" in goals or "현재 책임" in goals:
             return Judgment("hold")
         if view.public_basis_refs:
             return Judgment("time")
@@ -182,7 +182,7 @@ def test_same_question_uses_actual_goals_and_separately_authorized_replies(
 
 
 def test_personal_and_world_question_can_use_public_profile_goal(session, contracts, example):
-    npc_id = "seoyun"
+    npc_id = "yeojin"
     interview = example["interview"] | {
         "npcId": npc_id,
         "locationId": "archive",
@@ -214,13 +214,13 @@ def test_trust_pressure_and_npc_scope_reach_judge_and_share_needs_approval(
     session, contracts, example
 ):
     interview = example["interview"]
-    harin = interview["npcId"]
-    seed = example["seed"]["npcs"][harin]
+    haewon = interview["npcId"]
+    seed = example["seed"]["npcs"][haewon]
     grant = seed["shareCandidates"][0]
-    principal = contract_module.NpcPrincipal(SESSION_ID, harin)
+    principal = contract_module.NpcPrincipal(SESSION_ID, haewon)
     expected_relationships = session.context(principal, interview)["relationships"]
-    kept = ObservedAction(SESSION_ID, harin, "kept", "promise_kept", "prior-promise")
-    same_question = _repeat_turn(harin)
+    kept = ObservedAction(SESSION_ID, haewon, "kept", "promise_kept", "prior-promise")
+    same_question = _repeat_turn(haewon)
     seen = []
 
     def judge(view):
@@ -253,11 +253,11 @@ def test_trust_pressure_and_npc_scope_reach_judge_and_share_needs_approval(
     pressured = deepcopy(interview)
     pressured.update(
         requestId="new-question",
-        action={"type": "question", "npcId": harin, "text": "그 시간에 정확히 어디 있었습니까?"},
+        action={"type": "question", "npcId": haewon, "text": "그 시간에 정확히 어디 있었습니까?"},
         previousTurns=[same_question],
         presentedEvidence=None,
     )
-    disclosure = ObservedAction(SESSION_ID, harin, "breach", "unauthorized_disclosure")
+    disclosure = ObservedAction(SESSION_ID, haewon, "breach", "unauthorized_disclosure")
     hold = answer(
         session,
         contracts,
@@ -275,9 +275,9 @@ def test_trust_pressure_and_npc_scope_reach_judge_and_share_needs_approval(
     assert calm_view.signals.trust_support_events == ("kept",)
     assert calm_view.relationships == tuple(expected_relationships)
     assert {row["toActorId"] for row in calm_view.relationships} == {
-        "dohyeon",
-        "jaehyeon",
-        "seoyun",
+        "taeseok",
+        "seonwoo",
+        "yeojin",
         "investigator",
     }
     assert calm_view.relationship_to(recipient) == seed["relationships"][0]
@@ -289,7 +289,7 @@ def test_trust_pressure_and_npc_scope_reach_judge_and_share_needs_approval(
     assert session.apply_game_event(example["approvedEvent"])
     assert not session.apply_game_event(example["approvedEvent"])
     (received,) = session.query_memories(**read_received)
-    assert received["direct"] is False and received["sourceActorId"] == harin
+    assert received["direct"] is False and received["sourceActorId"] == haewon
     assert received["originSourceRef"] == E04.record()
 
     followup = deepcopy(pressured)
@@ -522,8 +522,8 @@ def present(session, interview, sequence, evidence_id, finding=None):
 @pytest.mark.parametrize("order", [("E05", "E12"), ("E12", "E05")])
 def test_only_approved_counterevidence_changes_judgment_context(session, contracts, example, order):
     interview = deepcopy(example["interview"])
-    interview.update(npcId="dohyeon", locationId="square")
-    interview["action"]["npcId"] = "dohyeon"
+    interview.update(npcId="taeseok", locationId="square")
+    interview["action"]["npcId"] = "taeseok"
     seen = []
     revised = ReplyOption("revised", "answer", "감식과 행적을 다시 대조하겠습니다.")
     findings = {"E05": "clinic-alibi-confirmed", "E12": "earlier-injury-ruled-out"}
@@ -567,7 +567,7 @@ def test_only_approved_counterevidence_changes_judgment_context(session, contrac
     [
         lambda _: {"reply_id": "hold", "utterance": PRIVATE_MARKER},
         lambda _: Judgment("private"),
-        lambda _: Judgment("time", ShareOption("jaehyeon", "wrong-fragment", E04)),
+        lambda _: Judgment("time", ShareOption("seonwoo", "wrong-fragment", E04)),
         lambda _: Judgment("hold", withhold_reason=PRIVATE_MARKER),
     ],
 )
@@ -611,10 +611,10 @@ def test_judge_timeout_and_empty_utterance_fall_back(session, contracts, example
     ("field", "value", "code"),
     [
         ("sessionId", "other", "SESSION_MISMATCH"),
-        ("previousTurns", [_repeat_turn("dohyeon")], "FORBIDDEN"),
+        ("previousTurns", [_repeat_turn("taeseok")], "FORBIDDEN"),
         (
             "action",
-            {"type": "present_evidence", "npcId": "harin", "evidenceId": "E09"},
+            {"type": "present_evidence", "npcId": "haewon", "evidenceId": "E09"},
             "FORBIDDEN",
         ),
     ],

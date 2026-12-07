@@ -2,11 +2,11 @@
   "seed": {
     "sessionId": "joint-demo",
     "caseId": "case-01",
-    "caseVersion": "case-01-draft-1",
+    "caseVersion": "case-01-draft-2",
     "npcs": {
-      "harin": {
+      "haewon": {
         "profile": {
-          "npcId": "harin",
+          "npcId": "haewon",
           "traits": ["신중함"],
           "goals": ["약속과 공개 범위를 지킨다."]
         },
@@ -14,8 +14,8 @@
         "beliefs": [],
         "relationships": [
           {
-            "fromNpcId": "harin",
-            "toActorId": "jaehyeon",
+            "fromNpcId": "haewon",
+            "toActorId": "seonwoo",
             "trust": 84,
             "conflict": 20,
             "protectiveness": 70
@@ -23,7 +23,7 @@
         ],
         "shareCandidates": [
           {
-            "recipientNpcId": "jaehyeon",
+            "recipientNpcId": "seonwoo",
             "fragmentId": "e04-time-contradiction",
             "sourceRef": {
               "type": "evidence",
@@ -34,18 +34,18 @@
         "pressure": 10,
         "disclosureRisk": 20
       },
-      "jaehyeon": {
+      "seonwoo": {
         "profile": {
-          "npcId": "jaehyeon",
+          "npcId": "seonwoo",
           "traits": ["조심스러움"],
-          "goals": ["도현이 누명을 쓰지 않도록 돕는다."]
+          "goals": ["태석이 누명을 쓰지 않도록 돕는다."]
         },
         "memories": [],
         "beliefs": [],
         "relationships": [
           {
-            "fromNpcId": "jaehyeon",
-            "toActorId": "harin",
+            "fromNpcId": "seonwoo",
+            "toActorId": "haewon",
             "trust": 61,
             "conflict": 10,
             "protectiveness": 23
@@ -55,9 +55,9 @@
         "pressure": 10,
         "disclosureRisk": 20
       },
-      "dohyeon": {
+      "taeseok": {
         "profile": {
-          "npcId": "dohyeon",
+          "npcId": "taeseok",
           "traits": ["보호하려 함"],
           "goals": ["공개된 시각을 검토한다."]
         },
@@ -68,9 +68,9 @@
         "pressure": 10,
         "disclosureRisk": 20
       },
-      "seoyun": {
+      "yeojin": {
         "profile": {
-          "npcId": "seoyun",
+          "npcId": "yeojin",
           "traits": ["신중하게 출처를 확인함"],
           "goals": ["공식 기록과 개인 기억을 구분한다."]
         },
@@ -86,15 +86,15 @@
   "interview": {
     "sessionId": "joint-demo",
     "caseId": "case-01",
-    "caseVersion": "case-01-draft-1",
-    "requestId": "r-harin-1",
+    "caseVersion": "case-01-draft-2",
+    "requestId": "r-haewon-1",
     "locationId": "cafe",
     "gameMinute": 860,
     "stateVersion": 9,
-    "npcId": "harin",
+    "npcId": "haewon",
     "action": {
       "type": "present_evidence",
-      "npcId": "harin",
+      "npcId": "haewon",
       "evidenceId": "E04"
     },
     "previousTurns": [],
@@ -103,7 +103,7 @@
       "title": "19시 통화 기록",
       "source": "공개 수사 자료 · 통화 내역과 상대 진술",
       "eventTime": "전날 19:00",
-      "detail": "도현의 자백 시각 이후에도 통화했다는 기록이 있다."
+      "detail": "태석의 자백 시각 이후에도 통화했다는 기록이 있다."
     }
   },
   "expectedShare": {
@@ -113,7 +113,7 @@
       "requestId": "r-share-e04",
       "causationEventId": "ev-player-e04",
       "candidate": {
-        "recipientNpcId": "jaehyeon",
+        "recipientNpcId": "seonwoo",
         "fragmentId": "e04-time-contradiction",
         "sourceRef": {
           "type": "evidence",
@@ -133,8 +133,8 @@
     "gameMinute": 861,
     "recordedAt": "2026-12-01T00:00:00Z",
     "payload": {
-      "senderNpcId": "harin",
-      "recipientNpcId": "jaehyeon",
+      "senderNpcId": "haewon",
+      "recipientNpcId": "seonwoo",
       "fragmentId": "e04-time-contradiction",
       "originSourceRef": {
         "type": "evidence",
@@ -142,9 +142,9 @@
       },
       "visibility": {
         "kind": "npc",
-        "npcIds": ["jaehyeon"]
+        "npcIds": ["seonwoo"]
       },
-      "summary": "도현의 자백 시각과 통화 기록의 시각이 맞지 않는다."
+      "summary": "태석의 자백 시각과 통화 기록의 시각이 맞지 않는다."
     }
   }
 }
