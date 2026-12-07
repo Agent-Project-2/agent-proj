@@ -26,12 +26,12 @@ SERVER_DIR = Path(__file__).resolve().parents[1]
 SESSION_ID = "mcp-session"
 TOKENS = {
     "investigator": "tok-investigator-0001",
-    "harin": "tok-npc-harin-0001",
+    "haewon": "tok-npc-haewon-0001",
     "other": "tok-other-session-0001",
 }
 GRANTS = {
     TOKENS["investigator"]: {"sessionId": SESSION_ID, "role": "investigator"},
-    TOKENS["harin"]: {"sessionId": SESSION_ID, "role": "npc", "npcId": "harin"},
+    TOKENS["haewon"]: {"sessionId": SESSION_ID, "role": "npc", "npcId": "haewon"},
     TOKENS["other"]: {"sessionId": "missing-session", "role": "investigator"},
 }
 
@@ -102,6 +102,7 @@ def test_tools_list_matches_contract_arguments(db_path):
         "present_evidence",
         "get_investigation_records",
         "add_investigation_record",
+        "get_action_result",
     }
     expected = {tool.name: tool.input_schema for tool in contract_tools()}
     assert {name: tool.input_schema for name, tool in tools.items()} == expected
@@ -176,7 +177,7 @@ def test_present_evidence_applies_with_responder(db_path, case, contract):
             {
                 "sessionId": SESSION_ID,
                 "requestId": "mcp-present",
-                "npcId": "seoyun",
+                "npcId": "yeojin",
                 "evidenceId": "E02",
             },
         )
@@ -187,7 +188,7 @@ def test_present_evidence_applies_with_responder(db_path, case, contract):
     assert value["status"] == "accepted"
     assert value["message"].startswith("[Mock 응답]")
     assert (
-        stored(case, db_path).public_state()["interviews"]["seoyun"][0]["presentedEvidenceId"]
+        stored(case, db_path).public_state()["interviews"]["yeojin"][0]["presentedEvidenceId"]
         == "E02"
     )
 
@@ -201,7 +202,7 @@ def test_responder_failure_is_error_and_not_saved(db_path, case):
             {
                 "sessionId": SESSION_ID,
                 "requestId": "mcp-fail",
-                "npcId": "seoyun",
+                "npcId": "yeojin",
                 "evidenceId": "E02",
             },
         )
@@ -220,7 +221,7 @@ def test_rule_rejection_is_error_result(db_path):
             {
                 "sessionId": SESSION_ID,
                 "requestId": "mcp-unowned",
-                "npcId": "seoyun",
+                "npcId": "yeojin",
                 "evidenceId": "E09",
             },
         )
@@ -237,17 +238,17 @@ def test_permissions_and_session_are_checked_without_leaks(db_path, case):
     async def script(session, call):
         return {
             "npc_notebook": await call(
-                "get_investigation_records", {"sessionId": SESSION_ID}, "harin"
+                "get_investigation_records", {"sessionId": SESSION_ID}, "haewon"
             ),
             "npc_present": await call(
                 "present_evidence",
-                {"sessionId": SESSION_ID, "requestId": "x", "npcId": "seoyun", "evidenceId": "E01"},
-                "harin",
+                {"sessionId": SESSION_ID, "requestId": "x", "npcId": "yeojin", "evidenceId": "E01"},
+                "haewon",
             ),
             "npc_evidence": await call(
-                "get_accessible_evidence", {"sessionId": SESSION_ID}, "harin"
+                "get_accessible_evidence", {"sessionId": SESSION_ID}, "haewon"
             ),
-            "npc_world": await call("get_world_state", {"sessionId": SESSION_ID}, "harin"),
+            "npc_world": await call("get_world_state", {"sessionId": SESSION_ID}, "haewon"),
             "no_grant": await call("get_world_state", {"sessionId": SESSION_ID}, None),
             "other_session_arg": await call("get_world_state", {"sessionId": "someone-else"}),
             "grant_without_session": await call(
@@ -267,7 +268,7 @@ def test_permissions_and_session_are_checked_without_leaks(db_path, case):
     assert all(results[name][0] for name in codes if codes[name])
     # NPC는 공유 승인 전 증거가 없고, 자기 위치와 자신만 본다.
     assert results["npc_evidence"][1] == {"evidence": []}
-    assert results["npc_world"][1]["residentIds"] == ["harin"]
+    assert results["npc_world"][1]["residentIds"] == ["haewon"]
     assert stored(case, db_path).to_snapshot() == before
 
 
@@ -291,7 +292,7 @@ def test_unknown_tool_is_protocol_error(db_path):
         json.dumps({"long-enough": {"sessionId": "bad id", "role": "investigator"}}),
         json.dumps({"long-enough": {"sessionId": "s", "role": "npc"}}),
         json.dumps({"long-enough": {"sessionId": "s", "role": "admin"}}),
-        json.dumps({"long-enough": {"sessionId": "s", "role": "investigator", "npcId": "harin"}}),
+        json.dumps({"long-enough": {"sessionId": "s", "role": "investigator", "npcId": "haewon"}}),
     ],
 )
 def test_invalid_grants_are_refused(raw):
@@ -364,3 +365,57 @@ def test_exclusive_transaction_recovers_after_commit_failure(db_path, case):
         travel("after-unlock", "cafe")
     assert store.load(case, SESSION_ID).to_snapshot() != before
     store.close()
+
+
+def test_action_result_lookup_over_mcp(db_path, case, contract):
+    """#61 3-3: 적용 여부를 모를 때 같은 주체가 결과를 조회한다. 조회는 상태를 바꾸지 않는다."""
+
+    async def script(session, call):
+        present = await call(
+            "present_evidence",
+            {
+                "sessionId": SESSION_ID,
+                "requestId": "mcp-p1",
+                "npcId": "yeojin",
+                "evidenceId": "E02",
+            },
+        )
+        lookup = {"sessionId": SESSION_ID, "requestId": "mcp-p1"}
+        return {
+            "present": present,
+            "found": await call("get_action_result", lookup),
+            "npc": await call("get_action_result", lookup, "haewon"),
+            "missing": await call(
+                "get_action_result", {"sessionId": SESSION_ID, "requestId": "never-sent"}
+            ),
+            "http": await call(
+                "get_action_result", {"sessionId": SESSION_ID, "requestId": "setup-0"}
+            ),
+        }
+
+    results = run_client(db_path, script)
+    event_id = results["present"][1]["eventId"]
+    before = stored(case, db_path).to_snapshot()
+    assert results["found"] == (
+        False,
+        {
+            "status": "found",
+            "receipt": {
+                "status": "accepted",
+                "requestId": "mcp-p1",
+                "eventId": event_id,
+                "replayed": True,
+            },
+        },
+    )
+    # 요청 기록은 주체별이다. NPC는 조사관의 요청 결과를 볼 수 없다.
+    assert results["npc"] == (False, {"status": "unconfirmed"})
+    assert results["missing"] == (False, {"status": "unconfirmed"})
+    assert results["http"][0] is True and results["http"][1]["code"] == "REQUEST_CONFLICT"
+    for name in ("found", "npc", "missing"):
+        contract(
+            {"name": "get_action_result", "outcome": {"kind": "ok", "value": results[name][1]}},
+            "Result",
+            schema="mcp",
+        )
+    assert stored(case, db_path).to_snapshot() == before

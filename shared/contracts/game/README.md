@@ -15,7 +15,7 @@ B(윤청우)가 작성하는 게임 세션·시간·증거·행동·게임 도�
 
 - 장소 5곳·주민 4명·E01과 행동 종류, `requestId` 재전송·`REQUEST_CONFLICT`·`EVIDENCE_NOT_ACQUIRED` 예시는 B의 [PR #36](https://github.com/Agent-Project-2/agent-proj/pull/36)(병합 없이 종료, `a23b874`)과 [PR #40](https://github.com/Agent-Project-2/agent-proj/pull/40)의 `shared/contracts/case-01.json`·`action-examples.json`·`mcp-examples.json`에서 이어 쓴다. 그때의 예시를 현재 스키마의 `sessionId`·`stateVersion`·`replayed`·`STALE_STATE`에 맞춰 다시 만들었다.
 - `session-new.json`과 `http-actions.json`은 [PR #53](https://github.com/Agent-Project-2/agent-proj/pull/53)(#7) 게임 서버를 실제로 실행해 얻은 값이다. 예시용으로 세션 ID만 `demo-session`으로 고정했다. 면담 응답 문장은 A의 #10 응답기가 아닌 시험용 고정 문장이다.
-- NPC 이름·ID 전환 전이므로 `case-01-draft-1`의 기존 ID(`dohyeon`·`seoyun`·`harin`·`jaehyeon`)를 사용한다.
+- #77 NPC 이름·ID 전환에 맞춰 `case-01-draft-2`의 ID(`taeseok`·`yeojin`·`haewon`·`seonwoo`)를 사용한다. 전환 전 예시는 `case-01-draft-1`의 기존 ID(`dohyeon`·`seoyun`·`harin`·`jaehyeon`)를 썼다.
 
 ## 게임 측 규칙 요약
 
@@ -26,6 +26,7 @@ B(윤청우)가 작성하는 게임 세션·시간·증거·행동·게임 도�
 - **HTTP 상태.** 승인 200, `INVALID_REQUEST` 400, JSON이 아닌 본문(`Content-Type`이 `application/json`이 아님) 415(본문은 `INVALID_REQUEST` 결과), 8 KiB를 넘는 본문 400, `SESSION_MISMATCH`·`REQUEST_CONFLICT`·`STALE_STATE` 409, `RESPONSE_UNAVAILABLE` 503, 그 밖의 규칙상 거절(`NOT_HERE`·`UNAVAILABLE`·`EVIDENCE_NOT_ACQUIRED`) 403. 형식 오류·세션 불일치는 요청 ID를 신뢰할 수 없으므로 결과에 `requestId`를 넣지 않는다.
 - **NPC 위치.** 주민의 위치·활동은 게임 시각만으로 계산하는 규칙 일정에서 나온다. 일상 이동은 LLM을 호출하지 않는다. 현재 CASE 01 일정은 시작 배치를 유지한다.
 - **도구 권한.** `get_world_state`·`get_accessible_evidence`는 조사관과 NPC가 각자 허용된 범위만 조회한다. `present_evidence`는 조사관 전용이다. 호출 주체는 도구 인자가 아니라 인증된 전송 문맥에서 정한다. 조회 불가 증거와 존재하지 않는 증거는 같은 코드로 거절한다.
+- **결과 조회.** `get_action_result`는 조사관과 NPC 모두 쓸 수 있고, 호출 주체 자신의 MCP 요청 기록만 읽는다. 기록이 있으면 `found`와 `WriteReceipt`(승인은 원래 `eventId`와 `replayed: true`), 없으면 `unconfirmed`다. `unconfirmed`를 받으면 자동 재전송이나 새 ID 제출 없이 같은 ID로 결과를 계속 확인한다([#78 확정 계약](../npc/confirmed-contract.md)). HTTP로 보낸 요청이나 경로가 없는 기록은 `REQUEST_CONFLICT`다. 그 요청은 처음 경로(HTTP)에서 결과를 확인한다. 조회는 상태를 바꾸지 않는다. `pending`·`not_applied`는 #10 응답기 연결 때 추가한다.
 
 ## 남은 작업
 
