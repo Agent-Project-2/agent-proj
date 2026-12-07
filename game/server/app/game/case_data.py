@@ -25,6 +25,8 @@ CLAIM_TYPES = (
     "protectionMotive",
 )
 ENDINGS = ("true", "normal", "bad", "incomplete")
+# 엔딩마다 필요한 문구. reactionFallback은 적응형 마지막 대사(#39)가 없거나 실패할 때의 주민 기본 대사다(#84).
+ENDING_TEXT_FIELDS = ("title", "text", "reactionFallback")
 
 
 @dataclass(frozen=True)
@@ -232,6 +234,13 @@ def _parse_deduction(raw: Mapping[str, Any], evidence: Mapping[str, Any]) -> Ded
         raise CaseDataError("판정: Bad 엔딩의 범인 선택지가 없습니다.")
     if set(raw["endings"]) != set(ENDINGS):
         raise CaseDataError("판정: 네 가지 기본 엔딩 문구가 필요합니다.")
+    for ending_id, ending in raw["endings"].items():
+        if not all(
+            isinstance(ending.get(key), str) and ending[key].strip() for key in ENDING_TEXT_FIELDS
+        ):
+            raise CaseDataError(
+                f"판정: {ending_id} 엔딩의 제목·설명·기본 마지막 대사가 필요합니다."
+            )
     return DeductionRules(
         claims=MappingProxyType(
             dict(sorted(claims.items(), key=lambda i: CLAIM_TYPES.index(i[0])))
