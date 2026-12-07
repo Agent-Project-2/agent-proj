@@ -45,7 +45,7 @@ export function art(name, className = "") {
   return `<span aria-hidden="true" class="specimen ${esc(className)} shape-${esc(evidenceShapes[name] ?? name)}"></span>`;
 }
 
-function person(npc, large = false) {
+export function person(npc, large = false) {
   return `<span aria-hidden="true" class="person ${large ? "large" : ""}" data-person="${esc(npc.id)}"><i></i></span>`;
 }
 
