@@ -999,6 +999,33 @@ dialog::backdrop {
   color: var(--quiet);
   font-size: 0.85rem;
 }
+.ending-reactions {
+  display: grid;
+  gap: 0.5rem;
+}
+.ending-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+.ending-line header {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+.ending-line .answer {
+  margin: 0.25rem 0 0;
+}
+.fallback-mark {
+  color: var(--quiet);
+  font-size: 0.75rem;
+}
+.ending-close {
+  color: var(--quiet);
+  font-size: 0.85rem;
+  margin: 0;
+}
 @media (max-width: 560px) {
   .claim-results li {
     grid-template-columns: 1fr auto;

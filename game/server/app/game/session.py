@@ -336,6 +336,25 @@ class GameSession:
     def verdict(self) -> dict[str, Any] | None:
         return copy.deepcopy(self._state["verdict"])
 
+    def interviewed_npc_ids(self) -> list[str]:
+        """이 세션에서 조사관이 면담한 NPC. 처음 면담한 순서다(#84 마지막 대사 대상)."""
+        return list(self._state["interviews"])
+
+    def record_ending_reactions(
+        self, verdict_id: str, reactions: list[dict[str, Any]], reaction_status: str
+    ) -> bool:
+        """판정의 마지막 대사를 한 번만 남긴다. 판정이 다르거나 이미 남겼으면 바꾸지 않고 False다.
+
+        판정·엔딩·주장 입증 상태는 바꾸지 않는다. 공개 상태(PublicSession)에 없는 값이라
+        `stateVersion`도 올리지 않는다.
+        """
+        verdict = self._state["verdict"]
+        if verdict is None or verdict["verdictId"] != verdict_id or "reactions" in verdict:
+            return False
+        verdict["reactions"] = copy.deepcopy(reactions)
+        verdict["reactionStatus"] = reaction_status
+        return True
+
     def evidence_records(self) -> list[dict[str, Any]]:
         """확보한 증거의 계약 EvidenceRecord. 서버가 사건 시각 순서를 비교할 때 쓴다(차이 2-8).
 
@@ -684,7 +703,7 @@ class GameSession:
             "verdictId": f"verdict-{self.session_id[:12]}",
             "ending": decided["ending"],
             "caseSolved": decided["caseSolved"],
-            # 적응형 마지막 반응(#39)은 아직 연결되지 않았다.
+            # 마지막 대사는 판정 뒤 별도 요청(#84 `POST /api/deduction/reactions`)으로 정한다.
             "reactionStatus": "pending",
             "claims": decided["claims"],
         }
