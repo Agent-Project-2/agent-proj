@@ -441,7 +441,7 @@ def test_interview_falls_back(contracts, store, kind, expected):
         store,
         model,
         lambda _: pytest.fail("unexpected MCP"),
-        limits=Limits(skill_timeout=0.1),
+        limits=Limits(skill_timeout=0.1) if kind == "timeout" else Limits(),
     )
     result = asyncio.run(
         host.respond_interview(NpcPrincipal(SESSION, SPEAKER), DecisionInputs(INTERVIEW, 9))
