@@ -1,0 +1,31 @@
+{
+  "caseId": "case-01",
+  "caseVersion": "case-01-draft-2",
+  "evidence": {
+    "id": "E09",
+    "title": "보호기관 한정 회신",
+    "fragments": {
+      "e09-protection": "보호기록상 한지우는 실종 직후 생존 상태로 외지 보호처에 안전하게 인계되었으며, 이후 보호 절차에 따른 등록이 완료된 것으로 확인된다.",
+      "e09-identity": "보호 인계 기록과 이후 신분 결정 기록, 성인 본인 확인 기록을 동일 보호 사건 식별자로 대조한 결과, 한지우와 이선우는 동일인으로 확인된다."
+    }
+  },
+  "officialLookup": {
+    "locationId": "archive",
+    "requiredEvidenceId": "E07",
+    "alternativeEvidence": [{ "id": "E08" }, { "id": "E06", "official": true }],
+    "fragmentIds": ["e09-protection", "e09-identity"]
+  },
+  "deductionBasis": [
+    {
+      "claimType": "pastIncident",
+      "requiredEvidenceIds": ["E07"],
+      "basis": { "type": "evidence", "id": "E09", "fragmentId": "e09-protection" }
+    },
+    {
+      "claimType": "actualIdentity",
+      "requiredEvidenceIds": [],
+      "basis": { "type": "evidence", "id": "E09", "fragmentId": "e09-identity" }
+    }
+  ],
+  "voluntaryProviderNpcId": "seonwoo"
+}
