@@ -30,8 +30,8 @@ const OPTIONS = [
     question: "누구인가?",
     current: true,
     options: [
-      { id: "harin", label: "윤하린" },
-      { id: "dohyeon", label: "강도현" },
+      { id: "haewon", label: "윤해원" },
+      { id: "taeseok", label: "강태석" },
     ],
   },
   {
@@ -46,15 +46,15 @@ const OPTIONS = [
     label: "실제 한지우",
     question: "지금은 누구인가?",
     current: false,
-    options: [{ id: "jaehyeon", label: "이재현" }],
+    options: [{ id: "seonwoo", label: "이선우" }],
   },
 ];
 
 function withStatement(state) {
-  state.interviews.dohyeon = [
+  state.interviews.taeseok = [
     {
       eventId: "ev-3",
-      sourceId: "dohyeon",
+      sourceId: "taeseok",
       gameMinute: 850,
       kind: "testimony",
       intent: "question",
@@ -77,7 +77,7 @@ test("근거 목록은 확보한 증거와 공개 진술만 낸다", () => {
     items.map((item) => item.key),
     ["evidence:E01", "statement:ev-3"],
   );
-  assert.match(items[1].label, /강도현 진술/);
+  assert.match(items[1].label, /강태석 진술/);
 });
 
 test("수첩 기록 탭은 플레이어 기록과 근거를 표시하고 양식을 낸다", () => {
@@ -86,7 +86,7 @@ test("수첩 기록 탭은 플레이어 기록과 근거를 표시하고 양식�
     {
       id: "evidence.E01",
       kind: "evidence",
-      summary: "도현의 자백서",
+      summary: "태석의 자백서",
       basisRefs: [{ type: "evidence", id: "E01" }],
       gameMinute: 840,
     },
@@ -121,7 +121,7 @@ test("타임라인은 확보 시각과 증거의 사건 시각을 함께 보인�
     {
       id: "evidence.E01",
       kind: "evidence",
-      summary: "도현의 자백서",
+      summary: "태석의 자백서",
       basisRefs: [{ type: "evidence", id: "E01" }],
       gameMinute: 840,
     },
@@ -149,10 +149,10 @@ test("보고서 양식은 주장마다 선택지와 근거를 내고 정답은 �
   const html = reportView(state, {
     options: OPTIONS,
     verdict: null,
-    draft: { culprit: { valueId: "harin", refs: ["evidence:E01"] } },
+    draft: { culprit: { valueId: "haewon", refs: ["evidence:E01"] } },
   });
   assert.match(html, /id="report-form"/);
-  assert.match(html, /<option value="harin" selected>/);
+  assert.match(html, /<option value="haewon" selected>/);
   assert.match(html, /name="basis-culprit" value="evidence:E01" checked/);
   assert.match(html, /추가 진실/);
   assert.match(reportView(state, { options: null }), /불러오는 중/);
@@ -160,13 +160,13 @@ test("보고서 양식은 주장마다 선택지와 근거를 내고 정답은 �
 
 test("선택한 주장만 계약 Deduction.claims로 바꾼다", () => {
   const claims = deductionClaims(OPTIONS, {
-    culprit: { valueId: "harin", refs: ["evidence:E01", "statement:ev-3"] },
+    culprit: { valueId: "haewon", refs: ["evidence:E01", "statement:ev-3"] },
     victim: { valueId: "", refs: ["evidence:E01"] },
   });
   assert.deepEqual(claims, [
     {
       claimType: "culprit",
-      valueId: "harin",
+      valueId: "haewon",
       basisRefs: [
         { type: "evidence", id: "E01" },
         { type: "statement", id: "ev-3" },
