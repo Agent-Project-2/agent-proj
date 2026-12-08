@@ -56,6 +56,13 @@
         "stateVersion": {
           "type": "integer",
           "minimum": 0
+        },
+        "statementCandidates": {
+          "type": "array",
+          "items": {
+            "$ref": "./game.schema.json#/$defs/StatementCandidate"
+          },
+          "uniqueItems": true
         }
       },
       "required": [
@@ -296,6 +303,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 100
+        },
+        "statementCandidates": {
+          "type": "array",
+          "items": {
+            "$ref": "./game.schema.json#/$defs/StatementCandidate"
+          },
+          "uniqueItems": true
         }
       },
       "required": [
@@ -442,18 +456,29 @@
         },
         "decision": {
           "$ref": "#/$defs/Decision"
+        },
+        "statementCandidateId": {
+          "$ref": "./core.schema.json#/$defs/Id"
         }
       },
-      "required": [
-        "sessionId",
-        "requestId",
-        "npcId",
-        "status",
-        "utterance",
-        "basisRefs",
-        "decision"
-      ],
-      "additionalProperties": false
+      "required": ["sessionId", "requestId", "npcId", "status", "basisRefs", "decision"],
+      "additionalProperties": false,
+      "if": {
+        "required": ["statementCandidateId"]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "proposed"
+          },
+          "utterance": {
+            "$ref": "./core.schema.json#/$defs/StatementUtterance"
+          }
+        }
+      },
+      "else": {
+        "required": ["utterance"]
+      }
     },
     "NpcInitializationRequest": {
       "type": "object",

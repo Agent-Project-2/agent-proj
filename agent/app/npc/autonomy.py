@@ -49,6 +49,7 @@ class DecisionInputs:
     disclosure_risk: int = 0
     shares: tuple[Record, ...] = ()
     actions: tuple[Record, ...] = ()
+    statement_candidates: tuple[Record, ...] | None = None
 
 
 type Projection = Callable[[NpcPrincipal, Record, Record | None], DecisionInputs | None]
@@ -312,6 +313,7 @@ class NpcRuntime:
                 context = state.context(
                     principal,
                     inputs.interview,
+                    statement_candidates=inputs.statement_candidates,
                     pressure=inputs.pressure,
                     disclosure_risk=inputs.disclosure_risk,
                 )
@@ -403,6 +405,7 @@ class NpcRuntime:
                 principal,
                 inputs.interview,
                 share_candidates=inputs.shares,
+                statement_candidates=inputs.statement_candidates,
                 pressure=inputs.pressure,
                 disclosure_risk=inputs.disclosure_risk,
             )
@@ -414,7 +417,14 @@ class NpcRuntime:
                 return {"status": "withheld", "reason": "session_changed"}
             self._log_judgment(principal, event, context, inputs, judgment)
             decision = judgment.value["decision"]
-            if judgment.action is not None and judgment.action in inputs.actions:
+
+            # Skills can attach a verified expression to a host-granted action.
+            def execution_args(action):
+                return {key: value for key, value in action.items() if key != "utterance"}
+
+            if judgment.action is not None and any(
+                execution_args(judgment.action) == execution_args(grant) for grant in inputs.actions
+            ):
                 tool, candidate = Tool.NPC_ACTION, {"action": judgment.action}
             elif (
                 decision["decision"] == "share"

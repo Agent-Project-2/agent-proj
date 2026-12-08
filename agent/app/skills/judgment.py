@@ -1,10 +1,11 @@
 """Skill-local projections and judgments over host-authorized data."""
 
 from dataclasses import dataclass, field
-from typing import ClassVar, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     ModelWrapValidatorHandler,
@@ -75,11 +76,28 @@ class ConversationChoice(ChoiceWithExpression):
     certainty: Literal["unknown", "tentative", "supported"] | None = None
 
 
+def _optional_statement_line(value: object) -> str | None:
+    if type(value) is str and 1 <= len(value) <= 500 and value.strip():
+        return value
+    return None
+
+
+StatementLine = Annotated[str | None, BeforeValidator(_optional_statement_line)]
+
+
+class InterviewChoice(ConversationChoice):
+    statement_candidate: int | None = Field(
+        default=None, ge=1, description="Number from statement_candidates, if publishing."
+    )
+    statement_utterance: StatementLine = None
+
+
 class SocialChoice(ChoiceWithExpression):
     expression_field = "reason"
 
     candidate: int | None = Field(ge=1, description="Number from candidates, or null to withhold.")
     grounds: list[Ground] = Field(default_factory=list, max_length=4)
+    statement_utterance: StatementLine = None
     reason: (
         Literal[
             "sufficient_trust",
