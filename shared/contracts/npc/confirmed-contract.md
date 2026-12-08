@@ -93,3 +93,23 @@ Linux, Python 3.12.14, pytest 9.2.0, Node.js 24.22.3에서 저장소 잠금 의�
 - B `public_state()`와 `get_world_state` 결과에 `contractVersion`이 빠져 신규 스키마가 거부했다. 공개 이벤트 예시는 `ev-1`과 `requestId`를 포함하고, `get_action_result`는 현재 게임 도구에서 지원되지 않는다. #79에서 버전·공개 투영·조회 형식을 동기화하고 #80에서 대조한다.
 - B 제안서 2차 개정 `d86854c`는 공개 stale 기준·5초/30초·세 식별자 확인·게임 v1 거부를 반영했다. 2차 개정의 종결 방식 대기는 #76 후속 양측 댓글에서 개발용 명령으로 결정됐다. NPC의 사건 버전과 저장 형식 호환성은 #92에서 별도로 검증한다. [2차 개정](https://github.com/Agent-Project-2/agent-proj/commit/d86854c136a6bbbc33b1325773feff4e74c662db)
 - 저장소 품질 검사, Ruff 검사·포맷 검사, `git diff --check`와 제안 메타데이터 검사를 실행했다. 초기 실행에서 패키지와 Git 원격 조회의 프록시 경로를 복구했고, 병렬 전체 회귀에서 발생한 stdio 제한 시간은 단독 실행으로 재확인했다. 초기 Skills 회귀는 기존 저장 이벤트 형식도 읽도록 수정하고 새 호스트 입력에 공개 범위 검사를 적용했다.
+
+## 공식 진술과 NPC 표현
+
+[#76 최종 합의](https://github.com/Agent-Project-2/agent-proj/issues/76#issuecomment-7484105190)에 따라
+서버는 현재 NPC가 공개할 수 있는 후보를 기존 `InterviewContext` 또는 `NpcContext`의 선택 목록
+`statementCandidates`로 전달한다. 후보에는 `canonicalText`와 공개 가능한 `basisRefs`를 담는다.
+두 문맥에 함께 공급할 때는 동일한 투영을 전달한다. 목록이 없으면 공식 진술을 제안할 수 없다.
+
+면담에서는 `InterviewResponse.statementCandidateId`를 같은 턴의 승인 요청으로 보낸다.
+면담 외에는 기존 `publish_statement` 또는 `correct_statement`를 사용한다.
+공식 진술 표현 `utterance`는 1~500자이며 확인할 수 없으면 필드를 생략한다.
+일반 답변과 장애 대체 응답에는 기존 `utterance`가 필요하다.
+서버는 후보와 실행 조건을 재검증한다. 승인하면 후보의 기준 문구를 `StatementRecord.text`에 담고
+검증된 표현이 있는 경우에만 `StatementRecord.utterance`를 담는다. 승인된 진술의 표시 문구는
+`utterance`가 없으면 `text`를 사용한다. 거절된 제안에는 공식 기록이나 `testimony` 표시가 생기지 않는다.
+거절 시 보낼 대사도 생략된 경우에는 서버가 공개할 수 있는 안내를 사용한다.
+
+정정은 이전 기록을 보존하고 `correctsStatementId`로 연결한다. 판정은 사슬의 마지막 승인 기록만
+집계하며 수첩과 판정·엔딩의 진술 근거에는 기준 문구를 사용한다.
+[독립 계약 예시](examples/official-statements.json)는 CASE 01 후보 결정을 반영하지 않는다.
