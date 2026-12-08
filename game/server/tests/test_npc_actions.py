@@ -221,6 +221,9 @@ def test_no_actions_after_verdict(session, request_action):
         lambda a: {**a, "causationEventId": "ev-000000000000"},
         lambda a: {**a, "expectedStateVersion": None},
         lambda a: {**a, "requestId": "bad id"},
+        lambda a: {**a, "action": {"type": ["move"], "locationId": "square"}},
+        lambda a: {**a, "action": {"type": {"name": "move"}, "locationId": "square"}},
+        lambda a: {**a, "action": {"type": "move", "locationId": ["square"]}},
     ],
     ids=[
         "missing-field",
@@ -231,6 +234,9 @@ def test_no_actions_after_verdict(session, request_action):
         "unseen-causation",
         "null-version",
         "bad-request-id",
+        "list-type",
+        "object-type",
+        "list-location",
     ],
 )
 def test_malformed_requests_are_tool_errors_without_record(session, mutate):

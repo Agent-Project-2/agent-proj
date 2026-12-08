@@ -597,7 +597,9 @@ class GameSession:
                 or (isinstance(expected, int) and not isinstance(expected, bool) and expected >= 0)
             )
             or not isinstance(action, dict)
-            or action.get("type") not in NPC_ACTION_TYPES
+            # 배열·객체 같은 값은 해시할 수 없어 목록 조회에서 TypeError가 나므로 문자열만 받는다.
+            or not isinstance(action.get("type"), str)
+            or action["type"] not in NPC_ACTION_TYPES
             or set(action) != {"type"} | NPC_ACTION_TYPES[action["type"]]
             or not all(is_id(value) for key, value in action.items() if key != "type")
             or ("locationId" in action and self.case.place(action["locationId"]) is None)
