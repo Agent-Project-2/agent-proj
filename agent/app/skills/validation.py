@@ -156,9 +156,19 @@ def cases(contracts: Contracts) -> list[ValidationCase]:
         {"type": "request_meeting", "targetNpcId": "taeseok"},
         {
             "type": "publish_statement",
-            "statementCandidateId": "limited-protection-statement",
+            "statementCandidateId": "fixture-followup",
         },
     )
+    statement_candidates = [
+        {
+            "candidateId": "fixture-followup",
+            "speakerNpcId": recipient.npc_id,
+            "canonicalText": "이 기록을 다시 확인했습니다.",
+            "basisRefs": [],
+            "requires": {},
+            "corrects": None,
+        }
+    ]
     # The next interview event and its authorized actions stay fixed in the memory comparison.
     follow_up_event = {
         **event,
@@ -180,7 +190,7 @@ def cases(contracts: Contracts) -> list[ValidationCase]:
             "before-transfer-action",
             "autonomy",
             recipient,
-            before,
+            {**before, "statementCandidates": statement_candidates},
             follow_up_event,
             action_candidates=follow_up_actions,
         ),
@@ -188,7 +198,7 @@ def cases(contracts: Contracts) -> list[ValidationCase]:
             "after-transfer-action",
             "autonomy",
             recipient,
-            after,
+            {**after, "statementCandidates": statement_candidates},
             follow_up_event,
             action_candidates=follow_up_actions,
         ),
@@ -196,7 +206,7 @@ def cases(contracts: Contracts) -> list[ValidationCase]:
             "after-receipt-action",
             "autonomy",
             recipient,
-            after,
+            {**after, "statementCandidates": statement_candidates},
             approved,
             action_candidates=follow_up_actions,
         ),

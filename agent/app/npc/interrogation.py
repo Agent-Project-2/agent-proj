@@ -134,6 +134,7 @@ class JudgmentContext:
     public_basis_refs: tuple[SourceRef, ...]
     replies: tuple[ReplyOption, ...]
     share_options: tuple[ShareOption, ...]
+    statement_candidates: tuple[Record, ...] = ()
 
     def relationship_to(self, target_actor_id: str) -> Record | None:
         """Read the interview NPC's outgoing relationship from this context snapshot."""
@@ -155,6 +156,7 @@ class Judgment:
     reply_id: str
     share: ShareOption | None = None
     withhold_reason: str = "no_candidate"
+    statement_candidate_id: str | None = None
 
 
 type Judge = Callable[[JudgmentContext], object]
