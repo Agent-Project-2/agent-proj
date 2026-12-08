@@ -314,6 +314,24 @@ def test_interview_passes_contract_context_and_records_testimony(session, contra
     contract(session.public_state(), "PublicSession")
 
 
+def test_interview_reply_is_projected_as_dialogue(session, contract):
+    """#78 확정 계약: 서버가 공개 면담 응답에 displayKind를 붙인다. 진술 기록(2-6) 전에는 dialogue다."""
+
+    def respond(context):
+        return "  말씀드릴 게 없습니다.  "
+
+    ask = request(session, "r-1", {"type": "question", "npcId": "taeseok", "text": "몇 시?"})
+    result = session.act(ask, respond)
+    contract(result, "VersionedActionResult")
+    assert result["displayKind"] == "dialogue"
+    assert result["message"] == "말씀드릴 게 없습니다."
+    assert "statementId" not in result
+    assert session.act(ask, respond) == {**result, "replayed": True}
+
+    ended = session.act(request(session, "r-2", {"type": "end_interview", "npcId": "taeseok"}))
+    assert "displayKind" not in ended
+
+
 def test_end_interview_records_event(session):
     result = session.act(request(session, "r-1", {"type": "end_interview", "npcId": "taeseok"}))
     assert result["status"] == "accepted"

@@ -676,3 +676,121 @@ def test_interrupted_after_checkpoint_restarts_without_replaying_proposal(
         assert await consume(restored, page(event())) == []
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("operation", "approved"), [("publish", True), ("publish", False), ("correct", True)]
+)
+def test_statement_action_and_approval_are_separate(contracts, store, operation, approved):
+    example = json.loads(
+        (CONTRACTS / "examples/official-statements.json").read_text(encoding="utf-8")
+    )
+    candidate = dict(example["statementCandidates"][operation == "correct"], speakerNpcId=SPEAKER)
+    action = {key: value for key, value in example[operation].items() if key != "utterance"}
+    line = example["publish"]["utterance"] if operation == "publish" else "PRIVATE_CANARY"
+    writes = []
+
+    async def choose(prompt):
+        [entry] = prompt["candidates"]
+        assert entry["canonicalText"] == candidate["canonicalText"]
+        return {"candidate": entry["number"], "statement_utterance": line}
+
+    async def transport(name, args):
+        if name == Tool.WORLD:
+            return envelope(name, WORLD)
+        assert name == Tool.NPC_ACTION
+        writes.append(args)
+        receipt = (
+            accepted(args["requestId"]) if approved else rejected(args["requestId"], "UNAVAILABLE")
+        )
+        return envelope(name, receipt)
+
+    model, _ = scripted(choose)
+    host = runtime(
+        contracts,
+        store,
+        model,
+        lambda p: client(contracts, store, transport, actor=p.npc_id),
+        project=lambda p, *_: (
+            DecisionInputs(INTERVIEW, 9, actions=(action,), statement_candidates=(candidate,))
+            if p.npc_id == SPEAKER
+            else None
+        ),
+    )
+
+    def statement_event(record, sequence):
+        return {
+            **event(),
+            "eventId": record["eventId"],
+            "type": "statement_published",
+            "sequence": sequence,
+            "causationEventId": ROOT_ID,
+            "actorId": SPEAKER,
+            "summary": record["text"],
+            "payload": record,
+        }
+
+    async def run():
+        cause = event()
+        [result] = await consume(host, page(cause))
+        assert result["status"] == ("accepted" if approved else "rejected")
+        [args] = writes
+        expected = {**action, "utterance": line} if operation == "publish" else action
+        assert args["action"] == expected
+        assert await consume(host, page(cause)) == []
+        assert len(writes) == 1
+        assert all(
+            row["event"]["type"] != "statement_published"
+            for row in store.load(SESSION)["snapshot"]["entries"]
+        )
+
+        if not approved:
+            return
+        original = {**example["approvedRecord"], "speakerNpcId": SPEAKER}
+        events = [statement_event(original, 2)]
+        if operation == "correct":
+            corrected = {
+                **original,
+                "statementId": "st-fixture-delivery-room-correction",
+                "eventId": "ev-000000000003",
+                "text": candidate["canonicalText"],
+                "basisRefs": candidate["basisRefs"],
+                "correctsStatementId": original["statementId"],
+            }
+            del corrected["utterance"]
+            events.append(statement_event(corrected, 3))
+        results = await consume(host, page(*events))
+        assert all(row["status"] == "withheld" for row in results)
+        assert await consume(host, page(*events)) == []
+        committed = [
+            row["event"]["payload"]
+            for row in store.load(SESSION)["snapshot"]["entries"]
+            if row["event"]["type"] == "statement_published"
+        ]
+        assert committed == [approved_event["payload"] for approved_event in events]
+        assert len(writes) == 1
+
+    asyncio.run(run())
+
+
+def test_interview_statement_stays_in_same_turn_without_mcp_write(contracts, store):
+    example = json.loads(
+        (CONTRACTS / "examples/official-statements.json").read_text(encoding="utf-8")
+    )
+    candidate = {**example["statementCandidates"][0], "speakerNpcId": SPEAKER}
+
+    async def choose(_):
+        return {"purpose": "answer", "grounds": [], "statement_candidate": 1}
+
+    model, _ = scripted(choose)
+    host = runtime(contracts, store, model, lambda _: pytest.fail("interview wrote to MCP"))
+    principal = NpcPrincipal(SESSION, SPEAKER)
+    proposal = asyncio.run(
+        host.respond_interview(
+            principal, DecisionInputs(INTERVIEW, 9, statement_candidates=(candidate,))
+        )
+    )
+    assert proposal.value["requestId"] == INTERVIEW["requestId"]
+    assert proposal.value["statementCandidateId"] == candidate["candidateId"]
+    assert "utterance" not in proposal.value
+    assert store.load(SESSION)["snapshot"]["entries"] == []

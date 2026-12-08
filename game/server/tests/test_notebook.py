@@ -198,13 +198,13 @@ def test_mcp_tools_read_and_write_notebook(session, contract):
     call = {"name": "add_investigation_record", "arguments": arguments(session)}
     contract(call, "Call", schema="mcp")
     result = call_game_tool(session, INVESTIGATOR, call)
-    contract(result, "Result", schema="mcp")
+    contract(result, "VersionedResult", schema="mcp")
     assert result["outcome"]["value"]["status"] == "accepted"
 
     read = {"name": "get_investigation_records", "arguments": {"sessionId": session.session_id}}
     contract(read, "Call", schema="mcp")
     listed = call_game_tool(session, INVESTIGATOR, read)
-    contract(listed, "Result", schema="mcp")
+    contract(listed, "VersionedResult", schema="mcp")
     assert listed["outcome"]["value"]["records"] == session.notebook_records()
 
 
@@ -222,7 +222,7 @@ def test_npc_cannot_use_notebook_tools(session, name):
 def test_malformed_record_tool_call_is_tool_error(session, contract):
     payload = {"name": "add_investigation_record", "arguments": {"sessionId": session.session_id}}
     result = call_game_tool(session, INVESTIGATOR, payload)
-    contract(result, "Result", schema="mcp")
+    contract(result, "VersionedResult", schema="mcp")
     assert result["outcome"] == {
         "kind": "error",
         "error": {"code": "INVALID_REQUEST", "message": "요청 내용을 확인해 주세요."},

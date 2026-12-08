@@ -14,6 +14,7 @@ from .interrogation import (
     select_reply,
 )
 from .state import NpcSession
+from .statements import scoped_statements, verified_utterance
 
 SAFE_UTTERANCE = "지금은 답하기 어렵습니다. 확보한 자료는 수첩에서 다시 확인할 수 있습니다."
 
@@ -68,8 +69,14 @@ def respond_to_interview(
     )
     if len({reply.id for reply in scoped_replies}) != len(scoped_replies):
         raise ContractError("INVALID_REQUEST", "면담 응답 후보의 ID가 중복되었습니다.")
+    statements = {
+        key: row
+        for key, row in scoped_statements(principal.npc_id, interview, npc_context).items()
+        if all(SourceRef(ref["type"], ref["id"]) in public_refs for ref in row["basisRefs"])
+    }
     context = JudgmentContext(
-        interview=interview,
+        interview={key: value for key, value in interview.items() if key != "statementCandidates"},
+        statement_candidates=tuple(statements.values()),
         signals=signals,
         profile=npc_context["profile"],
         memories=tuple(
@@ -114,6 +121,17 @@ def respond_to_interview(
             "basisRefs": [ref.record() for ref in reply.basis_refs],
             "decision": decision,
         }
+        candidate_id = judgment.statement_candidate_id
+        if candidate_id is not None:
+            candidate = statements.get(candidate_id) if type(candidate_id) is str else None
+            if candidate is None:
+                proposed = None
+            else:
+                proposed["statementCandidateId"] = candidate_id
+                proposed["basisRefs"] = candidate["basisRefs"]
+                line = verified_utterance(candidate, proposed.pop("utterance"))
+                if line is not None:
+                    proposed["utterance"] = line
         try:
             contracts.validate("agent", "InterviewResponse", proposed)
         except ContractError:

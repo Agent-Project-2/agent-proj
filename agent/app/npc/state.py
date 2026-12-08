@@ -24,6 +24,7 @@ from .relationships import (
     RelationshipState,
     VerifiedRelationshipSignal,
 )
+from .statements import scoped_statements
 
 SNAPSHOT_VERSION = 2
 RELATIONSHIP_SEED_VERSION = 1
@@ -274,6 +275,7 @@ class NpcSession:
         *,
         relationships: Sequence[Record] = (),
         share_candidates: Sequence[Record] = (),
+        statement_candidates: Sequence[Record] | None = None,
         pressure: int = 0,
         disclosure_risk: int = 0,
     ) -> Record:
@@ -313,7 +315,10 @@ class NpcSession:
                 "pressure": pressure,
                 "disclosureRisk": disclosure_risk,
             }
+            if statement_candidates is not None:
+                value["statementCandidates"] = deepcopy(list(statement_candidates))
             self._contracts.validate("agent", "NpcContext", value)
+            scoped_statements(npc_id, value["interview"], value)
             value["shareCandidates"] = self.eligible_share_candidates(
                 principal, session_id, value["shareCandidates"]
             )

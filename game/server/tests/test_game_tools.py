@@ -19,7 +19,8 @@ def call(session, contract):
         payload = {"name": name, "arguments": {"sessionId": session.session_id, **arguments}}
         contract(payload, "Call", schema="mcp")
         result = call_game_tool(session, principal, payload, responder)
-        contract(result, "Result", schema="mcp")
+        contract(result, "VersionedResult", schema="mcp")
+        assert result["contractVersion"] == 1
         return result
 
     return run
@@ -128,7 +129,7 @@ def test_npc_cannot_use_investigator_tool(call, session):
 def test_session_mismatch_is_tool_error(session, contract):
     payload = {"name": "get_world_state", "arguments": {"sessionId": "old-session"}}
     result = call_game_tool(session, INVESTIGATOR, payload)
-    contract(result, "Result", schema="mcp")
+    contract(result, "VersionedResult", schema="mcp")
     assert result["outcome"]["error"]["code"] == "SESSION_MISMATCH"
 
 
@@ -142,7 +143,7 @@ def test_unknown_principal_is_forbidden(session):
 def test_tools_outside_mock_are_forbidden(session, contract):
     payload = {"name": "get_npc_memory", "arguments": {"sessionId": "s-1", "npcId": "haewon"}}
     result = call_game_tool(session, HARIN, payload)
-    contract(result, "Result", schema="mcp")
+    contract(result, "VersionedResult", schema="mcp")
     assert result["outcome"]["error"]["code"] == "FORBIDDEN"
 
 
