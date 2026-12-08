@@ -152,13 +152,38 @@ AI 기반 적응형 사회 추리 게임은 실제 인간 사회와 같이 등�
 
 ### 5.1. 시스템 요구사항
 
+AI 에이전트 검증에는 Python 3.12와 uv가 필요하다. 저장소 공통 검사에는 Node.js 24를 사용한다.
+
 ### 5.2. 설치 방법
+
+저장소 루트에서 에이전트 의존성을 잠금 파일 기준으로 설치한다. 공통 검사가 가상환경의 외부 패키지 파일을 읽지 않도록 저장소 밖의 쓰기 가능한 위치를 지정한다.
+
+```sh
+export UV_PROJECT_ENVIRONMENT="$(pwd -P).agent-venv"
+uv sync --project agent --python 3.12 --locked
+```
 
 ### 5.3. 환경 설정
 
+독립 검증의 기본 공급자는 `rules`이며 API 키가 필요 없다. Gemini 검증에는 `GEMINI_API_KEY`를, Groq 비교 검증에는 `GROQ_API_KEY`를 검증 프로세스의 환경변수로 전달한다. 키는 로컬 환경에서 관리한다. 검증 전용 `RUNTIME_VALIDATION_PROVIDER`와 `RUNTIME_VALIDATION_MODEL`로 공급자와 모델을 지정한다. 실제 호출은 무료 프로젝트의 결제 미연결 상태와 잔여 한도를 확인한 뒤 `RUNTIME_VALIDATION_ALLOW_LIVE=1`과 `RUNTIME_VALIDATION_FREE_TIER_CONFIRMED=1`을 설정한 경우에만 실행한다. 시간 및 요청·토큰 예산의 변수명과 기본값은 [환경변수 예시](agent/runtime_validation/.env.example)에서 확인한다.
+
 ### 5.4. 실행 방법
 
+설치한 셸에서 AI 의존성, 규칙 기반 판단 및 게임 전용 Skills 회귀를 확인한다.
+
+```sh
+uv run --project agent --locked python -m agent.runtime_validation
+RUNTIME_VALIDATION_PROVIDER=rules uv run --project agent --locked python -m agent.runtime_validation decide --scenario trust
+uv run --project agent --locked python -m pytest agent/tests/test_game_skills.py agent/tests/test_npc_runtime.py -q
+```
+
+Agent Skills 2.1은 저장소의 `SKILL.md` 두 개를 실행기가 찾아 상황에 맞춰 불러온다. 면담과 확정 판정 뒤 반응은 `interview-judgment`를, 승인 이벤트에 따른 행동 판단은 `social-decision`을 사용한다. 집중 테스트는 고정 모델과 실제 Harness를 사용해 선택·본문 로딩·판단을 검증한다. [게임 전용 Skills](agent/app/skills/README.md)
+
 ### 5.5. 실행 시 주의사항
+
+모델 타임아웃·호출 실패·허용 범위를 벗어난 출력·호출 예산 소진 시 에이전트는 면담에서 안전 대사를 사용하거나 응답 불가를 전달하며, 자율 공유·행동은 보류한다. 엔딩 반응 생성에 실패하면 확정 판정과 기본 대사를 사용한다. MCP 쓰기의 적용 여부가 불명확하면 기존 요청 결과를 확인할 때까지 같은 주체의 후속 쓰기를 보류한다. [NPC 런타임 인계](docs/npc-runtime-handoff.md)
+
+위 명령은 AI 독립 검증을 실행한다. 실제 게임에서 AI로 면담·자율 행동·엔딩을 실행하는 방법은 제품 서버의 어댑터 연결과 공동 재현 후 확정한다. [#16](https://github.com/Agent-Project-2/agent-proj/issues/16) · [#39](https://github.com/Agent-Project-2/agent-proj/issues/39)
 
 ---
 
