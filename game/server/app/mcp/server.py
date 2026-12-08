@@ -4,7 +4,8 @@
 `call_game_tool`(game_tools.py)·`GameSession`을 그대로 쓰고, 이 모듈은 전송 매핑만 맡는다.
 
 - **도구 목록.** 공통 계약 `mcp.schema.json`의 `Call` 인자 스키마를 그대로 `inputSchema`로 낸다.
-  NPC 도구(#14)·NPC 행동 요청(#16)은 A의 모듈이 준비된 뒤 등록한다.
+  NPC 행동 요청(`request_npc_action`)은 게임 규칙으로 처리한다(#82). A의 NPC 도구(기억·관계·정보 공유)
+  등록은 #82·#14에서 연결 방식을 정한 뒤 한다.
 - **호출 주체.** 도구 인자가 아니라 전송 문맥에서 정한다. 서버를 띄울 때 `GAME_MCP_GRANTS`로
   `{토큰: {"sessionId", "role", "npcId"?}}`를 받고, 호출의 `_meta["agent-proj/game-grant"]` 토큰으로
   세션·역할을 찾는다. A의 #4 검증 서버와 같은 방식이며 실제 발급 절차는 1-20에서 공동 결정한다.
@@ -54,9 +55,10 @@ TOOL_DESCRIPTIONS = {
     "get_investigation_records": "조사관의 공개 수첩(증거·진술·연결·모순·추론)을 조회한다.",
     "add_investigation_record": "조사관이 소유한 근거로 연결·모순·추론 기록을 수첩에 추가한다.",
     "get_action_result": "적용 여부를 모르는 자신의 MCP 요청 결과를 읽기 전용으로 조회한다.",
+    "request_npc_action": "NPC가 자신의 주요 행동을 요청한다. 서버가 권한·조건을 검증해 반영한다.",
 }
 # 상태를 바꿀 수 있는 도구. 처리 뒤 세션을 저장한다.
-WRITE_TOOLS = frozenset({"present_evidence", "add_investigation_record"})
+WRITE_TOOLS = frozenset({"present_evidence", "add_investigation_record", "request_npc_action"})
 
 
 @dataclass(frozen=True)

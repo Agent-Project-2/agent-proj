@@ -117,6 +117,7 @@ def test_tools_list_matches_contract_arguments(db_path):
         "get_investigation_records",
         "add_investigation_record",
         "get_action_result",
+        "request_npc_action",
     }
     expected = {tool.name: tool.input_schema for tool in contract_tools()}
     assert {name: tool.input_schema for name, tool in tools.items()} == expected
@@ -254,6 +255,53 @@ def test_structured_content_is_versioned_envelope(db_path, contract):
     assert results["tool_error"][2]["outcome"]["error"]["code"] == "FORBIDDEN"
     assert results["no_grant"][1] is True
     assert results["no_grant"][2]["outcome"]["error"]["code"] == "FORBIDDEN"
+
+
+def test_npc_move_over_mcp_is_saved_and_replayed(db_path, case, contract):
+    """#82 3-23: NPC grant로 이동을 요청하면 저장되고, 같은 요청은 재생되며, 조사관은 요청할 수 없다."""
+    # 조사관이 해원의 카페로 가면 해원이 그 도착을 본다. 해원은 그 이벤트를 원인으로 이동을 요청한다.
+    store = SessionStore(db_path)
+    try:
+        before = store.load(case, SESSION_ID)
+        travel = {"type": "travel", "locationId": "cafe"}
+        before.act({"sessionId": SESSION_ID, "requestId": "to-cafe", "action": travel})
+        store.save(before)
+    finally:
+        store.close()
+    causation = before.event_page("haewon", 0, 200)["events"][-1]["eventId"]
+    arguments = {
+        "sessionId": SESSION_ID,
+        "requestId": "npc-move-1",
+        "causationEventId": causation,
+        "action": {"type": "move", "locationId": "archive"},
+    }
+
+    async def script(session, call):
+        return {
+            "move": await call("request_npc_action", arguments, "haewon"),
+            "again": await call("request_npc_action", arguments, "haewon"),
+            "investigator": await call("request_npc_action", arguments),
+            "lookup": await call(
+                "get_action_result",
+                {"sessionId": SESSION_ID, "requestId": "npc-move-1"},
+                "haewon",
+            ),
+        }
+
+    results = run_client(db_path, script)
+    is_error, receipt = results["move"]
+    assert is_error is False
+    contract(receipt, "WriteReceipt", schema="mcp")
+    assert receipt["status"] == "accepted" and receipt["replayed"] is False
+    assert results["again"] == (False, {**receipt, "replayed": True})
+    assert results["investigator"] == (
+        True,
+        {"code": "FORBIDDEN", "message": "이 도구를 사용할 권한이 없습니다."},
+    )
+    assert results["lookup"][1]["receipt"]["eventId"] == receipt["eventId"]
+    after = stored(case, db_path)
+    assert after.npc_location("haewon") == "archive"
+    assert after.state_version == before.state_version + 1
 
 
 def test_responder_failure_is_error_and_not_saved(db_path, case):
