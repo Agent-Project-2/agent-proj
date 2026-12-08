@@ -100,8 +100,8 @@
 - [x] 3-18. A(김민경): NPC 관계 조회 도구 모듈을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #81 · PR #91 독립 검증 완료, main 병합·#81 종료.
 - [x] 3-19. A(김민경): 정보 공유 도구 모듈을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #81 · PR #91 승인 이벤트·권한·중복 방지 검증, main 병합·#81 종료.
 - [x] 3-20. A(김민경): 수신 정보를 NPC 기억에 반영하는 처리를 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #81 · [PR #46](https://github.com/Agent-Project-2/agent-proj/pull/46)의 승인 이벤트 독립 실행에서 수신 기억 반영과 재시도 중복 방지를 확인했다.
-- [ ] 3-21. B(윤청우): NPC 도구의 공통 서버 등록을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #82
-- [ ] 3-22. B(윤청우): 게임 상태 조회의 권한 검증을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #82
+- [ ] 3-21. B(윤청우): NPC 도구의 공통 서버 등록을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #82 · `create_server(npc_tool_handler=)`로 A의 `get_npc_memory`·`get_relationship`·`send_message`를 등록하고, `send_message`의 게임 측 호스트 함수(서버 발췌 재확인·같은 장소 조건·중복 처리·수신 NPC 전용 `information_shared` 이벤트)를 구현. `scripts/check_npc_tools_bridge.py`로 A의 실제 `NpcTools`와 공식 MCP SDK 호출(조회·이동 후 전달 승인·전달 기억 반영·재시도·충돌) 확인. 리뷰 대기. 실제 발췌 공급(#73)·운영 처리기 주입 위치·NPC 상태 저장(2-11)은 #82 댓글 A 확인 대기.
+- [x] 3-22. B(윤청우): 게임 상태 조회의 권한 검증을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #82 · NPC의 `get_world_state`는 자기 위치(승인된 이동 반영)와 자신만, `get_accessible_evidence`는 공유 승인 전 빈 목록, 수첩·증거 제시는 `FORBIDDEN`, 사건에 없는 NPC·토큰 없음 `FORBIDDEN`, 다른 세션 `SESSION_MISMATCH`, 이벤트 커서는 조회 주체가 볼 수 있는 이벤트만(`test_game_tools.py`·`test_mcp_server.py` 권한 검사, `test_events.py`, PR #112 `test_npc_world_state_follows_move`). NPC 도구(기억·관계·전달) 호출 주체 확인은 PR #117. 운영 NPC 호스트에 커서 페이지를 넘기는 연결 위치는 #82 댓글 4절 A 확인 대기.
 - [ ] 3-23. B(윤청우): 이동·증언 요청의 권한 검증과 실행을 구현한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #82 · NPC 이동(`move`)의 권한·조건 검증과 실행, `npc_action_applied` 이벤트·공개 요약·중복 처리를 후속 PR에서 구현. A `GameClient`로 실제 MCP stdio 이동 요청 확인. 증언·정정은 `StatementRecord` 확정(서버·계약 차이 2-6) 후.
 - [ ] 3-24. 공동(A·B): 실제 MCP 호출의 전후 상태를 검증한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #14
 - [ ] 3-25. 공동(A·B): 비허용 요청 거부를 검증한다. (PRD #7-2~#7-5, #10-5, #10-6) · GitHub #14
