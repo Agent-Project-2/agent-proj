@@ -13,7 +13,7 @@
 - [x] 1-7. B(윤청우): 장소 5곳·증거 배치·조사 흐름을 기존 초안(PR #36)과 대조해 검토한다. (PRD #2, #4-2, #4-4, #7-3, #9-1) · GitHub #73 · [B 검토](docs/game-design/cases/case-01/locations.md): PR #36 초안·최종 설계·PR #57 구현의 증거 16종 대조, 비협조 경로 확인. NPC 자발적 제공 경로와 E15 조건은 1-9 공동 검토로 넘김.
 - [x] 1-8. B(윤청우): 기존 게임·UI 요구사항과 픽셀 에셋을 기준으로 조사·수첩 화면에 보완안을 반영할 수 있는지 검토한다. (PRD #2, #4-2, #4-4, #7-3, #9-1) · GitHub #73 · [B 검토](docs/game-design/cases/case-01/locations.md#2-조사수첩-화면-반영-가능성-1-8): 기존 배경 5장·단서 레이어 4장으로 공식 경로 반영 가능. 조사 대상 ID·좌표 불일치를 PR #57에서 수정, 나머지는 2-18~2-23·3-13·3-14.
 - [ ] 1-9. 공동(A·B): 사건 진실, 핵심 단서의 대체 경로와 해금 조건, 기본 엔딩 4종의 증거·판정 경계를 검토한다. (PRD #2, #4-2, #4-4, #7-3, #9-1) · GitHub #73
-- [ ] 1-10. A(김민경): 공동 검토 결과를 반영해 사건·인물 설계 문서를 확정한다. (PRD #2, #4-2, #4-4, #7-3, #9-1) · GitHub #73 · 12/03 기존 목표 경과 · 새 기한 미확정 · [CASE 01 설계 병합 PR #42](https://github.com/Agent-Project-2/agent-proj/pull/42), 문서 기반 검산 24건 기록. A 개인 설계·인계는 #3 완료, 공동 검토용 설계 초안 [PR #128](https://github.com/Agent-Project-2/agent-proj/pull/128) 제출, 리뷰·병합 대기.
+- [x] 1-10. A(김민경): 공동 검토 결과를 반영해 사건·인물 설계 문서를 확정한다. (PRD #2, #4-2, #4-4, #7-3, #9-1) · GitHub #73 · 12/03 기존 목표 경과 · 새 기한 미확정 · [CASE 01 설계 병합 PR #42](https://github.com/Agent-Project-2/agent-proj/pull/42), 문서 기반 검산 24건 기록. A 개인 설계·인계는 #3 완료, 공동 검토 결과 [PR #128](https://github.com/Agent-Project-2/agent-proj/pull/128) 양측 검토·main 병합; 제품 연동은 별도.
   - [x] A(김민경): 기준 사건 범위·초기 상태·증거 예시와 미확정 항목을 #5에 전달했다. · 12/01 기존 목표, 실제 전달 12/02 · [#3](https://github.com/Agent-Project-2/agent-proj/issues/3)·[#74](https://github.com/Agent-Project-2/agent-proj/issues/74) · 상대 열람·공동 채택과 구분.
   - [x] A(김민경): 개인 설계 병합본과 남은 제약을 #5 및 후속 구현 이슈 11건에 인계했다. · 12/02 · [#3](https://github.com/Agent-Project-2/agent-proj/issues/3) 종료 근거. 공동 확정본 반영은 1-10에서 별도 추적.
 - [x] 1-11. A(김민경): 실제 Gemini 3.5 Flash-Lite로 구조화 v2 판단을 실행했다. 동일 초기 입력 재시험에서 공유 ID 두 개가 유효했고, Skill을 켠 경우의 구조화 보류도 기록했다. (PRD #7-1, #7-2, #7-5, #9-2) · GitHub #4 · P0 · 11/30 · [재시험 JSON](https://github.com/Agent-Project-2/agent-proj/blob/6b0b5bd2238cd3549fb0ec863def721eb8c992ef/agent/runtime_validation/gemini-v2-live-trust-off-recheck-results.json)
@@ -31,12 +31,12 @@
 - [ ] 1-20. 공동(A·B): 원본 데이터 담당·배치·등록·권한·ID·오류·이벤트·중복 처리 및 실행 방식을 검토한다. (PRD #7-1~#7-6, #9-3) · GitHub #5 · B 측 오류 코드·중복 판별·재시도·이벤트 커서·스냅샷 버전 [세부 규격 제안](shared/contracts/game/spec-proposals.md)(PR #61). 2026-12-05 #5 A 검토·후속 의견을 반영해 개정(면담 `displayKind`·NPC 이벤트 `payload`·저장소 분리·E09 분담 포함). 공동 확정은 #76, 반영은 A #78·B #79, Mock 호환 검증은 #80. · #76 댓글에서 분담·예시·종결 방식·일정 합의(공식 진술 후속 보완 및 공동 검증 별도). #78·#79 12/08, #80 12/09.
   - [ ] 공동(A·B): #76 세부 규격 합의 근거와 이슈 완료 기준을 대조한다. · [합의 댓글](https://github.com/Agent-Project-2/agent-proj/issues/76#issuecomment-7441261091) 확인, 이슈 열림.
   - [x] A(김민경): #77 CASE 01 NPC 이름·ID 및 사건 버전 전환. · [PR #92](https://github.com/Agent-Project-2/agent-proj/pull/92) main 병합·이슈 종료. 신규 스냅샷 형식 2·계약 버전 1 유지, 이전 사건 버전 거부. 양측 최종 호환성은 #80.
-  - [x] A(김민경): #78 합의 규격의 계약·예시·Mock 반영 및 독립 검증. · P0 · 12/08 · 실제 클라이언트 재시도·결과 조회·이벤트 처리는 #16. · PR #99·#106·#119 병합 및 #78 종료. #76의 후속 진술 계약은 PR #129에서 검토.
+  - [x] A(김민경): #78 합의 규격의 계약·예시·Mock 반영 및 독립 검증. · P0 · 12/08 · 실제 클라이언트 재시도·결과 조회·이벤트 처리는 #16. · PR #99·#106·#119 병합 및 #78 종료. #76의 후속 진술 계약 PR #129 main 병합; B 연동 검증 별도.
   - [ ] B(윤청우): #79 게임 측 확정 계약과 #77 이름·ID·버전 동기화 및 독립 검증. · P0 · 12/08. · 1차 PR(오류 판정 순서, `STALE_STATE` 기록, 제안서 2차 개정) 리뷰 대기. 이벤트·커서, `contractVersion`, `displayKind`, `get_action_result`, 이름·ID 동기화(#77·PR #92 병합 후)가 남아 있다.
   - [ ] 공동(A·B): #80 양측 Mock·권한·오류·이벤트·참조·복원·판정 호환성을 검증하고 #5를 확정한다. · P0 · 12/09.
 - [x] 1-21. B(윤청우): 11/27 중간 목표로 시작·마을·조사·대화 진입 화면을 Mock으로 연결해 브라우저에서 보여 준다. 기본 도형으로 먼저 확인하고 확정 아트는 2단계에서 보완한다. (PRD #4-1~#4-3, #6, #7-6) · GitHub #24 · P1 · [PR #59](https://github.com/Agent-Project-2/agent-proj/pull/59)에서 `game/client`의 시작·지도·현장·면담·수첩 화면을 #7 게임 서버에 연결하고 `GAME_MOCK_RESPONDER=1`의 `[Mock 응답]`으로 면담 흐름을 확인했다. 현장 조사 대상은 main 기준 광장 1건이며 #6(PR #57) 병합 후 2-22에서 대조한다.
 
-1-20의 A(김민경)는 [에이전트 세부 규격 제안](shared/contracts/agent/spec-proposals.md)을 작성했다. PR #62 및 B의 PR #61은 main에 병합됐다. 세부 규격 합의 댓글은 확인했으며 실제 반영과 양측 Mock 검증은 #78~#80에서 진행한다. 12/07 공식 진술 계약 합의([#76](https://github.com/Agent-Project-2/agent-proj/issues/76#issuecomment-7484105190)): 기준 의미·자율 표현 분리, 같은 턴 승인, 정정 중복 방지. A 후속 PR #129와 추가 표현 보완 제안은 검토 중.
+1-20의 A(김민경)는 [에이전트 세부 규격 제안](shared/contracts/agent/spec-proposals.md)을 작성했다. PR #62 및 B의 PR #61은 main에 병합됐다. 세부 규격 합의 댓글은 확인했으며 실제 반영과 양측 Mock 검증은 #78~#80에서 진행한다. 12/07 공식 진술 계약 합의([#76](https://github.com/Agent-Project-2/agent-proj/issues/76#issuecomment-7484105190)): 기준 의미·자율 표현 분리, 같은 턴 승인, 정정 중복 방지. A 후속 PR #129 main 병합; 추가 표현 보완 제안과 제품 연동 검증은 별도.
 
 [#43](https://github.com/Agent-Project-2/agent-proj/pull/43)의 검증용 실행·회귀 결과로 1-11~1-15를 확인했다. 공급자 장애는 HTTP Mock, MCP 장애는 로컬 stdio에서 검증했다. 2026-12-02(KST) 팀 합의로 #4의 완료 범위는 독립 기술 검증으로 확정했다. 기존 실제 게임 서버 상호운용 검증은 [#16](https://github.com/Agent-Project-2/agent-proj/issues/16)의 MCP 호출 및 서버 승인 전후 상태 기준에 연결한다. #5의 A 분석·설계는 재구성 보고서와 고정 커밋 대조에 근거하며 실제 자료 전달은 #3·#74에서 확인했다. 공동 계약의 반영·호환성 검증과 최종 확정은 #76~#80에서 추적한다.
 
@@ -147,12 +147,12 @@
 
 ### 실행 재현과 통합 QA
 
-#20의 실행 재현은 #17 이후 완료하며 README 초안은 먼저 작성할 수 있다. #19는 #16·#17과 연동해 두 수사 경로 및 #39의 판정 유지·정보 공개 제한·대체 대사를 확인한다.
+#20의 실행 재현은 #17 이후 완료하며 README 초안은 먼저 작성할 수 있다. #18 이관은 [12/08 B 사후 동의](https://github.com/Agent-Project-2/agent-proj/issues/18#issuecomment-7500519823)로 확인했다. #19는 #16·#17과 연동해 두 수사 경로 및 #39의 판정 유지·정보 공개 제한·대체 대사를 확인한다.
 
-- [ ] 4-4. A(김민경): AI 환경변수·실행·Skills·실패 복구 절차를 README에 작성한다. (PRD #7-6, #10-7) · GitHub #20 · P1 · 12/16 · [PR #127](https://github.com/Agent-Project-2/agent-proj/pull/127) 실행 안내·새 환경 독립 재현 제출, 리뷰·병합 대기.
+- [ ] 4-4. A(김민경): AI 환경변수·실행·Skills·실패 복구 절차를 README에 작성한다. (PRD #7-6, #10-7) · GitHub #20 · P1 · 12/16 · [PR #127](https://github.com/Agent-Project-2/agent-proj/pull/127) 실행 안내·새 환경 독립 재현 main 병합; 제품 실행 안내와 공동 재현은 남음.
 - [ ] 4-5. B(윤청우): 게임 설치·실행·세션 초기화·검사와 서버·클라이언트 절차를 작성한다. (PRD #7-6, #10-7) · GitHub #20 · [PR #70](https://github.com/Agent-Project-2/agent-proj/pull/70) 게임 실행 README 초안과 재현 결과 제출, main 미병합.
 - [ ] 4-6. 공동(A·B): 상대가 작성한 절차를 새 환경에서 따라 두 경로를 재현하고 검토 결과를 남긴다. (PRD #7-6, #10-7) · GitHub #20
-- [ ] 4-7. A(김민경): 두 경로의 판단·Skills·호출 수·지연·비용·대체 동작을 비교하고 수정 결과를 기록한다. (PRD #10-1~#10-7) · GitHub #19 · P1 · 12/16 · [PR #126](https://github.com/Agent-Project-2/agent-proj/pull/126) 사전 QA 제출, 리뷰·병합 대기. 실제 제품 경로와 외부 LLM 실측은 남음.
+- [ ] 4-7. A(김민경): 두 경로의 판단·Skills·호출 수·지연·비용·대체 동작을 비교하고 수정 결과를 기록한다. (PRD #10-1~#10-7) · GitHub #19 · P1 · 12/16 · [PR #126](https://github.com/Agent-Project-2/agent-proj/pull/126) 사전 QA main 병합. 실제 제품 경로와 외부 LLM 실측은 남음.
 - [ ] 4-8. B(윤청우): 두 경로의 화면·상태·대체 증거·판정·복원 및 비허용 요청을 검증하고 수정 결과를 기록한다. (PRD #10-1~#10-7) · GitHub #19
 
 확인 방법: 두 새 세션에서 신뢰 경로의 자발적 증언과 압박 경로의 물증·기록 대조를 비교한다. 서로 다른 경로가 같은 진실로 이어지고 전달→판단→행동→단서 변화가 로그와 화면에 남는지 확인한다.
