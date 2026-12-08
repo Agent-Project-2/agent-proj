@@ -15,6 +15,7 @@
         }
       },
       "result": {
+        "contractVersion": 1,
         "name": "get_world_state",
         "outcome": {
           "kind": "ok",
@@ -43,6 +44,7 @@
         }
       },
       "result": {
+        "contractVersion": 1,
         "name": "get_world_state",
         "outcome": {
           "kind": "ok",
@@ -70,6 +72,7 @@
         }
       },
       "result": {
+        "contractVersion": 1,
         "name": "get_accessible_evidence",
         "outcome": {
           "kind": "ok",
@@ -101,6 +104,7 @@
         }
       },
       "result": {
+        "contractVersion": 1,
         "name": "get_accessible_evidence",
         "outcome": {
           "kind": "error",
@@ -125,6 +129,7 @@
         }
       },
       "result": {
+        "contractVersion": 1,
         "name": "get_accessible_evidence",
         "outcome": {
           "kind": "ok",
@@ -150,6 +155,7 @@
         }
       },
       "result": {
+        "contractVersion": 1,
         "name": "present_evidence",
         "outcome": {
           "kind": "ok",
@@ -178,6 +184,7 @@
         }
       },
       "result": {
+        "contractVersion": 1,
         "name": "get_action_result",
         "outcome": {
           "kind": "ok",
@@ -210,6 +217,7 @@
         }
       },
       "result": {
+        "contractVersion": 1,
         "name": "get_action_result",
         "outcome": {
           "kind": "ok",
@@ -233,6 +241,7 @@
         }
       },
       "result": {
+        "contractVersion": 1,
         "name": "get_action_result",
         "outcome": {
           "kind": "error",
@@ -260,6 +269,7 @@
         }
       },
       "result": {
+        "contractVersion": 1,
         "name": "present_evidence",
         "outcome": {
           "kind": "error",
@@ -283,6 +293,7 @@
         }
       },
       "result": {
+        "contractVersion": 1,
         "name": "get_world_state",
         "outcome": {
           "kind": "error",

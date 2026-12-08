@@ -14,6 +14,17 @@ export function outcomeOf(body) {
   return result.application === "not_sent" ? "not_applied" : "unknown";
 }
 
+/**
+ * 승인된 면담 응답의 공개 표시 종류(#78 확정 계약 `displayKind`).
+ * `notice`는 장애 안내라 진술·증거·시간을 바꾸지 않았으므로 주민의 발화로 보여 주지 않는다.
+ * 표시 종류가 없는 결과(이동·조사·면담 종료·이전 저장본의 재생)는 기존처럼 안내 문구로 읽는다.
+ */
+export function replyDisplayOf(result) {
+  return ["dialogue", "testimony", "notice"].includes(result?.displayKind)
+    ? result.displayKind
+    : null;
+}
+
 /** 키 순서와 무관하게 같은 내용이면 같은 문자열을 만든다. */
 export function stableKey(value) {
   if (Array.isArray(value)) return `[${value.map(stableKey).join(",")}]`;

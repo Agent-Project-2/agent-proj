@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   createPendingRequests,
   outcomeOf,
+  replyDisplayOf,
   stableKey,
 } from "../src/features/investigation/requests.js";
 
@@ -96,4 +97,18 @@ test("stableKey는 배열 순서는 지키고 객체 키 순서는 무시한다"
     stableKey({ a: [2, { c: 4, d: 3 }], b: 1 }),
   );
   assert.notEqual(stableKey([1, 2]), stableKey([2, 1]));
+});
+
+test("면담 응답의 표시 종류는 계약의 세 값만 읽고, 없거나 모르는 값은 표시 종류 없음이다", () => {
+  const accepted = { status: "accepted", requestId: "r-1", message: "말씀드릴 게 없습니다." };
+  assert.equal(replyDisplayOf({ ...accepted, displayKind: "dialogue" }), "dialogue");
+  assert.equal(
+    replyDisplayOf({ ...accepted, displayKind: "testimony", statementId: "stmt-1" }),
+    "testimony",
+  );
+  assert.equal(replyDisplayOf({ ...accepted, displayKind: "notice" }), "notice");
+  // 이동·조사·면담 종료, displayKind 도입 전 저장된 결과의 재생.
+  assert.equal(replyDisplayOf(accepted), null);
+  assert.equal(replyDisplayOf({ ...accepted, displayKind: "unknown" }), null);
+  assert.equal(replyDisplayOf(null), null);
 });
