@@ -627,3 +627,60 @@ def test_invalid_interview_does_not_reach_judge(session, contracts, example, fie
     assert error.value.code == code
     assert not invoked
     assert session.snapshot()["entries"] == []
+
+
+def test_statement_with_private_basis_does_not_reach_injected_judge(session, contracts, example):
+    interview = deepcopy(example["interview"])
+    interview["statementCandidates"] = [
+        {
+            "candidateId": "private-fixture",
+            "speakerNpcId": interview["npcId"],
+            "canonicalText": PRIVATE_MARKER,
+            "basisRefs": [{"type": "evidence", "id": "private-evidence"}],
+            "requires": {},
+            "corrects": None,
+        }
+    ]
+
+    contexts = []
+
+    def judge(context):
+        contexts.append(context)
+        return Judgment(PUBLIC_REPLY.id, statement_candidate_id="private-fixture")
+
+    result = answer(session, contracts, interview, judge)
+    [context] = contexts
+    assert not context.statement_candidates
+    assert PRIVATE_MARKER not in str(context)
+    assert result["status"] == "fallback"
+    assert "statementCandidateId" not in result
+    assert PRIVATE_MARKER not in str(result)
+
+
+def test_statement_selection_is_independent_of_host_reply_mode(session, contracts, example):
+    interview = deepcopy(example["interview"])
+    candidate_id = "fixture-observation"
+    interview["statementCandidates"] = [
+        {
+            "candidateId": candidate_id,
+            "speakerNpcId": interview["npcId"],
+            "canonicalText": "접수실에서 따로 확인한 기록이 있습니다.",
+            "basisRefs": [],
+            "requires": {},
+            "corrects": None,
+        }
+    ]
+    regular = answer(session, contracts, interview, lambda _: Judgment(HOLD.id))
+    assert regular["utterance"] == HOLD.utterance
+    assert "statementCandidateId" not in regular
+
+    proposal = answer(
+        session,
+        contracts,
+        interview,
+        lambda _: Judgment(HOLD.id, statement_candidate_id=candidate_id),
+    )
+    assert proposal["status"] == "proposed"
+    assert proposal["statementCandidateId"] == candidate_id
+    assert "utterance" not in proposal
+    assert session.snapshot()["entries"] == []

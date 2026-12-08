@@ -64,7 +64,9 @@ MVP는 **사건 1개, 핵심 NPC 4명, 장소 5곳**으로 만든다.
 5. **행동과 장애 대응** · 시간은 이동·조사·대화 종료 등 행동 단위로 흐르고, 주요 이벤트에서 관련 NPC의 계획을 갱신한다. 일상 이동은 규칙으로 처리하고 LLM은 주요 이벤트와 대화에 사용한다. AI의 행동 요청은 서버가 권한·상태·사건 일관성을 검증한 뒤 실행한다. 타임아웃·호출 오류·비정상 출력·호출 한도에도 규칙 기반 동작으로 수사를 이어 가며 호출 횟수·응답 시간·대체 동작을 기록한다.
 6. **실행과 개발 조건** · API 키는 서버 환경변수로 관리한다. 공통 데이터·API·MCP 계약과 Mock 예시로 게임 화면과 AI를 병렬 개발하며, Mock 통과와 실제 연동 완료는 구분한다. 상대 팀원이 README만으로 실행·초기화·시연을 재현할 수 있어야 한다.
 
-공통 계약 세부 규격과 역할은 [#76](https://github.com/Agent-Project-2/agent-proj/issues/76)의 [양측 합의 댓글](https://github.com/Agent-Project-2/agent-proj/issues/76#issuecomment-7441261091)을 따른다. 공개 상태 전제 불일치와 내부 권한 거부를 구분하고, 적용 여부가 불명확한 요청은 결과 조회로 확인한다. 적용되지 않은 것으로 종결된 요청은 지연 적용하지 않는다. 실제 규격 반영·독립 검증은 A [#78](https://github.com/Agent-Project-2/agent-proj/issues/78)·B [#79](https://github.com/Agent-Project-2/agent-proj/issues/79), 양측 호환성 검증은 [#80](https://github.com/Agent-Project-2/agent-proj/issues/80), 실제 MCP 클라이언트의 재시도·결과 조회·이벤트 소비는 [#16](https://github.com/Agent-Project-2/agent-proj/issues/16)에서 진행한다. E09 발췌 문구와 공개 조건은 [#73](https://github.com/Agent-Project-2/agent-proj/issues/73)의 공동 검토 후 반영한다.
+공통 계약 세부 규격과 역할은 [#76](https://github.com/Agent-Project-2/agent-proj/issues/76)의 [양측 합의 댓글](https://github.com/Agent-Project-2/agent-proj/issues/76#issuecomment-7441261091)을 따른다. 공개 상태 전제 불일치와 내부 권한 거부를 구분하고, 적용 여부가 불명확한 요청은 결과 조회로 확인한다. 적용되지 않은 것으로 종결된 요청은 지연 적용하지 않는다. 실제 규격 반영·독립 검증은 A [#78](https://github.com/Agent-Project-2/agent-proj/issues/78)·B [#79](https://github.com/Agent-Project-2/agent-proj/issues/79), 양측 호환성 검증은 [#80](https://github.com/Agent-Project-2/agent-proj/issues/80), 실제 MCP 클라이언트의 재시도·결과 조회·이벤트 소비는 [#16](https://github.com/Agent-Project-2/agent-proj/issues/16)에서 진행한다. E09는 단일 증거로 유지하고 과거 사건과 실제 신원에 발췌별 근거를 사용하며 공식 조회에서는 두 발췌를 확보한다([#73 합의](https://github.com/Agent-Project-2/agent-proj/issues/73#issuecomment-7484104716)).
+
+공식 진술은 판정에 필요한 기준 의미와 NPC의 자율적 발화를 분리한다. 서버가 승인한 공식 기록만 판정에 사용하고 일반 면담은 연결·모순 확인에 사용한다. 면담 중에는 같은 턴에서 승인하며, 정정 전 기록을 보존하고 정정 사슬마다 마지막 승인 기록만 판정에 반영한다. 표현의 의미·공개 범위를 안전하게 검증할 수 없으면 기준 문구를 사용한다. 별도 검증용 모델 호출이나 MCP 도구는 추가하지 않는다([#76 합의](https://github.com/Agent-Project-2/agent-proj/issues/76#issuecomment-7484105190)). 후보의 세부 내용 및 자율 표현 후속 보완은 #73·#76에서 검토한다.
 
 필드와 도구·정보 전달 흐름은 [상세 기능·기술 요구사항](docs/technical-requirements.md), 구현 책임과 작업 규칙은 [AGENTS](AGENTS.md#구현-경계와-병렬-개발)에서 확인한다.
 
@@ -73,11 +75,11 @@ MVP는 **사건 1개, 핵심 NPC 4명, 장소 5곳**으로 만든다.
 - 같은 사건 정의와 NPC 초기 상태에서 새 세션 두 개를 시작해 수사 방식의 차이를 비교할 수 있다고 가정한다.
 - 신뢰·갈등·보호 의지와 각자의 목표·지식만으로도 MVP의 사회적 판단을 보여 줄 수 있다고 가정한다. 친밀감·이해관계의 추가 표현은 상세 설계에서 검토한다.
 - 개발·시연 때 클라우드 LLM을 호출할 수 있다고 가정한다. 연결이 끊기거나 응답이 실패했을 때는 규칙 기반 동작을 사용한다.
-- 박물관 보석 도난은 이전 검토 사례다. 현재 MVP의 사건은 무연리 CASE 01이다. NPC 이름·ID 및 `caseVersion` 전환은 [#77](https://github.com/Agent-Project-2/agent-proj/issues/77)(A)과 [#79](https://github.com/Agent-Project-2/agent-proj/issues/79)(B), 양측 참조·복원 검증은 [#80](https://github.com/Agent-Project-2/agent-proj/issues/80)에서 관리한다. [PR #92](https://github.com/Agent-Project-2/agent-proj/pull/92)의 A 전환 검증은 완료 보고됐지만 main 반영과 B 동기화는 아직 남아 있다.
+- 박물관 보석 도난은 이전 검토 사례다. 현재 MVP의 사건은 무연리 CASE 01이다. NPC 이름·ID 및 `caseVersion` 전환은 [#77](https://github.com/Agent-Project-2/agent-proj/issues/77)(A)과 [#79](https://github.com/Agent-Project-2/agent-proj/issues/79)(B), 양측 참조·복원 검증은 [#80](https://github.com/Agent-Project-2/agent-proj/issues/80)에서 관리한다. [PR #92](https://github.com/Agent-Project-2/agent-proj/pull/92)의 A 전환은 main에 병합됐으며 B의 동기화 PR #110도 병합됐다. 양측 호환성·복원 검증은 #80에서 확인한다.
 
 ## 9. 결정하거나 조사해야 할 것 (열린 질문)
 
-1. 게임 이름은 무엇으로 할까? CASE 01의 공개·해금·판정 경계와 E09 발췌 조건은 [#73](https://github.com/Agent-Project-2/agent-proj/issues/73)에서 확정하고, 합의된 계약 규격의 반영·호환성은 [#78](https://github.com/Agent-Project-2/agent-proj/issues/78)~[#80](https://github.com/Agent-Project-2/agent-proj/issues/80)에서 확인한다.
+1. 게임 이름은 무엇으로 할까? CASE 01의 잔여 공개·해금·판정 경계와 공식 진술의 세부 조건은 [#73](https://github.com/Agent-Project-2/agent-proj/issues/73)에서 확정하고, 합의된 계약 규격의 반영·호환성은 [#78](https://github.com/Agent-Project-2/agent-proj/issues/78)~[#80](https://github.com/Agent-Project-2/agent-proj/issues/80)에서 확인한다.
 2. [#43의 검증용 모델·로더](https://github.com/Agent-Project-2/agent-proj/pull/43)를 제품에 어떻게 적용할까? 실제 게임에서 비용·지연·호출 예산과 대체 동작을 어떻게 확인할까?
 3. 게임 SQLite 저장과 NPC 상태 모듈의 독립 구현을 실제 세션 초기화·복원 및 이벤트 소비와 어떻게 연결하고 검증할까? 세부 계약 합의는 [#76](https://github.com/Agent-Project-2/agent-proj/issues/76), 구현은 [#7](https://github.com/Agent-Project-2/agent-proj/issues/7)·[#14](https://github.com/Agent-Project-2/agent-proj/issues/14)·[#16](https://github.com/Agent-Project-2/agent-proj/issues/16)에서 추적한다.
 4. 병합된 행동 시간 기준(이동 5분·조사 3분·면담 2분·종료 1분, [PR #53](https://github.com/Agent-Project-2/agent-proj/pull/53))을 실제 수사 경로에서 확인한다. NPC 일정·하루 종료 여부와 화면 색상·최종 시각 분위기는 추가 검토한다.
