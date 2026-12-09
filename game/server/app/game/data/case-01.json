@@ -562,7 +562,7 @@
     }
   ],
   "deduction": {
-    "note": "CASE 01 판정 규칙 초안. 주장·정답 ID는 A의 deduction.json 예시, 근거 조합은 docs/game-design/cases/case-01/investigation.md '최종 추리와 기본 엔딩'을 따른다. 오답 선택지 문구는 B 초안이며 TodoList 1-9 공동 검토 대상이다.",
+    "note": "CASE 01 판정 규칙 초안. 주장·정답 ID는 A의 deduction.json 예시, 근거 조합은 docs/game-design/cases/case-01/investigation.md '최종 추리와 기본 엔딩'을 따른다. 오답 선택지 문구는 B 초안이며 TodoList 1-9 공동 검토 대상이다. 진술 조합(statement:<후보 ID>)은 investigation.md의 '진술 조합'을 따르며 승인된 공식 진술만 채점한다(#76·#73 합의).",
     "currentClaims": ["culprit", "method", "motive", "victim"],
     "badCulprit": "taeseok",
     "claims": [
@@ -589,7 +589,10 @@
           }
         ],
         "answer": "haewon",
-        "proofs": [["E11", "E12", "E05"]]
+        "proofs": [
+          ["E11", "E12", "E05"],
+          ["statement:haewon-push-and-fall", "E10", "E12", "E05"]
+        ]
       },
       {
         "claimType": "method",
@@ -614,7 +617,10 @@
           }
         ],
         "answer": "push-fall",
-        "proofs": [["E11", "E12", "E05"]]
+        "proofs": [
+          ["E11", "E12", "E05"],
+          ["statement:haewon-push-and-fall", "E10", "E12", "E05"]
+        ]
       },
       {
         "claimType": "motive",
@@ -728,7 +734,15 @@
           }
         ],
         "answer": "protect-seonwoo",
-        "proofs": [["E01", "E03", "E04"]]
+        "proofs": [
+          ["E01", "E03", "E04"],
+          [
+            "E01",
+            "E04",
+            "statement:taeseok-protection-motive",
+            "statement:seonwoo-protection-conversation"
+          ]
+        ]
       }
     ],
     "endings": {

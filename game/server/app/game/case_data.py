@@ -200,8 +200,26 @@ def _check_object(obj: Mapping[str, Any], evidence: Mapping[str, Any]) -> None:
         raise CaseDataError(f"{obj['id']}: 자기 증거를 해금 조건으로 쓸 수 없습니다.")
 
 
-def _parse_deduction(raw: Mapping[str, Any], evidence: Mapping[str, Any]) -> DeductionRules:
-    """판정 규칙이 계약의 주장 종류·엔딩을 모두 덮고 정의된 증거만 쓰는지 확인한다."""
+# 판정 근거 조합에서 공식 진술 후보를 가리키는 접두사. 예: "statement:haewon-push-and-fall".
+STATEMENT_PROOF_PREFIX = "statement:"
+
+
+def _parse_deduction(
+    raw: Mapping[str, Any],
+    evidence: Mapping[str, Any],
+    candidates: Mapping[str, Any] | None = None,
+) -> DeductionRules:
+    """판정 규칙이 계약의 주장 종류·엔딩을 모두 덮고 정의된 증거·진술 후보만 쓰는지 확인한다.
+
+    근거 조합의 항목은 증거 ID 또는 `statement:<후보 ID>`(승인된 공식 진술, #76·#73 합의)다.
+    """
+    candidates = candidates or {}
+
+    def known(item: str) -> bool:
+        if item.startswith(STATEMENT_PROOF_PREFIX):
+            return item[len(STATEMENT_PROOF_PREFIX) :] in candidates
+        return item in evidence
+
     claims = {}
     for item in raw["claims"]:
         claim_type = item["claimType"]
@@ -212,9 +230,9 @@ def _parse_deduction(raw: Mapping[str, Any], evidence: Mapping[str, Any]) -> Ded
             raise CaseDataError(f"판정: {claim_type}의 선택지와 정답이 맞지 않습니다.")
         if not item["proofs"] or any(not proof for proof in item["proofs"]):
             raise CaseDataError(f"판정: {claim_type}에 근거 조합이 없습니다.")
-        unknown = [eid for proof in item["proofs"] for eid in proof if eid not in evidence]
+        unknown = [eid for proof in item["proofs"] for eid in proof if not known(eid)]
         if unknown:
-            raise CaseDataError(f"판정: {claim_type}에 정의되지 않은 증거 {unknown}")
+            raise CaseDataError(f"판정: {claim_type}에 정의되지 않은 증거·진술 후보 {unknown}")
         claims[claim_type] = ClaimRule(
             claim_type=claim_type,
             label=item["label"],
@@ -325,6 +343,10 @@ def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
             _check_object(obj, raw["evidence"])
 
     residents = []
+    resident_ids = {npc["id"] for npc in raw["residents"]}
+    candidates = _parse_statement_candidates(
+        raw.get("statementCandidates", []), resident_ids, raw["evidence"]
+    )
     for npc in raw["residents"]:
         slots = [
             ScheduleSlot(
@@ -363,14 +385,8 @@ def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
         places=_freeze(raw["places"]),
         residents=tuple(residents),
         evidence=_freeze(raw["evidence"]),
-        deduction=_parse_deduction(raw["deduction"], raw["evidence"]),
-        statement_candidates=_freeze(
-            _parse_statement_candidates(
-                raw.get("statementCandidates", []),
-                {npc.id for npc in residents},
-                raw["evidence"],
-            )
-        ),
+        deduction=_parse_deduction(raw["deduction"], raw["evidence"], candidates),
+        statement_candidates=_freeze(candidates),
     )
 
 

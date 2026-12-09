@@ -1149,7 +1149,7 @@ class GameSession:
         owned = self._owned_basis()
         if any((ref["type"], ref["id"]) not in owned for c in claims for ref in c["basisRefs"]):
             return _rejected("EVIDENCE_NOT_ACQUIRED", DEDUCTION_BASIS_MESSAGE)
-        decided = judge(self.case.deduction, claims)
+        decided = judge(self.case.deduction, claims, self.latest_statement_candidates())
         verdict = {
             "verdictId": f"verdict-{self.session_id[:12]}",
             "ending": decided["ending"],
