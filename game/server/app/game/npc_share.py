@@ -43,7 +43,7 @@ class ShareFragment(TypedDict):
     summary: str
 
 
-# (세션, 발신 NPC, 원인 이벤트 ID) → 허용된 발췌. TODO(#73): 사건 원본 발췌로 교체.
+# (세션, 발신 NPC, 원인 이벤트 ID) → 허용된 발췌. 운영 공급원은 사건 데이터를 읽는 `case_fragments`.
 type FragmentSource = Callable[[GameSession, str, str], Sequence[ShareFragment]]
 # (세션, 발신 NPC, 수신 NPC) → 지금 전달할 수 있는지.
 type Reachable = Callable[[GameSession, str, str], bool]
@@ -52,6 +52,62 @@ type MayShare = Callable[[], bool]
 
 def no_fragments(session: GameSession, sender_npc_id: str, cause_id: str) -> list[ShareFragment]:
     return []
+
+
+def case_fragments(session: GameSession, sender_npc_id: str, cause_id: str) -> list[ShareFragment]:
+    """사건 데이터의 전달 발췌(`evidence.*.shareFragments`)에서 발신 NPC에게 허용된 후보를 만든다.
+
+    #82 합의 5: 서버가 사실 조건과 권한을 확인해 공급하며, 증거 제시뿐 아니라 NPC가 직접 아는 정보도 본다.
+    - 발신 NPC가 그 발췌를 처음부터 알거나(`knownBy`), 조사관이 그 NPC에게 해당 증거를 제시했고
+      발췌가 제시로 열리는 경우(`openedByPresentation`)에만 후보가 된다.
+    - 수신자는 발신자와 이미 아는 주민을 뺀 사건의 주민이다. 위치는 여기서 거르지 않고, 실행할 때
+      `same_location`으로 확인해 `NOT_HERE`를 돌려준다.
+    - 전달받은 발췌는 다시 넘길 후보가 되지 않는다(전달 이벤트는 수신자에게만 보인다).
+    - 판정 뒤에는 후보가 없다. 원인 이벤트는 호출부가 이미 발신 NPC에게 보이는지 확인한다.
+    """
+    if session.verdict is not None or session.case.resident(sender_npc_id) is None:
+        return []
+    presented = _presented_evidence(session, sender_npc_id)
+    residents = [npc.id for npc in session.case.residents]
+    fragments: list[ShareFragment] = []
+    for evidence_id, item in session.case.evidence.items():
+        own = item.get("fragments", {})
+        for fragment_id, share in item.get("shareFragments", {}).items():
+            known = set(share["knownBy"])
+            if sender_npc_id not in known and not (
+                share["openedByPresentation"] and evidence_id in presented
+            ):
+                continue
+            summary = own.get(fragment_id, share.get("summary"))
+            for recipient in residents:
+                if recipient == sender_npc_id or recipient in known:
+                    continue
+                fragments.append(
+                    {
+                        "candidate": {
+                            "recipientNpcId": recipient,
+                            "fragmentId": fragment_id,
+                            "sourceRef": {"type": "evidence", "id": evidence_id},
+                        },
+                        "summary": summary,
+                    }
+                )
+    return fragments
+
+
+def _presented_evidence(session: GameSession, npc_id: str) -> set[str]:
+    """조사관이 이 NPC에게 제시한 증거 ID. 제시 이벤트는 면담 상대 NPC에게만 보인다."""
+    presented = set()
+    for event in session._state["serverEvents"]:
+        action = event.get("payload", {}).get("action", {})
+        if (
+            event["type"] == "player_action_applied"
+            and action.get("type") == "present_evidence"
+            and action.get("npcId") == npc_id
+            and session._can_view(event, npc_id)
+        ):
+            presented.add(action["evidenceId"])
+    return presented
 
 
 def same_location(session: GameSession, sender_npc_id: str, recipient_npc_id: str) -> bool:
