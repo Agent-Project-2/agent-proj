@@ -4,7 +4,6 @@
 """
 
 import json
-import re
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -12,8 +11,6 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 DATA_DIR = Path(__file__).with_name("data")
-# 발췌 ID는 계약 Id 형식(core.schema.json)을 따른다.
-FRAGMENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}")
 MINUTES_PER_DAY = 1440
 # 계약 EvidenceAcquisition.method 중 조사 대상이 쓰는 값. 자발적 제공은 NPC 행동 요청(#16)으로 처리한다.
 ACQUISITION_METHODS = frozenset({"dispatch", "inspection", "official_record"})
@@ -133,6 +130,73 @@ def _check_schedule(resident_id: str, slots: list[ScheduleSlot], place_ids: set[
         raise CaseDataError(f"{resident_id}: 일정이 하루 끝까지 이어지지 않습니다.")
 
 
+def _is_fragment_id(value: Any) -> bool:
+    """발췌 ID는 계약 Id 형식(core.schema.json `^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$`)을 따른다."""
+    return (
+        isinstance(value, str)
+        and 0 < len(value) <= 120
+        and value.isascii()
+        and value[0].isalnum()
+        and all(char.isalnum() or char in "_.-" for char in value)
+    )
+
+
+def _check_fragments(evidence_id: str, item: Mapping[str, Any]) -> None:
+    """발췌(#73 E09)는 공개·전달 단위다. 본문은 발췌를 순서대로 이은 것과 같아야 한다.
+
+    증거 하나를 여러 발췌로 나눠도 획득·판정은 증거 단위로 센다. 발췌 원문을 한 곳에서만
+    고치도록 본문과 발췌가 어긋나면 사건 데이터를 불러오지 않는다.
+    """
+    fragments = item["fragments"]
+    if (
+        not isinstance(fragments, dict)
+        or not fragments
+        or not all(
+            _is_fragment_id(key) and isinstance(text, str) and text
+            for key, text in fragments.items()
+        )
+    ):
+        raise CaseDataError(
+            f"{evidence_id}: 발췌(fragments)는 ID별 비어 있지 않은 문구여야 합니다."
+        )
+    if item["detail"] != " ".join(fragments.values()):
+        raise CaseDataError(f"{evidence_id}: 본문(detail)이 발췌를 이은 문구와 다릅니다.")
+
+
+SHARE_FRAGMENT_FIELDS = frozenset({"summary", "knownBy", "openedByPresentation"})
+
+
+def _check_share_fragments(
+    evidence_id: str, item: Mapping[str, Any], resident_ids: set[str]
+) -> None:
+    """NPC 간 전달 발췌(#82 합의 5). 서버가 사실 조건·권한을 확인해 후보를 공급하는 근거다.
+
+    - `knownBy`: 처음부터 이 발췌를 직접 아는 주민.
+    - `openedByPresentation`: 조사관이 이 증거를 제시한 주민도 전달할 수 있는지.
+    - `summary`: 승인 이벤트에 남길 문장. 증거에 같은 ID의 발췌(`fragments`)가 있으면 그 문구를 쓰고
+      따로 적지 않는다.
+    """
+    own = item.get("fragments", {})
+    shares = item["shareFragments"]
+    if not isinstance(shares, dict) or not shares:
+        raise CaseDataError(f"{evidence_id}: 전달 발췌(shareFragments)가 비어 있습니다.")
+    for fragment_id, share in shares.items():
+        where = f"{evidence_id} 전달 발췌 {fragment_id}"
+        if not _is_fragment_id(fragment_id) or not isinstance(share, dict):
+            raise CaseDataError(f"{where}: 형식이 올바르지 않습니다.")
+        if not {"knownBy", "openedByPresentation"} <= set(share) <= SHARE_FRAGMENT_FIELDS:
+            raise CaseDataError(f"{where}: 필드가 올바르지 않습니다.")
+        if not isinstance(share["knownBy"], list) or not set(share["knownBy"]) <= resident_ids:
+            raise CaseDataError(f"{where}: 사건에 없는 주민이 있습니다.")
+        if not isinstance(share["openedByPresentation"], bool):
+            raise CaseDataError(f"{where}: openedByPresentation은 참·거짓이어야 합니다.")
+        if fragment_id in own:
+            if "summary" in share:
+                raise CaseDataError(f"{where}: 증거 발췌 문구를 쓰므로 summary를 두지 않습니다.")
+        elif not isinstance(share.get("summary"), str) or not share["summary"].strip():
+            raise CaseDataError(f"{where}: 승인 이벤트에 남길 summary가 필요합니다.")
+
+
 def check_time_point(point: Any) -> bool:
     """계약 core TimePoint(label·day·range) 형식인지 확인한다."""
     if not isinstance(point, Mapping):
@@ -201,62 +265,6 @@ def _check_object(obj: Mapping[str, Any], evidence: Mapping[str, Any]) -> None:
         raise CaseDataError(f"{obj['id']}: 자기 증거를 해금 조건으로 쓸 수 없습니다.")
 
 
-def _check_fragments(evidence_id: str, item: Mapping[str, Any]) -> None:
-    """발췌(#73 E09)는 공개·전달 단위다. 본문은 발췌를 순서대로 이은 것과 같아야 한다.
-
-    증거 하나를 여러 발췌로 나눠도 획득·판정은 증거 단위로 센다. 발췌 원문을 한 곳에서만
-    고치도록 본문과 발췌가 어긋나면 사건 데이터를 불러오지 않는다.
-    """
-    fragments = item["fragments"]
-    if (
-        not isinstance(fragments, dict)
-        or not fragments
-        or not all(
-            FRAGMENT_ID.fullmatch(key) and isinstance(text, str) and text
-            for key, text in fragments.items()
-        )
-    ):
-        raise CaseDataError(
-            f"{evidence_id}: 발췌(fragments)는 ID별 비어 있지 않은 문구여야 합니다."
-        )
-    if item["detail"] != " ".join(fragments.values()):
-        raise CaseDataError(f"{evidence_id}: 본문(detail)이 발췌를 이은 문구와 다릅니다.")
-
-
-SHARE_FRAGMENT_FIELDS = frozenset({"summary", "knownBy", "openedByPresentation"})
-
-
-def _check_share_fragments(
-    evidence_id: str, item: Mapping[str, Any], resident_ids: set[str]
-) -> None:
-    """NPC 간 전달 발췌(#82 합의 5). 서버가 사실 조건·권한을 확인해 후보를 공급하는 근거다.
-
-    - `knownBy`: 처음부터 이 발췌를 직접 아는 주민.
-    - `openedByPresentation`: 조사관이 이 증거를 제시한 주민도 전달할 수 있는지.
-    - `summary`: 승인 이벤트에 남길 문장. 증거에 같은 ID의 발췌(`fragments`)가 있으면 그 문구를 쓰고
-      따로 적지 않는다.
-    """
-    own = item.get("fragments", {})
-    shares = item["shareFragments"]
-    if not isinstance(shares, dict) or not shares:
-        raise CaseDataError(f"{evidence_id}: 전달 발췌(shareFragments)가 비어 있습니다.")
-    for fragment_id, share in shares.items():
-        where = f"{evidence_id} 전달 발췌 {fragment_id}"
-        if not FRAGMENT_ID.fullmatch(fragment_id) or not isinstance(share, dict):
-            raise CaseDataError(f"{where}: 형식이 올바르지 않습니다.")
-        if not {"knownBy", "openedByPresentation"} <= set(share) <= SHARE_FRAGMENT_FIELDS:
-            raise CaseDataError(f"{where}: 필드가 올바르지 않습니다.")
-        if not isinstance(share["knownBy"], list) or not set(share["knownBy"]) <= resident_ids:
-            raise CaseDataError(f"{where}: 사건에 없는 주민이 있습니다.")
-        if not isinstance(share["openedByPresentation"], bool):
-            raise CaseDataError(f"{where}: openedByPresentation은 참·거짓이어야 합니다.")
-        if fragment_id in own:
-            if "summary" in share:
-                raise CaseDataError(f"{where}: 증거 발췌 문구를 쓰므로 summary를 두지 않습니다.")
-        elif not isinstance(share.get("summary"), str) or not share["summary"].strip():
-            raise CaseDataError(f"{where}: 승인 이벤트에 남길 summary가 필요합니다.")
-
-
 def _parse_deduction(raw: Mapping[str, Any], evidence: Mapping[str, Any]) -> DeductionRules:
     """판정 규칙이 계약의 주장 종류·엔딩을 모두 덮고 정의된 증거만 쓰는지 확인한다."""
     claims = {}
@@ -320,16 +328,16 @@ def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
     if len(set(object_ids)) != len(object_ids):
         raise CaseDataError("조사 대상 ID가 중복됩니다.")
     for evidence_id, item in raw["evidence"].items():
+        if "fragments" in item:
+            _check_fragments(evidence_id, item)
+        if "shareFragments" in item:
+            _check_share_fragments(evidence_id, item, {npc["id"] for npc in raw["residents"]})
         if not check_time_point(item.get("eventAt")):
             raise CaseDataError(f"{evidence_id}: 사건 시각(eventAt)이 TimePoint 형식이 아닙니다.")
         if "recordedAt" in item and not check_time_point(item["recordedAt"]):
             raise CaseDataError(
                 f"{evidence_id}: 기록 시각(recordedAt)이 TimePoint 형식이 아닙니다."
             )
-        if "fragments" in item:
-            _check_fragments(evidence_id, item)
-        if "shareFragments" in item:
-            _check_share_fragments(evidence_id, item, {npc["id"] for npc in raw["residents"]})
     missing = [item for item in raw["initialEvidence"] if item not in raw["evidence"]]
     if missing:
         raise CaseDataError(f"초기 증거 정의가 없습니다: {missing}")
