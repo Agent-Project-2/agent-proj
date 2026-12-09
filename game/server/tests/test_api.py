@@ -1,3 +1,4 @@
+import asyncio
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -403,3 +404,114 @@ def test_late_new_session_request_with_replaced_cookie_returns_replacement(db_pa
         assert len(calls) == initialized_before
     assert active_session_ids(db_path) == [fresh["sessionId"]]
     assert old["sessionId"] != fresh["sessionId"]
+
+
+def structured(context, **fields):
+    return {
+        "sessionId": context["sessionId"],
+        "requestId": context["requestId"],
+        "npcId": context["npcId"],
+        "status": "proposed",
+        "basisRefs": [],
+        "decision": {"decision": "withhold", "reason": "no_candidate"},
+        **fields,
+    }
+
+
+def test_structured_testimony_over_http(db_path, contract):
+    """#82·#76: 공식 진술 제안은 서버가 승인하면 testimony와 statementId로 돌아온다."""
+
+    def responder(context):
+        return structured(context, statementCandidateId="taeseok-protection-motive")
+
+    with client_for(db_path, responder) as client:
+        state = client.get("/api/session").json()
+        body = act(
+            client, state, "r-1", {"type": "persuade", "npcId": "taeseok", "text": "말씀해 주세요"}
+        ).json()
+        contract(body["result"], "ActionResult")
+        assert body["result"]["displayKind"] == "testimony"
+        assert body["result"]["statementId"] == "st-taeseok-protection-motive"
+        records = client.get("/api/notebook").json()["records"]
+        assert any(r["id"] == "official.st-taeseok-protection-motive" for r in records)
+
+
+def test_async_responder_is_awaited_outside_lock(db_path):
+    async def responder(context):
+        return structured(context, utterance="비동기 응답")
+
+    with client_for(db_path, responder) as client:
+        state = client.get("/api/session").json()
+        body = act(
+            client, state, "r-1", {"type": "question", "npcId": "taeseok", "text": "질문"}
+        ).json()
+        assert body["result"]["message"] == "비동기 응답"
+        assert body["result"]["displayKind"] == "dialogue"
+
+
+def test_slow_responder_times_out_without_state_change(db_path, monkeypatch):
+    monkeypatch.setattr("app.api.routes.INTERVIEW_TIMEOUT_SECONDS", 0.05)
+
+    async def responder(context):
+        await asyncio.sleep(1)
+        return structured(context, utterance="늦은 응답")
+
+    with client_for(db_path, responder) as client:
+        state = client.get("/api/session").json()
+        response = act(
+            client, state, "r-1", {"type": "question", "npcId": "taeseok", "text": "질문"}
+        )
+        assert response.status_code == 503
+        body = response.json()
+        assert body["result"]["application"] == "not_sent"
+        assert body["state"] == state
+
+
+def test_state_change_while_responding_is_not_applied(db_path):
+    """응답을 기다리는 사이 세션이 바뀌면 그 응답은 적용하지 않는다(서버·계약 차이 1-4)."""
+    calls = []
+
+    def responder(context):
+        calls.append(context["stateVersion"])
+        if len(calls) == 1:
+            # 응답기는 쓰기 잠금 밖에서 불린다. 그사이 다른 요청이 상태를 바꾼다.
+            other = client.post(
+                "/api/actions",
+                json={
+                    "sessionId": context["sessionId"],
+                    "requestId": "r-other",
+                    "action": {"type": "question", "npcId": "taeseok", "text": "다른 질문"},
+                },
+            )
+            assert other.status_code == 200
+        return structured(context, utterance=f"응답 {len(calls)}")
+
+    with client_for(db_path, responder) as client:
+        state = client.get("/api/session").json()
+        response = act(
+            client, state, "r-1", {"type": "question", "npcId": "taeseok", "text": "질문"}
+        )
+        assert response.status_code == 503
+        turns = response.json()["state"]["interviews"]["taeseok"]
+        assert [turn["text"] for turn in turns] == ["응답 2"]
+        # 같은 요청 ID로 다시 보내면 최신 문맥으로 다시 묻고 적용한다.
+        retried = act(
+            client, state, "r-1", {"type": "question", "npcId": "taeseok", "text": "질문"}
+        )
+        assert retried.status_code == 200
+        assert retried.json()["result"]["message"] == "응답 3"
+
+
+def test_mock_responder_proposes_statement_on_persuade(db_path, contract):
+    from app.game.mock_responder import mock_responder
+
+    with client_for(db_path, lambda context: mock_responder(context)) as client:
+        state = client.get("/api/session").json()
+        persuade = {"type": "persuade", "npcId": "taeseok", "text": "사실대로 말씀해 주세요"}
+        result = act(client, state, "r-1", persuade).json()["result"]
+        contract(result, "ActionResult")
+        assert result["displayKind"] == "testimony"
+        assert result["message"].startswith("[Mock 응답]")
+        # 후보를 모두 쓴 뒤의 설득은 일반 답변이다.
+        result = act(client, state, "r-2", persuade).json()["result"]
+        assert result["displayKind"] == "dialogue"

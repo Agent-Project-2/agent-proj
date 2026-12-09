@@ -1,3 +1,5 @@
+import { officialForTurn } from "./statements.js";
+
 export const esc = (value) =>
   String(value ?? "").replace(
     /[&<>"']/gu,
@@ -170,14 +172,19 @@ export function fieldView(state, ui) {
     <aside><section class="goal"><p class="eyeline">수사 목표</p><h2>자백의 시각</h2><p>${goal}</p></section><section class="panel"><header class="panel-head"><h2>마을 주민</h2><span class="meta">${state.residents.length}명</span></header>${residents}</section></aside></div>`;
 }
 
-function interviewRecord(state, npc, turn) {
+function interviewRecord(state, npc, turn, records) {
   const evidence = state.evidence.find((e) => e.id === turn.presentedEvidenceId);
   const prompt = evidence ? evidence.title : turn.question;
+  // 서버가 승인한 공식 진술이면 기준 문구를 함께 보인다(#76 합의). 일반 답변과 구분된다.
+  const statement = officialForTurn(records, turn.eventId);
+  const official = statement
+    ? `<p class="official"><strong>공식 진술로 기록됨</strong> ${esc(statement.text)}</p>`
+    : "";
   const finding = evidence
     ? `<p class="finding">제시한 증거의 사건 시각 · ${esc(evidence.eventTime)}</p>`
     : "";
   return `<article class="record"><header><strong>${esc(npc.name)} · ${esc(motives[turn.intent])}</strong><time>${when(turn.gameMinute)}</time></header>
-    <p class="prompt">${esc(prompt)}</p>${turn.text ? `<p class="answer">${esc(turn.text)}</p>` : "<small>면담 접수 · 응답 문구 미연결</small>"}${finding}</article>`;
+    <p class="prompt">${esc(prompt)}</p>${turn.text ? `<p class="answer">${esc(turn.text)}</p>` : "<small>면담 접수 · 응답 문구 미연결</small>"}${official}${finding}</article>`;
 }
 
 // extraTabs: 화면 조립부가 넘기는 추가 탭 [id, 제목, 개수, 본문 HTML]. 수첩 기록·타임라인(#13)이 쓴다.
@@ -226,7 +233,7 @@ export function notebook(state, selectedTab, extraTabs = []) {
     <nav class="tabs" aria-label="수첩 분류">${tabs.map(([id, title, count]) => `<button data-cmd="tab" data-id="${id}" aria-pressed="${id === selectedTab}">${title}${count === null ? "" : " " + count}</button>`).join("")}</nav><div class="notes-body">${rows}</div></section>`;
 }
 
-export function interview(state, ui) {
+export function interview(state, ui, records = null) {
   const npc = state.residents.find((n) => n.id === ui.npcId);
   const turns = state.interviews[npc.id] ?? [];
   const tabs = Object.entries(motives)
@@ -241,7 +248,7 @@ export function interview(state, ui) {
     : `<label for="speech-input">${esc(motives[ui.intent])} 내용</label><input id="speech-input" name="text" maxlength="240" required autocomplete="off" value="${esc(ui.draft)}">`;
   return `${dialogHead("주민 면담", current(state).name)}
     <div class="interview-profile">${person(npc, "large")}<div><small>${esc(npc.occupation)}</small><h3>${esc(npc.name)}</h3><p>${esc(npc.attitude)}</p></div></div>
-    <section id="transcript" tabindex="0" aria-label="이전 대화">${turns.map((t) => interviewRecord(state, npc, t)).join("") || '<p class="empty">이 주민과의 첫 면담입니다.</p>'}</section>
+    <section id="transcript" tabindex="0" aria-label="이전 대화">${turns.map((t) => interviewRecord(state, npc, t, records)).join("") || '<p class="empty">이 주민과의 첫 면담입니다.</p>'}</section>
     <form id="interview-form"><div class="tabs">${tabs}</div><div class="compose">${field}<button class="gold" type="submit">${evidenceMode ? "제시" : "전송"}</button></div></form>
     <footer class="dialog-actions">${button("end", "면담 종료")}</footer>`;
 }
