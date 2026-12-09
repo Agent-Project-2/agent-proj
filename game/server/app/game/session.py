@@ -12,13 +12,21 @@
 - NPC 위치·활동은 schedule 모듈의 규칙으로만 계산한다. 일상 이동은 LLM을 호출하지 않는다.
 - NPC 주요 행동 요청(`request_npc_action`, #82 TodoList 3-23)은 인증된 NPC 주체로만 받는다. 지금은 이동
   (`move`)만 실행한다. 승인한 이동은 일정 위에 덮어쓰는 위치(`npcLocations`)로 남아 다음 이동 요청까지
-  유지되고, 게임 시각은 바꾸지 않는다. 증언·정정(`publish_statement`·`correct_statement`)은
-  `StatementRecord` 확정(서버·계약 차이 2-6), 자료 제공·면담 요청(`offer_evidence`·`request_meeting`)은
-  #16 자발적 제공 경로와 함께 열며 그전에는 `UNAVAILABLE`로 거절해 요청 기록에 남긴다.
-- 면담 응답은 주입된 responder(#10 A 담당)가 만든다. 없거나 실패하면 상태를 바꾸지 않고
-  `RESPONSE_UNAVAILABLE`을 돌려준다. 승인한 발화에는 공개 표시 종류 `displayKind`를 서버가 붙인다
-  (#78 확정 계약). 지금 응답기는 문자열만 돌려주므로 모두 `dialogue`다. 공식 진술 `testimony`는
-  `StatementRecord` 확정(서버·계약 차이 2-6) 뒤, 장애 안내 `notice`는 구조화 응답 연결(#10·#16) 뒤 붙인다.
+  유지되고, 게임 시각은 바꾸지 않는다. 공식 진술·정정(`publish_statement`·`correct_statement`)은 아래
+  공식 진술 규칙으로 승인한다. 자료 제공·면담 요청(`offer_evidence`·`request_meeting`)은 #16 자발적 제공
+  경로와 함께 열며 그전에는 `UNAVAILABLE`로 거절해 요청 기록에 남긴다.
+- 면담 응답은 주입된 responder(#10·#16 A 담당)가 만든다. 응답기는 계약 `InterviewContext`를 받아
+  `InterviewResponse`(#16 합의)를 돌려준다. 화면 확인용 Mock처럼 문자열만 돌려주면 일반 답변으로 본다.
+  없거나 실패하거나 형식·식별자가 맞지 않으면 상태를 바꾸지 않고 `RESPONSE_UNAVAILABLE`을 돌려준다.
+  공개 표시 종류 `displayKind`는 서버가 붙인다(#78 확정 계약, #76 합의). 일반 답변은 `dialogue`,
+  서버가 승인한 공식 진술은 `testimony`, 응답기의 대체 응답(`fallback`)과 승인하지 못한 진술 제안 중
+  대사가 없는 것은 `notice`다. `notice`는 면담 기록·게임 시각·증거·판정 근거를 바꾸지 않는다.
+- 공식 진술(#76·#73 합의)은 사건 데이터의 후보(`StatementCandidate`)에서만 만든다. 서버는 발화자,
+  이미 승인된 후보, 공개 조건(`requires`), 정정 대상, 함께 성립할 수 없는 후보(`excludedBy`, B 규칙)를
+  확인해 지금 낼 수 있는 후보만 면담 문맥 `statementCandidates`로 넘기고, 제안을 받으면 같은 규칙으로
+  다시 확인한다. 승인하면 `StatementRecord.text`에 기준 문구, 검증된 표현이 있으면 `utterance`를 담고
+  `statement_published` 서버 이벤트를 남긴다. 표현의 의미는 판정하지 않는다(A 응답 검증 몫).
+  정정은 원 기록을 지우지 않고 `correctsStatementId`로 잇는다.
 - 수첩(#6)은 확보한 증거·공개 진술과 플레이어가 남긴 추론·연결·모순 기록을 계약
   `NotebookRecord`로 돌려준다. 플레이어 기록은 소유한 근거만 참조할 수 있다.
 - 최종 추리(#15)는 세션마다 한 번 판정한다. 판정은 deduction 모듈의 고정 규칙으로만 정한다.
@@ -140,14 +148,35 @@ NPC_ACTION_TYPES = {
     "publish_statement": {"statementCandidateId"},
     "correct_statement": {"statementId", "statementCandidateId"},
 }
+# 생략할 수 있는 NPC 행동 필드. 공식 진술의 실제 표현(#129 계약 `StatementUtterance`, 1~500자)이다.
+NPC_ACTION_OPTIONAL = {"publish_statement": {"utterance"}, "correct_statement": {"utterance"}}
 # 이 서버가 지금 실행하는 NPC 행동. 나머지는 계약에는 있지만 아직 열지 않았다(모듈 설명 참고).
-SUPPORTED_NPC_ACTIONS = frozenset({"move"})
+SUPPORTED_NPC_ACTIONS = frozenset({"move", "publish_statement", "correct_statement"})
 NPC_ACTION_PENDING_MESSAGE = "아직 이 행동을 처리할 수 없습니다."
 NPC_ALREADY_THERE_MESSAGE = "이미 그 장소에 있습니다."
 CASE_CLOSED_MESSAGE = "조사가 끝나 더 이상 행동을 반영하지 않습니다."
 MOVED_ACTIVITY = "방금 이곳으로 왔다"
+STATEMENT_UNAVAILABLE_MESSAGE = "지금 이 공식 진술을 기록할 수 없습니다."
+STATEMENT_NOT_HERE_MESSAGE = "조사관과 같은 장소에서만 공식 진술을 남길 수 있습니다."
+# 승인하지 못한 진술 제안에 대사도 없을 때 서버가 대신 보여 주는 안내(#129 계약).
+STATEMENT_WITHHELD_NOTICE = "{name}{i} 답을 고르다 말을 멈췄습니다. 다시 물어봐 주세요."
+MAX_UTTERANCE_LENGTH = 2000
+MAX_STATEMENT_UTTERANCE_LENGTH = 500
+INTERVIEW_RESPONSE_FIELDS = frozenset(
+    {
+        "sessionId",
+        "requestId",
+        "npcId",
+        "status",
+        "utterance",
+        "basisRefs",
+        "decision",
+        "statementCandidateId",
+    }
+)
 
-Responder = Callable[[dict[str, Any]], str]
+# 반환: 계약 InterviewResponse(dict) 또는 일반 답변 문자열(화면 확인용 Mock).
+Responder = Callable[[dict[str, Any]], Any]
 
 DEFAULT_PAGE_LIMIT = 50
 MAX_PAGE_LIMIT = 200
@@ -263,6 +292,64 @@ def normalize_action(action: Any) -> dict[str, Any] | None:
     return normalized
 
 
+def _plain(value: Any) -> Any:
+    """사건 원본의 읽기 전용 값(MappingProxyType·tuple)을 JSON으로 보낼 dict·list로 바꾼다."""
+    if isinstance(value, Mapping):
+        return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    return value
+
+
+def _text(value: Any, limit: int) -> str | None:
+    if isinstance(value, str) and value.strip() and len(value.strip()) <= limit:
+        return value.strip()
+    return None
+
+
+def parse_interview_reply(reply: Any, context: Mapping[str, Any]) -> dict[str, Any] | None:
+    """응답기 결과를 `{kind, utterance, candidateId}`로 정리한다. 받을 수 없는 결과는 None이다.
+
+    kind는 `dialogue`(일반 답변), `fallback`(대체 응답), `proposal`(공식 진술 제안)이다.
+    `basisRefs`·`decision`은 형식만 확인한다. 근거는 화면·기록에 내보내지 않으므로 다시 공개하지 않는다.
+    """
+    if isinstance(reply, str):
+        utterance = _text(reply, MAX_UTTERANCE_LENGTH)
+        if utterance is None:
+            # 긴 문자열은 Mock·이전 응답기 호환을 위해 잘라 쓴다. 빈 문자열만 거절한다.
+            utterance = reply.strip()[:MAX_UTTERANCE_LENGTH] or None
+        return None if utterance is None else {"kind": "dialogue", "utterance": utterance}
+    if not isinstance(reply, Mapping) or not set(reply) <= INTERVIEW_RESPONSE_FIELDS:
+        return None
+    if any(reply.get(key) != context[key] for key in ("sessionId", "requestId", "npcId")):
+        return None
+    refs = reply.get("basisRefs")
+    if (
+        reply.get("status") not in ("proposed", "fallback")
+        or not isinstance(refs, list)
+        or not all(isinstance(ref, Mapping) and is_id(ref.get("id")) for ref in refs)
+        or not isinstance(reply.get("decision"), Mapping)
+    ):
+        return None
+    candidate_id = reply.get("statementCandidateId")
+    if candidate_id is not None:
+        if not is_id(candidate_id) or reply["status"] != "proposed":
+            return None
+        utterance = None
+        if "utterance" in reply:
+            utterance = _text(reply["utterance"], MAX_STATEMENT_UTTERANCE_LENGTH)
+            if utterance is None:
+                return None
+        return {"kind": "proposal", "utterance": utterance, "candidateId": candidate_id}
+    utterance = _text(reply.get("utterance"), MAX_UTTERANCE_LENGTH)
+    if utterance is None:
+        return None
+    return {
+        "kind": "fallback" if reply["status"] == "fallback" else "dialogue",
+        "utterance": utterance,
+    }
+
+
 class GameSession:
     def __init__(self, case: CaseDefinition, session_id: str, state: dict[str, Any]):
         self.case = case
@@ -291,6 +378,7 @@ class GameSession:
                 "records": [],
                 "verdict": None,
                 "npcLocations": {},
+                "statements": [],
             },
         )
         # 도착은 서버가 만든 사건이다. 계약에 도착 이벤트 종류가 없어, 첫 초기 증거 획득 이벤트가
@@ -331,6 +419,8 @@ class GameSession:
         state.setdefault("verdict", None)
         # NPC 이동(#82) 이전의 형식 3 저장본은 덮어쓴 위치가 없다. 일정 위치를 그대로 쓴다.
         state.setdefault("npcLocations", {})
+        # 공식 진술(#82) 이전 저장본은 승인된 진술이 없다.
+        state.setdefault("statements", [])
         return cls(case, snapshot["sessionId"], state)
 
     # ---------- 공개 상태 ----------
@@ -415,11 +505,143 @@ class GameSession:
             records.append(record)
         return records
 
+    # ---------- 공식 진술(#76·#73 합의) ----------
+
+    def official_statements(self) -> list[dict[str, Any]]:
+        """승인된 계약 StatementRecord 목록. 승인 순서이며 정정 전 기록도 남는다."""
+        return [copy.deepcopy(item["record"]) for item in self._state["statements"]]
+
+    def latest_statement_candidates(self) -> dict[str, str]:
+        """정정 사슬마다 마지막으로 승인된 진술의 `statementId → candidateId`. 판정 집계(#15)에 쓴다."""
+        corrected = {
+            item["record"]["correctsStatementId"]
+            for item in self._state["statements"]
+            if item["record"]["correctsStatementId"] is not None
+        }
+        return {
+            item["record"]["statementId"]: item["candidateId"]
+            for item in self._state["statements"]
+            if item["record"]["statementId"] not in corrected
+        }
+
+    def _published(self) -> dict[str, str]:
+        """승인된 후보 ID → 진술 ID."""
+        return {
+            item["candidateId"]: item["record"]["statementId"] for item in self._state["statements"]
+        }
+
+    def statement_candidates(self, npc_id: str) -> list[dict[str, Any]]:
+        """NPC가 지금 낼 수 있는 공식 진술 후보의 계약 StatementCandidate 투영(면담 문맥용)."""
+        return [
+            projected
+            for candidate_id in self.case.statement_candidates
+            if (projected := self._available_candidate(npc_id, candidate_id)) is not None
+        ]
+
+    def _available_candidate(self, npc_id: str, candidate_id: str) -> dict[str, Any] | None:
+        """후보가 지금 이 NPC에게 열려 있으면 계약 투영을, 아니면 None을 돌려준다.
+
+        이미 승인된 후보, 함께 성립할 수 없는 후보(`excludedBy`)가 승인된 후보, 공개 조건(`requires`)을
+        채우지 못한 후보, 정정 대상이 없거나 이미 정정된 후보는 닫는다. 증거 조건은 조사관이 확보한
+        증거, 이벤트 조건은 그 NPC가 볼 수 있는 서버 이벤트 종류로 본다.
+        """
+        candidate = self.case.statement_candidates.get(candidate_id)
+        if candidate is None or candidate["speakerNpcId"] != npc_id:
+            return None
+        published = self._published()
+        if candidate_id in published or any(
+            other in published for other in candidate.get("excludedBy", ())
+        ):
+            return None
+        requires = candidate["requires"]
+        if any(eid not in self._state["evidence"] for eid in requires.get("evidenceIds", ())):
+            return None
+        if any(other not in published for other in requires.get("statementCandidateIds", ())):
+            return None
+        observed = {
+            event["type"] for event in self._state["serverEvents"] if self._can_view(event, npc_id)
+        }
+        if any(kind not in observed for kind in requires.get("observedEventTypes", ())):
+            return None
+        basis = _plain(candidate["basisRefs"])
+        if candidate["corrects"] is not None:
+            target = published.get(candidate["corrects"])
+            already = {item["record"]["correctsStatementId"] for item in self._state["statements"]}
+            if target is None or target in already:
+                return None
+            basis.append({"type": "statement", "id": target})
+        projected = {
+            key: _plain(candidate[key])
+            for key in ("candidateId", "speakerNpcId", "canonicalText", "requires", "corrects")
+        }
+        projected["basisRefs"] = basis
+        if "topicRefs" in candidate:
+            projected["topicRefs"] = _plain(candidate["topicRefs"])
+        return projected
+
+    def _publish_statement(
+        self,
+        candidate: Mapping[str, Any],
+        utterance: str | None,
+        request_id: str,
+        causation: str | None,
+        turn_event_id: str | None,
+    ) -> dict[str, Any]:
+        """검증을 마친 후보로 StatementRecord를 남긴다. 발화자와 같은 장소의 NPC가 이벤트를 본다."""
+        npc_id = candidate["speakerNpcId"]
+        location_id = self.npc_location(npc_id)
+        published = self._published()
+        sequence = len(self._state["serverEvents"]) + 1
+        event_id = self._allocate_event_id(sequence)
+        record = {
+            "statementId": f"st-{candidate['candidateId']}",
+            "speakerNpcId": npc_id,
+            "eventId": event_id,
+            "text": candidate["canonicalText"],
+            "basisRefs": copy.deepcopy(candidate["basisRefs"]),
+            "visibility": {"kind": "public"},
+            "gameMinute": self.game_minute,
+            "correctsStatementId": (
+                published[candidate["corrects"]] if candidate["corrects"] is not None else None
+            ),
+        }
+        if utterance is not None:
+            record["utterance"] = utterance
+        watchers = {npc_id} | {
+            other
+            for other, placement in self.resident_placements().items()
+            if placement["locationId"] == location_id
+        }
+        npc = self.case.resident(npc_id)
+        self._emit(
+            "statement_published",
+            record,
+            request_id,
+            visibility={"kind": "npc", "npcIds": sorted(watchers)},
+            summary=f"{npc.name}{_particles(npc.name)['i']} 조사관에게 공식 진술을 남겼다.",
+            actor_id=npc_id,
+            causation_event_id=causation,
+            event_id=event_id,
+            location_id=location_id,
+        )
+        self._state["statements"].append(
+            {
+                "record": copy.deepcopy(record),
+                "candidateId": candidate["candidateId"],
+                "turnEventId": turn_event_id,
+            }
+        )
+        return record
+
     def _owned_basis(self) -> set[tuple[str, str]]:
-        """이 세션에서 플레이어에게 공개된 근거. 진술 ID는 공개 면담 기록의 이벤트 ID다."""
+        """이 세션에서 플레이어에게 공개된 근거. 면담 답변은 공개 면담 기록의 이벤트 ID,
+        공식 진술은 `statementId`다. 일반 답변은 수첩 연결·모순 근거로만 쓰인다(#76 합의)."""
         owned = {("evidence", evidence_id) for evidence_id in self._state["evidence"]}
         for turns in self._state["interviews"].values():
             owned.update(("statement", turn["eventId"]) for turn in turns)
+        owned.update(
+            ("statement", item["record"]["statementId"]) for item in self._state["statements"]
+        )
         return owned
 
     def notebook_records(self) -> list[dict[str, Any]]:
@@ -450,11 +672,27 @@ class GameSession:
                         "gameMinute": turn["gameMinute"],
                     }
                 )
+        for item in self._state["statements"]:
+            statement = item["record"]
+            # 공식 진술은 기준 문구로 남긴다. 면담 중 승인했으면 그 면담 답변도 근거로 이어 둔다.
+            basis = [{"type": "statement", "id": statement["statementId"]}]
+            if item["turnEventId"] is not None:
+                basis.append({"type": "statement", "id": item["turnEventId"]})
+            basis.extend(ref for ref in statement["basisRefs"] if ref not in basis)
+            records.append(
+                {
+                    "id": f"official.{statement['statementId']}",
+                    "kind": "statement",
+                    "summary": statement["text"],
+                    "basisRefs": basis,
+                    "gameMinute": statement["gameMinute"],
+                }
+            )
         for record in self._state["records"]:
             records.append(
                 {key: record[key] for key in ("id", "kind", "summary", "basisRefs", "gameMinute")}
             )
-        # 정렬은 안정적이므로 같은 시각에서는 증거 → 진술 → 플레이어 기록 순서를 유지한다.
+        # 정렬은 안정적이므로 같은 시각에서는 증거 → 면담 → 공식 진술 → 플레이어 기록 순서를 유지한다.
         return copy.deepcopy(sorted(records, key=lambda record: record["gameMinute"]))
 
     def receipt(self, actor: str, request_id: str) -> dict[str, Any] | None:
@@ -600,8 +838,19 @@ class GameSession:
             # 배열·객체 같은 값은 해시할 수 없어 목록 조회에서 TypeError가 나므로 문자열만 받는다.
             or not isinstance(action.get("type"), str)
             or action["type"] not in NPC_ACTION_TYPES
-            or set(action) != {"type"} | NPC_ACTION_TYPES[action["type"]]
-            or not all(is_id(value) for key, value in action.items() if key != "type")
+            or not {"type"} | NPC_ACTION_TYPES[action["type"]]
+            <= set(action)
+            <= {"type"}
+            | NPC_ACTION_TYPES[action["type"]]
+            | NPC_ACTION_OPTIONAL.get(action["type"], set())
+            or not all(
+                is_id(value) for key, value in action.items() if key not in ("type", "utterance")
+            )
+            or (
+                "utterance" in action
+                and _text(action["utterance"], MAX_STATEMENT_UTTERANCE_LENGTH)
+                != action["utterance"]
+            )
             or ("locationId" in action and self.case.place(action["locationId"]) is None)
         ):
             raise RecordRequestError("INVALID_REQUEST")
@@ -629,6 +878,11 @@ class GameSession:
                 "requestId": request_id,
                 **_rejected("UNAVAILABLE", NPC_ACTION_PENDING_MESSAGE),
             }
+        elif action["type"] != "move":
+            result = {
+                "requestId": request_id,
+                **self._npc_statement(npc_id, action, request_id, causation),
+            }
         elif action["locationId"] == self.npc_location(npc_id):
             result = {
                 "requestId": request_id,
@@ -648,6 +902,44 @@ class GameSession:
             "result": copy.deepcopy(result),
         }
         return result
+
+    def _npc_statement(
+        self, npc_id: str, action: Mapping[str, Any], request_id: str, causation: str
+    ) -> dict[str, Any]:
+        """면담 밖의 공식 진술·정정 요청(#76 합의)을 후보 규칙과 위치로 검증해 반영한다.
+
+        후보가 지금 열려 있지 않거나, `publish_statement`에 정정 후보를 쓰거나, `correct_statement`의
+        `statementId`가 후보의 정정 대상 기록이 아니면 `UNAVAILABLE`이다. 공식 진술은 조사관에게 하는
+        말이므로 조사관과 같은 장소에 있어야 한다(아니면 `NOT_HERE`).
+        """
+        candidate = self._available_candidate(npc_id, action["statementCandidateId"])
+        correcting = action["type"] == "correct_statement"
+        if (
+            candidate is None
+            or (candidate["corrects"] is not None) != correcting
+            or (
+                correcting and self._published().get(candidate["corrects"]) != action["statementId"]
+            )
+        ):
+            return _rejected("UNAVAILABLE", STATEMENT_UNAVAILABLE_MESSAGE)
+        if self.npc_location(npc_id) != self.location_id:
+            return _rejected("NOT_HERE", STATEMENT_NOT_HERE_MESSAGE)
+        record = self._publish_statement(
+            candidate, action.get("utterance"), request_id, causation, turn_event_id=None
+        )
+        npc = self.case.resident(npc_id)
+        self._state["events"].append(
+            {
+                "eventId": record["eventId"],
+                "type": "statement_published",
+                "gameMinute": self.game_minute,
+                "locationId": self.location_id,
+                "sourceId": npc_id,
+                "text": f"{npc.name} · 공식 진술 기록",
+            }
+        )
+        self._state["stateVersion"] += 1
+        return {"status": "accepted", "eventId": record["eventId"], "replayed": False}
 
     def _move_npc(
         self, npc_id: str, action: Mapping[str, Any], request_id: str, causation: str
@@ -982,25 +1274,40 @@ class GameSession:
                 if presented
                 else None
             ),
+            "statementCandidates": self.statement_candidates(npc.id),
         }
-        statement = None
+        raw = None
         if responder is not None:
             try:
-                statement = responder(context)
+                raw = responder(copy.deepcopy(context))
             except Exception:  # noqa: BLE001 - 응답기 장애는 상태를 바꾸지 않는 실패로 처리
-                statement = None
-        if not isinstance(statement, str) or not statement.strip():
-            # 응답기 장애는 게임 상태에 적용 요청을 보내기 전 실패다(서버·계약 차이 1-5).
+                raw = None
+        reply = parse_interview_reply(raw, context)
+        if reply is None:
+            # 응답기 장애·계약 불일치는 게임 상태에 적용 요청을 보내기 전 실패다(서버·계약 차이 1-5).
             return {
                 "status": "failed",
                 "error": error("RESPONSE_UNAVAILABLE"),
                 "application": "not_sent",
             }
-        statement = statement.strip()[:2000]
+        candidate = None
+        if reply["kind"] == "proposal":
+            candidate = self._available_candidate(npc.id, reply["candidateId"])
+            if candidate is None and reply["utterance"] is None:
+                # 승인하지 못한 제안이고 대사도 없으면 서버 안내만 보인다(#129 계약).
+                reply = {
+                    "kind": "fallback",
+                    "utterance": STATEMENT_WITHHELD_NOTICE.format(**_particles(npc.name)),
+                }
+        if reply["kind"] == "fallback":
+            # 대체 응답은 면담 기록·시각·증거·판정 근거에 반영하지 않는다(#16 합의).
+            return {"status": "accepted", "message": reply["utterance"], "displayKind": "notice"}
+        # 거절된 진술 제안의 대사는 공식 진술이 아니라 일반 답변으로만 남긴다(#76 B 구현 메모).
+        message = reply["utterance"] or candidate["canonicalText"]
 
         self._advance("interview")
         label = " · 증거 제시" if action["type"] == "present_evidence" else " · 면담 기록"
-        # 진술 본문은 StatementRecord 확정(서버·계약 차이 2-6) 전이라 서버 이벤트에 넣지 않는다.
+        # 답변 본문은 서버 이벤트에 넣지 않는다. 공식 진술만 statement_published 이벤트에 담는다.
         # 질문 본문·제시한 증거 ID는 면담 상대만 본다. 같은 장소의 다른 NPC에게는 넘기지 않는다.
         event = self._log(
             "statement",
@@ -1020,14 +1327,31 @@ class GameSession:
                 "intent": action["type"],
                 "question": action.get("text"),
                 "presentedEvidenceId": action.get("evidenceId"),
-                "text": statement,
+                "text": message,
             }
         )
+        if candidate is None:
+            return {
+                "status": "accepted",
+                "eventId": event["eventId"],
+                "message": message,
+                "displayKind": "dialogue",
+            }
+        record = self._publish_statement(
+            candidate,
+            reply["utterance"],
+            request_id,
+            causation=event["eventId"],
+            turn_event_id=event["eventId"],
+        )
+        # `title`은 공식 기록의 기준 문구다. 화면은 "공식 진술로 기록됨"과 함께 보여 준다.
         return {
             "status": "accepted",
             "eventId": event["eventId"],
-            "message": statement,
-            "displayKind": "dialogue",
+            "message": message,
+            "title": record["text"],
+            "displayKind": "testimony",
+            "statementId": record["statementId"],
         }
 
     # ---------- 내부 기록 ----------

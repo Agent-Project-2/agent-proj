@@ -4,7 +4,7 @@
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 from types import MappingProxyType
@@ -97,6 +97,8 @@ class CaseDefinition:
     residents: tuple[Resident, ...]
     evidence: Mapping[str, Mapping[str, str]]
     deduction: DeductionRules
+    # 공식 진술 후보(#76 합의 StatementCandidate + B 서버 규칙 `excludedBy`). 후보 ID → 후보.
+    statement_candidates: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
 
     def place(self, location_id: str) -> Mapping[str, Any] | None:
         return next((place for place in self.places if place["id"] == location_id), None)
@@ -251,6 +253,54 @@ def _parse_deduction(raw: Mapping[str, Any], evidence: Mapping[str, Any]) -> Ded
     )
 
 
+CANDIDATE_FIELDS = frozenset(
+    {"candidateId", "speakerNpcId", "canonicalText", "basisRefs", "requires", "corrects"}
+)
+CANDIDATE_OPTIONAL = frozenset({"topicRefs", "excludedBy"})
+REQUIRE_KEYS = frozenset({"evidenceIds", "statementCandidateIds", "observedEventTypes"})
+
+
+def _parse_statement_candidates(
+    items: list[Mapping[str, Any]], resident_ids: set[str], evidence: Mapping[str, Any]
+) -> dict[str, Mapping[str, Any]]:
+    """공식 진술 후보를 검증한다. 참조하는 NPC·증거·후보가 모두 사건 데이터에 있어야 한다."""
+    candidates: dict[str, Mapping[str, Any]] = {}
+    for item in items:
+        candidate_id = item.get("candidateId")
+        if not CANDIDATE_FIELDS <= set(item) <= CANDIDATE_FIELDS | CANDIDATE_OPTIONAL:
+            raise CaseDataError(f"진술 후보 {candidate_id}: 필드가 올바르지 않습니다.")
+        if candidate_id in candidates:
+            raise CaseDataError(f"진술 후보 {candidate_id}: ID가 중복됩니다.")
+        if item["speakerNpcId"] not in resident_ids:
+            raise CaseDataError(f"진술 후보 {candidate_id}: 사건에 없는 발화자입니다.")
+        if not isinstance(item["canonicalText"], str) or not item["canonicalText"].strip():
+            raise CaseDataError(f"진술 후보 {candidate_id}: 기준 문구가 비어 있습니다.")
+        if any(
+            ref.get("type") != "evidence" or ref.get("id") not in evidence
+            for ref in item["basisRefs"]
+        ):
+            raise CaseDataError(f"진술 후보 {candidate_id}: 근거는 사건의 증거만 둘 수 있습니다.")
+        if not set(item["requires"]) <= REQUIRE_KEYS or any(
+            eid not in evidence for eid in item["requires"].get("evidenceIds", ())
+        ):
+            raise CaseDataError(f"진술 후보 {candidate_id}: 공개 조건이 올바르지 않습니다.")
+        candidates[candidate_id] = item
+    for candidate_id, item in candidates.items():
+        linked = [
+            *item["requires"].get("statementCandidateIds", ()),
+            *item.get("excludedBy", ()),
+            *([item["corrects"]] if item["corrects"] is not None else []),
+        ]
+        if any(other not in candidates or other == candidate_id for other in linked):
+            raise CaseDataError(f"진술 후보 {candidate_id}: 정의되지 않은 후보를 참조합니다.")
+        corrected = candidates.get(item["corrects"]) if item["corrects"] else None
+        if corrected is not None and corrected["speakerNpcId"] != item["speakerNpcId"]:
+            raise CaseDataError(
+                f"진술 후보 {candidate_id}: 다른 발화자의 진술은 정정할 수 없습니다."
+            )
+    return candidates
+
+
 def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
     place_ids = {place["id"] for place in raw["places"]}
     if len(place_ids) != len(raw["places"]):
@@ -314,6 +364,13 @@ def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
         residents=tuple(residents),
         evidence=_freeze(raw["evidence"]),
         deduction=_parse_deduction(raw["deduction"], raw["evidence"]),
+        statement_candidates=_freeze(
+            _parse_statement_candidates(
+                raw.get("statementCandidates", []),
+                {npc.id for npc in residents},
+                raw["evidence"],
+            )
+        ),
     )
 
 

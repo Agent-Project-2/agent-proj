@@ -1,6 +1,6 @@
 """#82 TodoList 3-23: NPC 주요 행동 요청(`request_npc_action`)의 권한 검증과 실행.
 
-NPC 이동만 실행한다. 다른 행동은 계약에 있지만 아직 열지 않아 `UNAVAILABLE`로 거절한다.
+NPC 이동을 실행한다. 공식 진술·정정은 test_statements.py, 자료 제공·면담 요청은 아직 열지 않아 `UNAVAILABLE`로 거절한다.
 """
 
 import pytest
