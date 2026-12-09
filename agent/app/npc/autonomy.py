@@ -72,6 +72,7 @@ class NpcRuntime:
         related: Callable[[Record], Sequence[str]],
         effects: EventEffects,
         limits: Limits = Limits(),
+        session_active: Callable[[str], bool] | None = None,
     ):
         self._case_version, self._store, self._contracts = case_version, store, contracts
         self._model, self._limits = model, limits
@@ -81,6 +82,7 @@ class NpcRuntime:
             related,
             effects,
         )
+        self._session_active = session_active
         self._active: str | None = None
         self._generation = 0
         self._lock = asyncio.Lock()
@@ -129,7 +131,9 @@ class NpcRuntime:
         )
 
     def _current(self, session: str, generation: int) -> bool:
-        return (self._active, self._generation) == (session, generation)
+        return (self._active, self._generation) == (session, generation) and (
+            self._session_active is None or self._session_active(session)
+        )
 
     def _apply_page(self, session: str, checkpoint: Record, page: Record):
         self._contracts.validate("game", "EventCursorPage", page)
