@@ -4,6 +4,7 @@
 """
 
 import json
+import re
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -11,6 +12,8 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 DATA_DIR = Path(__file__).with_name("data")
+# 발췌 ID는 계약 Id 형식(core.schema.json)을 따른다.
+FRAGMENT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}")
 MINUTES_PER_DAY = 1440
 # 계약 EvidenceAcquisition.method 중 조사 대상이 쓰는 값. 자발적 제공은 NPC 행동 요청(#16)으로 처리한다.
 ACQUISITION_METHODS = frozenset({"dispatch", "inspection", "official_record"})
@@ -198,6 +201,28 @@ def _check_object(obj: Mapping[str, Any], evidence: Mapping[str, Any]) -> None:
         raise CaseDataError(f"{obj['id']}: 자기 증거를 해금 조건으로 쓸 수 없습니다.")
 
 
+def _check_fragments(evidence_id: str, item: Mapping[str, Any]) -> None:
+    """발췌(#73 E09)는 공개·전달 단위다. 본문은 발췌를 순서대로 이은 것과 같아야 한다.
+
+    증거 하나를 여러 발췌로 나눠도 획득·판정은 증거 단위로 센다. 발췌 원문을 한 곳에서만
+    고치도록 본문과 발췌가 어긋나면 사건 데이터를 불러오지 않는다.
+    """
+    fragments = item["fragments"]
+    if (
+        not isinstance(fragments, dict)
+        or not fragments
+        or not all(
+            FRAGMENT_ID.fullmatch(key) and isinstance(text, str) and text
+            for key, text in fragments.items()
+        )
+    ):
+        raise CaseDataError(
+            f"{evidence_id}: 발췌(fragments)는 ID별 비어 있지 않은 문구여야 합니다."
+        )
+    if item["detail"] != " ".join(fragments.values()):
+        raise CaseDataError(f"{evidence_id}: 본문(detail)이 발췌를 이은 문구와 다릅니다.")
+
+
 def _parse_deduction(raw: Mapping[str, Any], evidence: Mapping[str, Any]) -> DeductionRules:
     """판정 규칙이 계약의 주장 종류·엔딩을 모두 덮고 정의된 증거만 쓰는지 확인한다."""
     claims = {}
@@ -267,6 +292,8 @@ def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
             raise CaseDataError(
                 f"{evidence_id}: 기록 시각(recordedAt)이 TimePoint 형식이 아닙니다."
             )
+        if "fragments" in item:
+            _check_fragments(evidence_id, item)
     missing = [item for item in raw["initialEvidence"] if item not in raw["evidence"]]
     if missing:
         raise CaseDataError(f"초기 증거 정의가 없습니다: {missing}")

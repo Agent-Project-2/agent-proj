@@ -225,3 +225,33 @@ def test_plain_object_cannot_declare_method():
     raw["places"][0]["objects"][0]["method"] = "inspection"
     with pytest.raises(CaseDataError, match="획득 방식"):
         parse_case(raw)
+
+
+# --- #73 E09 두 발췌 ---
+
+E09_EXAMPLE = DATA_DIR.parents[4] / "shared/contracts/npc/examples/e09-disclosure.json"
+
+
+def test_e09_matches_agreed_fragments():
+    """#73 합의: 제목은 신원을 드러내지 않는 '보호기관 한정 회신', 본문은 계약 예시의 두 발췌다."""
+    agreed = json.loads(E09_EXAMPLE.read_text(encoding="utf-8"))["evidence"]
+    raw = load_raw()["evidence"]["E09"]
+    assert raw["title"] == agreed["title"]
+    assert raw["fragments"] == agreed["fragments"]
+    assert "이선우" not in raw["title"] and "선우" not in raw["title"]
+
+
+@pytest.mark.parametrize(
+    ("fragments", "message"),
+    [
+        ({}, "발췌"),
+        ({"e09 bad": "문구"}, "발췌"),
+        ({"e09-protection": ""}, "발췌"),
+        ({"e09-protection": "다른 문구"}, "본문"),
+    ],
+)
+def test_broken_fragments_are_refused(fragments, message):
+    raw = load_raw()
+    raw["evidence"]["E09"]["fragments"] = fragments
+    with pytest.raises(CaseDataError, match=message):
+        parse_case(raw)
