@@ -14,7 +14,8 @@ import {
   timelineTab,
   verdictView,
 } from "../src/features/investigation/report.js";
-import { notebook } from "../src/features/investigation/view.js";
+import { officialForTurn, officialStatements } from "../src/features/investigation/statements.js";
+import { interview, notebook } from "../src/features/investigation/view.js";
 
 const read = (path) =>
   JSON.parse(
@@ -284,4 +285,61 @@ test("면담한 주민이 없거나 불러오지 못하면 안내와 다시 불�
   assert.match(failed, /role="alert"/);
   assert.match(failed, /판정 결과는 그대로/);
   assert.match(failed, /data-cmd="reactions"/);
+});
+
+// 서버 수첩의 공식 진술 기록(`official.<statementId>`) 형식. 첫 근거는 진술 ID, 다음은 면담 답변이다.
+const OFFICIAL = {
+  id: "official.st-taeseok-protection-motive",
+  kind: "statement",
+  summary: "강태석은 이선우를 보호하기 위해 자신이 상대를 숨지게 했다고 허위 자백했다.",
+  basisRefs: [
+    { type: "statement", id: "st-taeseok-protection-motive" },
+    { type: "statement", id: "ev-3" },
+    { type: "evidence", id: "E01" },
+  ],
+  gameMinute: 850,
+};
+
+test("근거 목록은 수첩의 승인된 공식 진술을 진술 ID로 더한다", () => {
+  const items = basisItems(withStatement(fresh()), [OFFICIAL]);
+  assert.deepEqual(
+    items.map((item) => item.key),
+    ["evidence:E01", "statement:ev-3", "statement:st-taeseok-protection-motive"],
+  );
+  assert.match(items[2].label, /^공식 진술 · .*강태석은 이선우를/);
+});
+
+test("공식 진술은 면담 답변과 이어지고 수첩 기록이 없으면 비어 있다", () => {
+  assert.deepEqual(officialStatements(null), []);
+  const [statement] = officialStatements([OFFICIAL, { ...OFFICIAL, id: "statement.ev-3" }]);
+  assert.equal(statement.statementId, "st-taeseok-protection-motive");
+  assert.equal(statement.turnEventId, "ev-3");
+  assert.equal(officialForTurn([OFFICIAL], "ev-3").text, OFFICIAL.summary);
+  assert.equal(officialForTurn([OFFICIAL], "ev-9"), null);
+});
+
+test("면담 기록은 승인된 공식 진술의 기준 문구를 함께 보인다", () => {
+  const state = withStatement(fresh());
+  const html = interview(state, { npcId: "taeseok", intent: "question", draft: "" }, [OFFICIAL]);
+  assert.match(html, /공식 진술로 기록됨<\/strong> 강태석은 이선우를/);
+  assert.doesNotMatch(
+    interview(state, { npcId: "taeseok", intent: "question", draft: "" }),
+    /공식 진술로 기록됨/,
+  );
+});
+
+test("면담 기록은 공식 진술 표시와 수첩 근거 고르기·수첩 칸을 함께 보인다", () => {
+  const state = withStatement(fresh());
+  const ui = { npcId: "taeseok", intent: "question", draft: "" };
+  const records = [OFFICIAL];
+  const html = interview(
+    state,
+    ui,
+    records,
+    interviewNotes(state, records, "taeseok", ["statement:ev-3"]),
+    ["statement:ev-3"],
+  );
+  assert.match(html, /공식 진술로 기록됨<\/strong> 강태석은 이선우를/);
+  assert.match(html, /data-cmd="note-ref" data-id="statement:ev-3" aria-pressed="true"/);
+  assert.match(html, /<details class="interview-notes" open>/);
 });

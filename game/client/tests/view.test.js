@@ -131,6 +131,7 @@ test("면담 기록의 진술은 수첩 근거로 고를 수 있고 수첩 칸�
   const html = interview(
     state,
     ui({ npcId: npc.id }),
+    null,
     '<details class="interview-notes"></details>',
   );
   assert.match(
@@ -139,7 +140,7 @@ test("면담 기록의 진술은 수첩 근거로 고를 수 있고 수첩 칸�
   );
   assert.doesNotMatch(html, /statement:ev-6/, "응답 문구가 없는 기록은 근거로 고를 수 없다");
   assert.match(html, /<\/section><details class="interview-notes">/);
-  const chosen = interview(state, ui({ npcId: npc.id }), "", ["statement:ev-5"]);
+  const chosen = interview(state, ui({ npcId: npc.id }), null, "", ["statement:ev-5"]);
   assert.match(chosen, /aria-pressed="true">수첩 근거에서 빼기/);
 });
 

@@ -806,6 +806,17 @@ dialog::backdrop {
   grid-column: 1 / -1;
   margin: 0;
 }
+/* 서버가 승인한 공식 진술(#76 합의). 일반 답변과 구분해 기준 문구를 보인다. */
+.record .official {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.5rem;
+  font-size: 0.86rem;
+}
+.record .official strong {
+  display: block;
+  color: #63491f;
+  font-size: 0.78rem;
+}
 .event {
   justify-content: flex-start;
 }
