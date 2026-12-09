@@ -317,6 +317,11 @@ def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
             raise CaseDataError(
                 f"{evidence_id}: 기록 시각(recordedAt)이 TimePoint 형식이 아닙니다."
             )
+        # 자발적 제공(#16 합의): 그 증거를 건넬 수 있는 주민. 제공 여부는 A의 NPC 판단이 정한다.
+        holders = item.get("voluntaryHolders", [])
+        known = {npc["id"] for npc in raw["residents"]}
+        if not isinstance(holders, list) or any(holder not in known for holder in holders):
+            raise CaseDataError(f"{evidence_id}: 자발적 제공 주민이 사건에 없습니다.")
     missing = [item for item in raw["initialEvidence"] if item not in raw["evidence"]]
     if missing:
         raise CaseDataError(f"초기 증거 정의가 없습니다: {missing}")
