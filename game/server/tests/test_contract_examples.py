@@ -4,11 +4,13 @@
 계약 README를 함께 고치고 A(김민경)의 검토를 받는다.
 """
 
+import copy
 import json
 from pathlib import Path
 
 import pytest
 from app.api.routes import COOKIE_NAME
+from app.game.npc_share import request_share
 from app.game.session import CursorError, GameSession, error
 from app.main import create_app
 from app.mcp.game_tools import Principal, call_game_tool
@@ -126,3 +128,61 @@ def test_event_cursor_example_matches_server(cursor_session, query, contract):
     assert page == query["response"]
     for event in page["events"]:
         contract(event, "GameEvent")
+
+
+SHARE = load("npc-share.json")
+
+
+@pytest.fixture(scope="module")
+def share_run(case):
+    """npc-share.json의 설정·단계를 실제 세션 규칙으로 재생한다(#82 합의 1: 같은 장소 전달)."""
+    session = GameSession.new(case, SHARE["sessionId"])
+    for request in SHARE["setup"]:
+        assert session.act(request)["status"] == "accepted"
+
+    def fragments(game_session, sender, cause_id):
+        return [
+            {"candidate": copy.deepcopy(item["candidate"]), "summary": item["summary"]}
+            for item in SHARE["fragments"]
+            if item["senderNpcId"] == sender
+        ]
+
+    outputs = []
+    for step in SHARE["steps"]:
+        call, who = step["call"], principal(step["principal"])
+        if call["name"] == "send_message":
+            outputs.append(
+                request_share(
+                    session, who.npc_id, call["arguments"], lambda: True, fragments=fragments
+                )
+            )
+        else:
+            outputs.append(call_game_tool(session, who, call))
+    return session, outputs
+
+
+@pytest.mark.parametrize(
+    "index", range(len(SHARE["steps"])), ids=[step["name"] for step in SHARE["steps"]]
+)
+def test_npc_share_example_matches_server(share_run, index, contract):
+    step = SHARE["steps"][index]
+    contract(step["call"], "Call", schema="mcp")
+    expected = step.get("receipt", step.get("result"))
+    assert share_run[1][index] == expected
+    if "receipt" in step:
+        contract(expected, "WriteReceipt", "mcp")
+
+
+def test_npc_share_example_event_reaches_only_recipient(share_run, contract):
+    session = share_run[0]
+    shared = [
+        event
+        for event in session.event_page("seonwoo", 0, 200)["events"]
+        if event["type"] == "information_shared"
+    ]
+    assert shared == SHARE["recipientEvents"]
+    for event in shared:
+        contract(event, "GameEvent")
+    for viewer in ("haewon", "taeseok", "yeojin"):
+        events = session.event_page(viewer, 0, 200)["events"]
+        assert all(event["type"] != "information_shared" for event in events)

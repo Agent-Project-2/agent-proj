@@ -1,0 +1,165 @@
+{
+  "description": "NPC 간 정보 전달 예시(#82 합의 1: 같은 장소에서만 전달, 계약 예시에 이동 단계 포함). 해원과 선우가 다른 장소에 있으면 전달은 NOT_HERE로 거절되고, 선우가 승인된 NPC 이동(request_npc_action move)으로 카페에 온 뒤에만 승인된다. send_message의 결과는 게임 측 호스트 함수(app.game.npc_share.request_share)의 WriteReceipt이며 A의 NPC 도구 처리기가 VersionedResult로 감싼다. 발췌 공급(fragments)은 서버가 정한 값이고 NPC에게는 candidate만 보인다. 이벤트 ID와 기록 시각은 회귀 비교를 위해 고정한 값이다.",
+  "caseId": "case-01",
+  "caseVersion": "case-01-draft-2",
+  "sessionId": "share-demo",
+  "setup": [
+    {
+      "sessionId": "share-demo",
+      "requestId": "r-1",
+      "action": {
+        "type": "travel",
+        "locationId": "clinic"
+      }
+    },
+    {
+      "sessionId": "share-demo",
+      "requestId": "r-2",
+      "action": {
+        "type": "travel",
+        "locationId": "cafe"
+      }
+    }
+  ],
+  "fragments": [
+    {
+      "senderNpcId": "haewon",
+      "candidate": {
+        "recipientNpcId": "seonwoo",
+        "fragmentId": "e04-time-contradiction",
+        "sourceRef": {
+          "type": "evidence",
+          "id": "E04"
+        }
+      },
+      "summary": "태석의 자백 시각과 통화 기록의 시각이 맞지 않는다."
+    }
+  ],
+  "steps": [
+    {
+      "name": "다른 장소에 있으면 NOT_HERE로 거절한다",
+      "principal": {
+        "role": "npc",
+        "npcId": "haewon"
+      },
+      "call": {
+        "name": "send_message",
+        "arguments": {
+          "sessionId": "share-demo",
+          "requestId": "r-share-apart",
+          "causationEventId": "ev-436017841ba7",
+          "candidate": {
+            "recipientNpcId": "seonwoo",
+            "fragmentId": "e04-time-contradiction",
+            "sourceRef": {
+              "type": "evidence",
+              "id": "E04"
+            }
+          }
+        }
+      },
+      "receipt": {
+        "status": "rejected",
+        "requestId": "r-share-apart",
+        "error": {
+          "code": "NOT_HERE",
+          "message": "상대 주민과 같은 장소에 있어야 전달할 수 있습니다."
+        }
+      }
+    },
+    {
+      "name": "선우가 카페로 이동한다(승인된 NPC 이동)",
+      "principal": {
+        "role": "npc",
+        "npcId": "seonwoo"
+      },
+      "call": {
+        "name": "request_npc_action",
+        "arguments": {
+          "sessionId": "share-demo",
+          "requestId": "r-move-cafe",
+          "causationEventId": "ev-849497e7e822",
+          "action": {
+            "type": "move",
+            "locationId": "cafe"
+          }
+        }
+      },
+      "result": {
+        "contractVersion": 1,
+        "name": "request_npc_action",
+        "outcome": {
+          "kind": "ok",
+          "value": {
+            "status": "accepted",
+            "requestId": "r-move-cafe",
+            "eventId": "ev-6638a4f72811",
+            "replayed": false
+          }
+        }
+      }
+    },
+    {
+      "name": "같은 장소가 된 뒤 전달을 승인한다",
+      "principal": {
+        "role": "npc",
+        "npcId": "haewon"
+      },
+      "call": {
+        "name": "send_message",
+        "arguments": {
+          "sessionId": "share-demo",
+          "requestId": "r-share-together",
+          "causationEventId": "ev-436017841ba7",
+          "candidate": {
+            "recipientNpcId": "seonwoo",
+            "fragmentId": "e04-time-contradiction",
+            "sourceRef": {
+              "type": "evidence",
+              "id": "E04"
+            }
+          }
+        }
+      },
+      "receipt": {
+        "status": "accepted",
+        "requestId": "r-share-together",
+        "eventId": "ev-a96452c3a201",
+        "replayed": false
+      }
+    }
+  ],
+  "recipientEvents": [
+    {
+      "eventId": "ev-a96452c3a201",
+      "sequence": 5,
+      "sessionId": "share-demo",
+      "type": "information_shared",
+      "actorId": "haewon",
+      "requestId": "r-share-together",
+      "causationEventId": "ev-436017841ba7",
+      "locationId": "cafe",
+      "gameMinute": 850,
+      "recordedAt": "2026-12-06T05:00:00.000Z",
+      "visibility": {
+        "kind": "npc",
+        "npcIds": ["seonwoo"]
+      },
+      "payload": {
+        "senderNpcId": "haewon",
+        "recipientNpcId": "seonwoo",
+        "fragmentId": "e04-time-contradiction",
+        "originSourceRef": {
+          "type": "evidence",
+          "id": "E04"
+        },
+        "visibility": {
+          "kind": "npc",
+          "npcIds": ["seonwoo"]
+        },
+        "summary": "태석의 자백 시각과 통화 기록의 시각이 맞지 않는다."
+      },
+      "summary": "태석의 자백 시각과 통화 기록의 시각이 맞지 않는다."
+    }
+  ]
+}

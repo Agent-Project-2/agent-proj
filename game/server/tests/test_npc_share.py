@@ -328,6 +328,25 @@ def test_mcp_lists_npc_tools_only_with_handler(tmp_path, case):
     ]
 
 
+def test_normal_game_run_requires_npc_tool_handler(tmp_path, case):
+    """#82 합의 7: 정상 게임 실행은 처리기 없이 띄우지 않고, 띄우면 필수 NPC 도구가 모두 목록에 있다."""
+    store = SessionStore(tmp_path / "game.sqlite3")
+    try:
+        with pytest.raises(ValueError, match="NPC 도구 처리기"):
+            create_server(store, {}, case=case, require_npc_tools=True)
+        server = create_server(
+            store, {}, case=case, npc_tool_handler=lambda *_: None, require_npc_tools=True
+        )
+
+        async def main():
+            async with Client(server) as client:
+                return {tool.name for tool in (await client.list_tools()).tools}
+
+        assert NPC_TOOL_NAMES <= asyncio.run(main())
+    finally:
+        store.close()
+
+
 def test_mcp_routes_npc_principal_to_handler_and_saves_share(tmp_path, case, contract):
     seen_calls = []
 

@@ -11,8 +11,9 @@ A의 `NpcTools`(agent/app/mcp/npc_tools.py)가 호출하는 `share_candidates`·
   같은 결과를 준다. 재시도는 `may_share()`를 다시 부르지 않는다.
 - **중복 키.** `(sessionId, NPC, requestId)`. NPC 행동 요청(`request_npc_action`)과 같은 NPC 주체의 요청
   기록을 쓰고, 경로는 `tool:send_message`다. 같은 ID를 다른 도구에 쓰면 `REQUEST_CONFLICT`다.
-- **실행 조건.** 기본은 두 NPC가 지금 같은 장소에 있는지다(`same_location`). 승인된 NPC 이동
-  (`request_npc_action`의 `move`)을 반영한 위치로 본다. 원격 전달 허용 여부는 #82 댓글 1절에서 A와 정한다.
+- **실행 조건.** 두 NPC가 지금 같은 장소에 있어야 한다(`same_location`, #82 합의 1: 원격 전달 없음).
+  승인된 NPC 이동(`request_npc_action`의 `move`)을 반영한 위치로 본다. 이동 뒤 전달 순서는 계약 예시
+  `shared/contracts/game/examples/npc-share.json`에 있다.
 - **승인 이벤트.** 계약 `GameEvent`(`information_shared`)로 서버 이벤트 기록에 남긴다. 수신 NPC만 볼 수
   있고(`visibility`·`payload.visibility` 모두 수신자만), 조사관 공개 상태에는 나타나지 않으므로 공개
   `stateVersion`은 올리지 않는다. 신뢰된 호스트는 수신 NPC로 `event_page`를 읽어 A의
