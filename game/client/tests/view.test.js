@@ -99,6 +99,49 @@ test("면담 창은 증거 제시 의도에서 확보 증거 목록을 보인다
   const html = interview(state, ui({ npcId: npc.id, intent: "present_evidence" }));
   assert.match(html, /id="evidence-select"/);
   for (const e of state.evidence) assert.match(html, new RegExp(`value="${e.id}"`));
+  const first = state.evidence[0];
+  assert.match(html, /id="evidence-hint"/);
+  assert.ok(html.includes(`출처 · ${first.source} · 사건 시각 · ${first.eventTime}`));
+});
+
+test("면담 기록의 진술은 수첩 근거로 고를 수 있고 수첩 칸을 함께 그린다", () => {
+  const state = fresh();
+  const npc = state.residents[0];
+  state.locationId = npc.locationId;
+  state.interviews[npc.id] = [
+    {
+      eventId: "ev-5",
+      sourceId: npc.id,
+      gameMinute: 860,
+      intent: "question",
+      question: "어디 있었나요?",
+      presentedEvidenceId: null,
+      text: "집에 있었습니다.",
+    },
+    {
+      eventId: "ev-6",
+      sourceId: npc.id,
+      gameMinute: 862,
+      intent: "question",
+      question: "응답 없음",
+      presentedEvidenceId: null,
+      text: "",
+    },
+  ];
+  const html = interview(
+    state,
+    ui({ npcId: npc.id }),
+    null,
+    '<details class="interview-notes"></details>',
+  );
+  assert.match(
+    html,
+    /data-cmd="note-ref" data-id="statement:ev-5" aria-pressed="false">수첩 근거로 고르기/,
+  );
+  assert.doesNotMatch(html, /statement:ev-6/, "응답 문구가 없는 기록은 근거로 고를 수 없다");
+  assert.match(html, /<\/section><details class="interview-notes">/);
+  const chosen = interview(state, ui({ npcId: npc.id }), null, "", ["statement:ev-5"]);
+  assert.match(chosen, /aria-pressed="true">수첩 근거에서 빼기/);
 });
 
 test("sceneArt layers PR #50 reveals only for opened objects", () => {

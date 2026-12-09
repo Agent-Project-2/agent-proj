@@ -8,22 +8,39 @@
 - 다른 주장의 입증이 필요한 주장(동기)은 같은 제출에서 그 주장이 입증돼야 한다.
 - 범인으로 Bad 대상(태석)을 고르면 Bad, 현재 사건 주장이 모두 입증되면 Normal,
   일곱 주장이 모두 입증되면 True, 그 밖에는 Incomplete다.
-- 진술(`statement`) 근거는 소유 여부만 확인한다. 진술 조합의 채점은 공개 진술 기록(#10·#16)이
-  생긴 뒤 연결한다.
+- 진술 근거는 승인된 공식 진술(`statementId`)만 채점에 쓴다(#76·#73 합의). 근거 조합의
+  `statement:<후보 ID>` 항목은 그 후보로 승인된 진술이 제출 근거에 있어야 채워진다. 정정 사슬은
+  마지막 승인 진술만 센다(호출한 쪽이 넘기는 `statements`가 사슬의 마지막 기록만 담는다). 일반 면담
+  답변(면담 이벤트 ID)은 소유 여부만 확인하고 채점하지 않는다.
 """
 
 from typing import Any, Mapping
 
-from app.game.case_data import DeductionRules
+from app.game.case_data import STATEMENT_PROOF_PREFIX, DeductionRules
 
 
-def judge(rules: DeductionRules, claims: list[Mapping[str, Any]]) -> dict[str, Any]:
-    """검증을 마친 주장 목록으로 엔딩과 주장별 입증 상태를 정한다. 근거 소유 확인은 호출한 쪽 몫이다."""
+def judge(
+    rules: DeductionRules,
+    claims: list[Mapping[str, Any]],
+    statements: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """검증을 마친 주장 목록으로 엔딩과 주장별 입증 상태를 정한다. 근거 소유 확인은 호출한 쪽 몫이다.
+
+    statements는 채점에 쓸 공식 진술의 `statementId → 후보 ID`다(정정 사슬의 마지막 기록만).
+    """
+    statements = statements or {}
     submitted = {claim["claimType"]: claim for claim in claims}
     proven: set[str] = set()
 
     def evidence_ids(claim: Mapping[str, Any]) -> set[str]:
-        return {ref["id"] for ref in claim["basisRefs"] if ref["type"] == "evidence"}
+        """채점 가능한 근거: 증거 ID와 승인된 공식 진술의 `statement:<후보 ID>`."""
+        basis = {ref["id"] for ref in claim["basisRefs"] if ref["type"] == "evidence"}
+        basis.update(
+            STATEMENT_PROOF_PREFIX + statements[ref["id"]]
+            for ref in claim["basisRefs"]
+            if ref["type"] == "statement" and ref["id"] in statements
+        )
+        return basis
 
     # 선행 주장이 없는 주장을 먼저 채점해야 동기처럼 다른 입증에 기대는 주장을 판단할 수 있다.
     ordered = sorted(rules.claims.values(), key=lambda rule: rule.requires_proven is not None)

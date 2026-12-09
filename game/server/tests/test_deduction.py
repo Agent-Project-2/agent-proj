@@ -246,15 +246,132 @@ def test_malformed_deduction_is_invalid_request(session, claims):
 
 
 def test_judge_ignores_unknown_statement_refs_for_proof(case):
-    """진술 근거는 아직 채점 조합에 없다. 소유 확인은 세션이 먼저 한다."""
+    """일반 면담 답변(이벤트 ID)은 채점 조합에 들지 않는다. 소유 확인은 세션이 먼저 한다."""
     claims = [
         {
             "claimType": "culprit",
             "valueId": "haewon",
-            "basisRefs": [{"type": "statement", "id": "ev-9"}],
+            "basisRefs": [{"type": "statement", "id": "ev-9"}, *ref("E10", "E12", "E05")],
         }
     ]
     assert judge(case.deduction, claims)["claims"][0]["status"] == "unproven"
+
+
+def statement(statement_id, *ids):
+    return [{"type": "statement", "id": statement_id}, *ref(*ids)]
+
+
+def test_judge_scores_official_statement_combination(case):
+    """진술 조합(investigation.md): 해원의 밀침·낙상 진술 + E10 + E12 + E05, 태석·선우 진술 + E01 + E04."""
+    statements = {
+        "st-haewon-push-and-fall": "haewon-push-and-fall",
+        "st-taeseok-protection-motive": "taeseok-protection-motive",
+        "st-seonwoo-protection-conversation": "seonwoo-protection-conversation",
+    }
+    claims = [
+        {
+            "claimType": "culprit",
+            "valueId": "haewon",
+            "basisRefs": statement("st-haewon-push-and-fall", "E10", "E12", "E05"),
+        },
+        {
+            "claimType": "protectionMotive",
+            "valueId": "protect-seonwoo",
+            "basisRefs": [
+                *statement("st-taeseok-protection-motive", "E01", "E04"),
+                {"type": "statement", "id": "st-seonwoo-protection-conversation"},
+            ],
+        },
+    ]
+    decided = judge(case.deduction, claims, statements)
+    assert [c["status"] for c in decided["claims"]] == ["proven", "proven"]
+    # 승인되지 않았거나 정정돼 채점 목록에 없는 진술은 세지 않는다. 한쪽 진술만 있어도 부족하다.
+    assert judge(case.deduction, claims)["claims"][0]["status"] == "unproven"
+    partial = {key: value for key, value in statements.items() if "seonwoo" not in key}
+    assert judge(case.deduction, claims, partial)["claims"][1]["status"] == "unproven"
+
+
+def test_meeting_admission_alone_does_not_prove_culprit(case):
+    """해원이 만남만 인정하면 진술 조합이 성립하지 않는다."""
+    claims = [
+        {
+            "claimType": "culprit",
+            "valueId": "haewon",
+            "basisRefs": statement("st-haewon-meeting-admission", "E10", "E12", "E05"),
+        }
+    ]
+    decided = judge(
+        case.deduction, claims, {"st-haewon-meeting-admission": "haewon-meeting-admission"}
+    )
+    assert decided["claims"][0]["status"] == "unproven"
+
+
+def give_statement(session, npc_id, candidate_id, request_id):
+    """NPC가 있는 곳으로 가서 공식 진술 제안을 받아 승인시킨다."""
+    place = session.npc_location(npc_id)
+    if place != session.location_id:
+        travel = {"type": "travel", "locationId": place}
+        session.act(
+            {"sessionId": session.session_id, "requestId": f"{request_id}-t", "action": travel}
+        )
+    action = {"type": "persuade", "npcId": npc_id, "text": "사실대로 말씀해 주세요"}
+
+    def responder(context):
+        return {
+            "sessionId": context["sessionId"],
+            "requestId": context["requestId"],
+            "npcId": context["npcId"],
+            "status": "proposed",
+            "basisRefs": [],
+            "decision": {"decision": "withhold", "reason": "no_candidate"},
+            "statementCandidateId": candidate_id,
+        }
+
+    payload = {"sessionId": session.session_id, "requestId": request_id, "action": action}
+    result = session.act(payload, responder)
+    assert result["displayKind"] == "testimony", result
+    return result["statementId"]
+
+
+def test_statement_route_reaches_true_without_e11_or_e03(investigated, submit):
+    """공식 진술로 E11(녹음)·E03(출입증) 없이 현재 책임자·경위와 태석의 자백 이유를 입증한다."""
+    haewon = give_statement(investigated, "haewon", "haewon-push-and-fall", "p-1")
+    taeseok = give_statement(investigated, "taeseok", "taeseok-protection-motive", "p-2")
+    seonwoo = give_statement(investigated, "seonwoo", "seonwoo-protection-conversation", "p-3")
+    claims = [
+        {
+            "claimType": "culprit",
+            "valueId": "haewon",
+            "basisRefs": statement(haewon, "E10", "E12", "E05"),
+        },
+        {
+            "claimType": "method",
+            "valueId": "push-fall",
+            "basisRefs": statement(haewon, "E10", "E12", "E05"),
+        },
+        claim("motive", "prevent-disclosure", "E10"),
+        claim("victim", "yoonjae", "E06"),
+        claim("pastIncident", "jiwoo-survived", "E07", "E09"),
+        claim("actualIdentity", "seonwoo", "E09"),
+        {
+            "claimType": "protectionMotive",
+            "valueId": "protect-seonwoo",
+            "basisRefs": [*statement(taeseok, "E01", "E04"), {"type": "statement", "id": seonwoo}],
+        },
+    ]
+    result = submit(claims)
+    assert result["verdict"]["ending"] == "true"
+
+
+def test_corrected_statement_is_not_scored(case):
+    """정정 사슬은 마지막 승인 진술만 센다. 세션이 넘기는 채점 목록에서 원 진술이 빠진다."""
+    session = GameSession.new(case, "chain")
+    travel = {"type": "travel", "locationId": session.npc_location("haewon")}
+    session.act({"sessionId": "chain", "requestId": "t", "action": travel})
+    denial = give_statement(session, "haewon", "haewon-meeting-denial", "p-1")
+    correction = give_statement(session, "haewon", "haewon-meeting-correction", "p-2")
+    assert session.latest_statement_candidates() == {correction: "haewon-meeting-correction"}
+    assert denial not in session.latest_statement_candidates()
 
 
 def test_public_options_hide_answers_and_proofs(case):
@@ -272,6 +389,10 @@ def test_public_options_hide_answers_and_proofs(case):
         (lambda d: d["deduction"]["claims"].pop(), "모든 주장 종류"),
         (lambda d: d["deduction"]["claims"][0].update(answer="nobody"), "선택지와 정답"),
         (lambda d: d["deduction"]["claims"][0].update(proofs=[["E99"]]), "정의되지 않은 증거"),
+        (
+            lambda d: d["deduction"]["claims"][0].update(proofs=[["statement:nobody"]]),
+            "정의되지 않은 증거·진술 후보",
+        ),
         (lambda d: d["deduction"]["endings"].pop("bad"), "네 가지 기본 엔딩"),
         (
             lambda d: d["deduction"]["endings"]["bad"].pop("reactionFallback"),

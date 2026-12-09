@@ -2,6 +2,9 @@
 
 A(김민경)의 #10 응답기와 #83 마지막 대사 생성을 대신하지 않는다. 대화 진입과 면담 기록 표시를 확인할 때만
 `GAME_MOCK_RESPONDER=1`로 켠다. 문장 앞에 `[Mock 응답]`을 붙여 실제 NPC 응답과 구분한다.
+
+설득(`persuade`)을 받으면 문맥의 첫 공식 진술 후보를 계약 `InterviewResponse`로 제안한다. 공식 진술 승인과
+`testimony` 표시를 화면에서 확인하기 위한 고정 규칙이며, 실제 진술 여부는 A의 NPC 판단이 정한다.
 """
 
 from collections.abc import Mapping
@@ -15,8 +18,20 @@ REPLIES = {
 }
 
 
-def mock_responder(context: dict[str, Any]) -> str:
-    """계약 InterviewContext를 받아 행동 종류별 고정 문장을 돌려준다."""
+def mock_responder(context: dict[str, Any]) -> str | dict[str, Any]:
+    """계약 InterviewContext를 받아 행동 종류별 고정 문장(또는 공식 진술 제안)을 돌려준다."""
+    candidates = context.get("statementCandidates") or []
+    if context["action"]["type"] == "persuade" and candidates:
+        return {
+            "sessionId": context["sessionId"],
+            "requestId": context["requestId"],
+            "npcId": context["npcId"],
+            "status": "proposed",
+            "utterance": PREFIX + "공식 기록으로 남겨도 됩니다.",
+            "basisRefs": [],
+            "decision": {"decision": "withhold", "reason": "no_candidate"},
+            "statementCandidateId": candidates[0]["candidateId"],
+        }
     presented = context.get("presentedEvidence")
     if presented is not None:
         return f"{PREFIX}제시한 「{presented['title']}」을 확인했습니다. 실제 반응은 #10 연결 후 표시됩니다."

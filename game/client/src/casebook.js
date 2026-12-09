@@ -22,6 +22,7 @@ import { drawLayout } from "./features/investigation/layout.js";
 import {
   RECORD_KINDS,
   deductionClaims,
+  interviewNotes,
   parseRef,
   recordsTab,
   reportView,
@@ -49,6 +50,7 @@ const ui = {
 // 수첩 기록(#6 /api/notebook)과 최종 보고(#15 /api/deduction). null은 아직 불러오지 않음.
 // report.reactions는 판정 뒤 주민 마지막 대사(#84): null(요청 전), {phase: "loading"|"failed"|"ready"}.
 let records = null;
+let recordsLoading = false;
 let recordDraft = { kind: "contradiction", refs: [], summary: "" };
 const emptyReport = () => ({
   options: null,
@@ -80,6 +82,9 @@ function waiting(active, label = "확인 중…") {
   if (active) say(label);
 }
 function render() {
+  // 면담 기록의 공식 진술 표시와 최종 보고의 근거 선택에는 수첩 기록(공식 진술)이 필요하다.
+  if (records === null && state && (ui.modal === "interview" || ui.page === "report"))
+    loadRecords();
   if (!state) return;
   document.querySelector("#clock").textContent = clock(state.gameMinute);
   document.querySelector("#day").textContent =
@@ -106,7 +111,7 @@ function render() {
       ],
       ["timeline", "타임라인", null, timelineTab(state, records)],
     ]);
-  else if (ui.page === "report") workspace.innerHTML = reportView(state, report);
+  else if (ui.page === "report") workspace.innerHTML = reportView(state, report, records);
   else workspace.innerHTML = fieldView(state, ui);
   drawLayout(workspace.querySelector(".layout"), state);
   const stage = workspace.querySelector(".pan");
@@ -119,7 +124,13 @@ function render() {
     return;
   }
   if (ui.modal === "interview") {
-    sheet.innerHTML = interview(state, ui);
+    sheet.innerHTML = interview(
+      state,
+      ui,
+      records,
+      interviewNotes(state, records, ui.npcId, recordDraft.refs),
+      recordDraft.refs,
+    );
   } else if (ui.modal === "confirm-report") {
     const count = deductionClaims(report.options, report.draft).length;
     sheet.innerHTML =
@@ -248,7 +259,11 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
       notice("주민이 대답하지 못했습니다", result.message);
     } else if (result.status === "accepted") {
       onSuccess(result);
-      say(result.message);
+      // 승인된 공식 진술은 기준 문구와 함께 알리고, 수첩 기록(공식 진술)을 다시 불러온다.
+      if (replyDisplayOf(result) === "testimony") {
+        say(`${result.message} 공식 진술로 기록됨: ${result.title ?? ""}`);
+        loadRecords();
+      } else say(result.message);
     } else if (outcome === "not_applied") {
       // 적용 전 실패라 상태는 그대로다. 같은 요청 ID로 다시 보낼 수 있다.
       repeat = () => send(action, onSuccess, requestId);
@@ -276,11 +291,15 @@ async function getJson(path) {
   return response.json();
 }
 async function loadRecords() {
+  if (recordsLoading) return;
+  recordsLoading = true;
   try {
     records = (await getJson("/api/notebook")).records;
   } catch {
     records = [];
     notice("수첩 기록을 불러오지 못했습니다.", "연결을 확인하고 수첩을 다시 열어 주세요.");
+  } finally {
+    recordsLoading = false;
   }
   render();
 }
@@ -474,7 +493,21 @@ const handlers = {
         intent: "question",
         draft: "",
       });
+      if (records === null) loadRecords();
     });
+  },
+  "note-ref": (key) => {
+    // 면담에서 고른 진술을 다음 수첩 기록(연결·모순·추론)의 근거로 담는다. 저장은 수첩에서 한다.
+    const refs = recordDraft.refs.includes(key)
+      ? recordDraft.refs.filter((ref) => ref !== key)
+      : [...recordDraft.refs, key];
+    recordDraft = { ...recordDraft, refs };
+    say(
+      refs.includes(key)
+        ? "수첩 기록 근거로 골랐습니다. 수첩의 연결·모순 탭에서 저장하세요."
+        : "수첩 기록 근거에서 뺐습니다.",
+    );
+    render();
   },
   intent: (id) => {
     ui.intent = id;
@@ -509,7 +542,12 @@ sheet.addEventListener("cancel", (event) => {
 });
 sheet.addEventListener("input", (event) => {
   if (event.target.name === "text") ui.draft = event.target.value;
-  if (event.target.name === "evidence") ui.selectedEvidenceId = event.target.value;
+  if (event.target.name === "evidence") {
+    ui.selectedEvidenceId = event.target.value;
+    const e = state.evidence.find((item) => item.id === event.target.value);
+    const hint = sheet.querySelector("#evidence-hint");
+    if (e && hint) hint.textContent = `출처 · ${e.source} · 사건 시각 · ${e.eventTime}`;
+  }
 });
 function readChecked(form, name) {
   return [...form.querySelectorAll(`input[name="${name}"]:checked`)].map((input) => input.value);
