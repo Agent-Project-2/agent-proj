@@ -5,6 +5,7 @@ import { test } from "node:test";
 import {
   basisItems,
   deductionClaims,
+  endingReactions,
   interviewNotes,
   parseRef,
   recordsTab,
@@ -236,4 +237,51 @@ test("면담 수첩 칸은 이 주민 진술·제시 증거를 쓴 기록과 고
 
   assert.match(interviewNotes(state, null, "taeseok", []), /불러오는 중/);
   assert.match(interviewNotes(state, [], "yeojin", []), /남긴 연결·모순 기록이 없습니다/);
+});
+
+test("판정 화면은 마지막 대사를 불러오는 동안에도 종료 버튼을 보인다", () => {
+  const example = deduction.find((item) => item.expected.ending === "true").expected;
+  const html = verdictView(fresh(), {
+    options: OPTIONS,
+    verdict: example,
+    ending: { title: "t", text: "x" },
+    reactions: { phase: "loading" },
+  });
+  assert.match(html, /aria-busy="true"/);
+  assert.match(html, /마지막으로 남길 말을 고르는 중/);
+  assert.match(html, /data-cmd="restart"/);
+  assert.match(html, /data-cmd="notes"/);
+  // 요청 전(null)도 불러오는 중으로 보인다.
+  assert.match(endingReactions(fresh(), null), /고르는 중/);
+});
+
+test("마지막 대사는 주민 그림·이름과 함께 표시하고 기본 대사를 구분한다", () => {
+  const state = fresh();
+  const [first, second] = state.residents;
+  const html = endingReactions(state, {
+    phase: "ready",
+    items: [
+      { npcId: first.id, status: "generated", text: "<b>끝까지 확인해 주셨군요.</b>" },
+      { npcId: second.id, status: "fallback", text: "확인된 기록은 남겠지요." },
+      { npcId: "unknown", status: "generated", text: "보이면 안 되는 대사" },
+    ],
+  });
+  assert.equal((html.match(/class="record ending-line"/g) ?? []).length, 2);
+  assert.ok(html.indexOf(first.name) < html.indexOf(second.name));
+  assert.match(html, new RegExp(`data-person="${first.id}"`));
+  assert.match(html, /&lt;b&gt;끝까지 확인해 주셨군요/);
+  assert.equal((html.match(/기본 대사/g) ?? []).length, 1);
+  assert.ok(html.indexOf("기본 대사") > html.indexOf(second.name));
+  assert.doesNotMatch(html, /보이면 안 되는 대사/);
+  assert.match(html, /조사를 마쳤습니다/);
+});
+
+test("면담한 주민이 없거나 불러오지 못하면 안내와 다시 불러오기를 보인다", () => {
+  const none = endingReactions(fresh(), { phase: "ready", items: [] });
+  assert.match(none, /면담한 주민이 없어/);
+  assert.match(none, /조사를 마쳤습니다/);
+  const failed = endingReactions(fresh(), { phase: "failed" });
+  assert.match(failed, /role="alert"/);
+  assert.match(failed, /판정 결과는 그대로/);
+  assert.match(failed, /data-cmd="reactions"/);
 });

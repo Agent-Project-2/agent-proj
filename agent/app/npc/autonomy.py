@@ -49,6 +49,7 @@ class DecisionInputs:
     disclosure_risk: int = 0
     shares: tuple[Record, ...] = ()
     actions: tuple[Record, ...] = ()
+    statement_candidates: tuple[Record, ...] | None = None
 
 
 type Projection = Callable[[NpcPrincipal, Record, Record | None], DecisionInputs | None]
@@ -71,6 +72,7 @@ class NpcRuntime:
         related: Callable[[Record], Sequence[str]],
         effects: EventEffects,
         limits: Limits = Limits(),
+        session_active: Callable[[str], bool] | None = None,
     ):
         self._case_version, self._store, self._contracts = case_version, store, contracts
         self._model, self._limits = model, limits
@@ -80,6 +82,7 @@ class NpcRuntime:
             related,
             effects,
         )
+        self._session_active = session_active
         self._active: str | None = None
         self._generation = 0
         self._lock = asyncio.Lock()
@@ -128,7 +131,9 @@ class NpcRuntime:
         )
 
     def _current(self, session: str, generation: int) -> bool:
-        return (self._active, self._generation) == (session, generation)
+        return (self._active, self._generation) == (session, generation) and (
+            self._session_active is None or self._session_active(session)
+        )
 
     def _apply_page(self, session: str, checkpoint: Record, page: Record):
         self._contracts.validate("game", "EventCursorPage", page)
@@ -312,6 +317,7 @@ class NpcRuntime:
                 context = state.context(
                     principal,
                     inputs.interview,
+                    statement_candidates=inputs.statement_candidates,
                     pressure=inputs.pressure,
                     disclosure_risk=inputs.disclosure_risk,
                 )
@@ -403,6 +409,7 @@ class NpcRuntime:
                 principal,
                 inputs.interview,
                 share_candidates=inputs.shares,
+                statement_candidates=inputs.statement_candidates,
                 pressure=inputs.pressure,
                 disclosure_risk=inputs.disclosure_risk,
             )
@@ -414,7 +421,14 @@ class NpcRuntime:
                 return {"status": "withheld", "reason": "session_changed"}
             self._log_judgment(principal, event, context, inputs, judgment)
             decision = judgment.value["decision"]
-            if judgment.action is not None and judgment.action in inputs.actions:
+
+            # Skills can attach a verified expression to a host-granted action.
+            def execution_args(action):
+                return {key: value for key, value in action.items() if key != "utterance"}
+
+            if judgment.action is not None and any(
+                execution_args(judgment.action) == execution_args(grant) for grant in inputs.actions
+            ):
                 tool, candidate = Tool.NPC_ACTION, {"action": judgment.action}
             elif (
                 decision["decision"] == "share"

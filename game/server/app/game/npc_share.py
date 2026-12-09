@@ -1,0 +1,234 @@
+"""NPC 정보 전달의 게임 측 호스트 함수(#82, TodoList 3-21).
+
+A의 `NpcTools`(agent/app/mcp/npc_tools.py)가 호출하는 `share_candidates`·`request_share`의 게임 측
+구현이다. 인계 문서(docs/npc-tools-handoff.md "B #82 서버 연결")의 순서를 따른다.
+
+- **후보.** 공유할 수 있는 발췌(fragment)는 서버가 정한다. 실제 발췌 데이터(E09 등)는 #73 합의 전이라
+  `FragmentSource`로 주입받고, 주입이 없으면 빈 목록이다. TODO(#73): 사건 원본의 발췌·권한으로 교체한다.
+- **요청 처리 순서(#61 1절).** 형식·허용 목록 → 세션 → 원인 이벤트 → 요청 기록(중복 판별) → 상태 전제
+  (`STALE_STATE`) → 조사 종료 → 신규 요청에만 `may_share()` → 서버 발췌 재확인 → 실행 조건 → 승인.
+  형식·세션·원인 오류는 요청 ID를 믿을 수 없어 기록하지 않는다. 그 뒤의 거절과 승인은 남겨 같은 ID에
+  같은 결과를 준다. 재시도는 `may_share()`를 다시 부르지 않는다.
+- **중복 키.** `(sessionId, NPC, requestId)`. NPC 행동 요청(`request_npc_action`)과 같은 NPC 주체의 요청
+  기록을 쓰고, 경로는 `tool:send_message`다. 같은 ID를 다른 도구에 쓰면 `REQUEST_CONFLICT`다.
+- **실행 조건.** 기본은 두 NPC가 지금 같은 장소에 있는지다(`same_location`). 승인된 NPC 이동
+  (`request_npc_action`의 `move`)을 반영한 위치로 본다. 원격 전달 허용 여부는 #82 댓글 1절에서 A와 정한다.
+- **승인 이벤트.** 계약 `GameEvent`(`information_shared`)로 서버 이벤트 기록에 남긴다. 수신 NPC만 볼 수
+  있고(`visibility`·`payload.visibility` 모두 수신자만), 조사관 공개 상태에는 나타나지 않으므로 공개
+  `stateVersion`은 올리지 않는다. 신뢰된 호스트는 수신 NPC로 `event_page`를 읽어 A의
+  `apply_approved_share`에 넘긴다.
+"""
+
+import copy
+import json
+from collections.abc import Callable, Sequence
+from typing import Any, TypedDict
+
+from app.game.session import CASE_CLOSED_MESSAGE, GameSession, error, is_id
+
+SEND_MESSAGE_OPERATION = "tool:send_message"
+SOURCE_TYPES = frozenset({"evidence", "statement", "memory", "case_record", "event"})
+MAX_SHARE_SUMMARY_LENGTH = 600
+SHARE_MESSAGES = {
+    "FORBIDDEN": "전달할 수 있는 정보가 아닙니다.",
+    "NOT_HERE": "상대 주민과 같은 장소에 있어야 전달할 수 있습니다.",
+    "UNAVAILABLE": CASE_CLOSED_MESSAGE,
+}
+
+
+class ShareFragment(TypedDict):
+    """서버가 허용한 전달 후보와 실제 발췌 문장. 후보(`candidate`)만 NPC에게 보인다."""
+
+    candidate: dict[str, Any]
+    summary: str
+
+
+# (세션, 발신 NPC, 원인 이벤트 ID) → 허용된 발췌. TODO(#73): 사건 원본 발췌로 교체.
+type FragmentSource = Callable[[GameSession, str, str], Sequence[ShareFragment]]
+# (세션, 발신 NPC, 수신 NPC) → 지금 전달할 수 있는지.
+type Reachable = Callable[[GameSession, str, str], bool]
+type MayShare = Callable[[], bool]
+
+
+def no_fragments(session: GameSession, sender_npc_id: str, cause_id: str) -> list[ShareFragment]:
+    return []
+
+
+def same_location(session: GameSession, sender_npc_id: str, recipient_npc_id: str) -> bool:
+    """두 NPC가 지금 같은 장소에 있는지. 규칙 일정과 승인된 이동만 보며 LLM을 호출하지 않는다."""
+    return session.npc_location(sender_npc_id) == session.npc_location(recipient_npc_id)
+
+
+def share_candidates(
+    session: GameSession,
+    sender_npc_id: str,
+    cause_id: str,
+    fragments: FragmentSource = no_fragments,
+) -> list[dict[str, Any]]:
+    """인증된 발신 NPC·세션·원인 이벤트에 허용된 `ShareCandidate` 목록. 발췌 문장은 넣지 않는다."""
+    if session.case.resident(sender_npc_id) is None or not _visible(
+        session, sender_npc_id, cause_id
+    ):
+        return []
+    return [
+        copy.deepcopy(item["candidate"]) for item in fragments(session, sender_npc_id, cause_id)
+    ]
+
+
+def request_share(
+    session: GameSession,
+    sender_npc_id: str,
+    arguments: Any,
+    may_share: MayShare,
+    *,
+    fragments: FragmentSource = no_fragments,
+    reachable: Reachable = same_location,
+) -> dict[str, Any]:
+    """계약 `send_message` 인자를 검증해 한 번만 반영하고 `WriteReceipt`를 돌려준다.
+
+    `may_share()`의 예외는 그대로 전달한다. 이때 요청 기록과 이벤트는 남지 않는다.
+    """
+    request_id = arguments.get("requestId") if isinstance(arguments, dict) else None
+    normalized = _normalize(session, sender_npc_id, arguments)
+    if normalized is None:
+        return _rejected(request_id if is_id(request_id) else "invalid", "INVALID_REQUEST")
+    if normalized["sessionId"] != session.session_id:
+        return _rejected(request_id, "SESSION_MISMATCH")
+    cause_id = normalized["causationEventId"]
+    if not _visible(session, sender_npc_id, cause_id):
+        return _rejected(request_id, "INVALID_REQUEST")
+
+    key = json.dumps(["send_message", normalized], ensure_ascii=False, sort_keys=True)
+    receipts = session._receipts(sender_npc_id)
+    prior = receipts.get(request_id)
+    if prior is not None:
+        if session._replay_conflicts(prior, SEND_MESSAGE_OPERATION, key):
+            return _rejected(request_id, "REQUEST_CONFLICT")
+        return {**copy.deepcopy(prior["result"]), "replayed": True}
+
+    candidate = normalized["candidate"]
+    expected = normalized.get("expectedStateVersion")
+    matched = None
+    if expected is not None and expected != session.state_version:
+        result = _rejected(request_id, "STALE_STATE")
+    elif session.verdict is not None:
+        result = _rejected(request_id, "UNAVAILABLE")
+    elif not may_share():
+        result = _rejected(request_id, "FORBIDDEN")
+    elif (matched := _match(fragments(session, sender_npc_id, cause_id), candidate)) is None:
+        # A의 판단과 별개로 서버가 실제 발췌와 수신 권한을 다시 확인한다.
+        result = _rejected(request_id, "FORBIDDEN")
+    elif not reachable(session, sender_npc_id, candidate["recipientNpcId"]):
+        result = _rejected(request_id, "NOT_HERE")
+    else:
+        event = _record_share(session, sender_npc_id, normalized, matched)
+        result = {
+            "status": "accepted",
+            "requestId": request_id,
+            "eventId": event["eventId"],
+            "replayed": False,
+        }
+    receipts[request_id] = {
+        "operation": SEND_MESSAGE_OPERATION,
+        "key": key,
+        "result": copy.deepcopy(result),
+    }
+    return result
+
+
+# ---------- 내부 ----------
+
+
+def _visible(session: GameSession, npc_id: str, event_id: Any) -> bool:
+    return is_id(event_id) and event_id in session._visible_event_ids(npc_id)
+
+
+def _normalize(session: GameSession, sender_npc_id: str, arguments: Any) -> dict[str, Any] | None:
+    """계약 send_message 인자의 형식과 허용 목록(사건의 주민)을 확인한다. 잘못되면 None."""
+    allowed = {"sessionId", "requestId", "expectedStateVersion", "causationEventId", "candidate"}
+    if (
+        not isinstance(arguments, dict)
+        or not allowed - {"expectedStateVersion"} <= set(arguments) <= allowed
+    ):
+        return None
+    expected = arguments.get("expectedStateVersion")
+    candidate = arguments["candidate"]
+    if (
+        not all(is_id(arguments[field]) for field in ("sessionId", "requestId", "causationEventId"))
+        or not (
+            "expectedStateVersion" not in arguments
+            or (isinstance(expected, int) and not isinstance(expected, bool) and expected >= 0)
+        )
+        or not isinstance(candidate, dict)
+        or set(candidate) != {"recipientNpcId", "fragmentId", "sourceRef"}
+        or not is_id(candidate["recipientNpcId"])
+        or not is_id(candidate["fragmentId"])
+    ):
+        return None
+    source = candidate["sourceRef"]
+    if (
+        not isinstance(source, dict)
+        or set(source) != {"type", "id"}
+        or source["type"] not in SOURCE_TYPES
+        or not is_id(source["id"])
+    ):
+        return None
+    recipient = candidate["recipientNpcId"]
+    if (
+        session.case.resident(sender_npc_id) is None
+        or session.case.resident(recipient) is None
+        or recipient == sender_npc_id
+    ):
+        return None
+    return copy.deepcopy(arguments)
+
+
+def _match(fragments: Sequence[ShareFragment], candidate: dict[str, Any]) -> ShareFragment | None:
+    for item in fragments:
+        summary = item["summary"]
+        if (
+            item["candidate"] == candidate
+            and isinstance(summary, str)
+            and summary.strip()
+            and len(summary) <= MAX_SHARE_SUMMARY_LENGTH
+        ):
+            return item
+    return None
+
+
+def _record_share(
+    session: GameSession,
+    sender_npc_id: str,
+    arguments: dict[str, Any],
+    fragment: ShareFragment,
+) -> dict[str, Any]:
+    candidate = arguments["candidate"]
+    recipient = candidate["recipientNpcId"]
+    visibility = {"kind": "npc", "npcIds": [recipient]}
+    return copy.deepcopy(
+        session._emit(
+            "information_shared",
+            {
+                "senderNpcId": sender_npc_id,
+                "recipientNpcId": recipient,
+                "fragmentId": candidate["fragmentId"],
+                "originSourceRef": dict(candidate["sourceRef"]),
+                "visibility": visibility,
+                "summary": fragment["summary"],
+            },
+            arguments["requestId"],
+            visibility=visibility,
+            summary=fragment["summary"],
+            actor_id=sender_npc_id,
+            causation_event_id=arguments["causationEventId"],
+            location_id=session.npc_location(sender_npc_id),
+        )
+    )
+
+
+def _rejected(request_id: Any, code: str) -> dict[str, Any]:
+    return {
+        "status": "rejected",
+        "requestId": request_id,
+        "error": error(code, SHARE_MESSAGES.get(code)),
+    }

@@ -1,6 +1,8 @@
 """#5 게임 MCP 도구의 계약 Mock(TodoList 1-19).
 
-MCP 전송 없이 같은 프로세스에서 계약 `mcp#/$defs/Call`을 받아 `Result`를 돌려준다.
+MCP 전송 없이 같은 프로세스에서 계약 `mcp#/$defs/Call`을 받아 `VersionedResult` 봉투
+`{contractVersion, name, outcome}`을 돌려준다(#78 확정 계약). MCP 서버는 이 봉투를 그대로
+`structuredContent`에 싣는다.
 실제 게임 세션(GameSession)의 규칙을 그대로 쓰며, 실제 MCP 서버 등록·전송은 #12·#14 범위다.
 
 - 호출 주체(Principal)는 도구 인자가 아니라 인증된 전송 문맥에서 정한다.
@@ -14,13 +16,15 @@ MCP 전송 없이 같은 프로세스에서 계약 `mcp#/$defs/Call`을 받아 `
   `unconfirmed`를 받은 호출 측은 자동 재전송이나 새 ID 제출 없이 같은 ID로 결과를 계속 확인한다
   (#78 확정 계약, `shared/contracts/npc/confirmed-contract.md`).
 - 수첩 도구(#6)는 조사관 전용이다. NPC의 수첩 접근은 계약에 없다.
+- `request_npc_action`(#82 TodoList 3-23)은 NPC 전용이다. 인자 검증·실행은 `GameSession.request_npc_action`이
+  맡고 결과는 `WriteReceipt`다. 지금은 이동만 실행하고 나머지 행동은 `UNAVAILABLE`로 거절한다.
 """
 
 from dataclasses import dataclass
 from typing import Any
 
-from app.game.schedule import placement_at
 from app.game.session import (
+    CONTRACT_VERSION,
     ERROR_MESSAGES,
     INVESTIGATOR,
     GameSession,
@@ -37,20 +41,20 @@ TOOL_ARGUMENTS = {
     "get_action_result": ({"sessionId", "requestId"}, set()),
 }
 TOOL_OPERATION_PREFIX = "tool:"
-# 인자 검증을 GameSession.add_record가 맡는 도구. 기록 본문은 ID가 아닌 값을 담는다.
-SESSION_VALIDATED_TOOLS = frozenset({"add_investigation_record"})
+# 인자 검증을 GameSession이 맡는 도구. 기록 본문·행동 객체는 ID가 아닌 값을 담는다.
+SESSION_VALIDATED_TOOLS = frozenset({"add_investigation_record", "request_npc_action"})
 # 공통 계약에 있지만 이 Mock이 다루지 않는 도구. NPC 도구(#14)·NPC 행동 요청(#16) 범위다.
 OTHER_CONTRACT_TOOLS = frozenset(
     {
         "get_npc_memory",
         "get_relationship",
         "send_message",
-        "request_npc_action",
     }
 )
 INVESTIGATOR_ONLY = frozenset(
     {"present_evidence", "get_investigation_records", "add_investigation_record"}
 )
+NPC_ONLY = frozenset({"request_npc_action"})
 TOOL_ERROR_MESSAGES = {
     **ERROR_MESSAGES,
     "FORBIDDEN": "이 도구를 사용할 권한이 없습니다.",
@@ -95,8 +99,7 @@ def _arguments(name: str, call: Any) -> dict[str, str]:
 
 def _world_state(session: GameSession, principal: Principal) -> dict[str, Any]:
     if principal.role == "npc":
-        npc = session.case.resident(principal.npc_id)
-        location_id = placement_at(npc, session.game_minute).location_id
+        location_id = session.npc_location(str(principal.npc_id))
     else:
         location_id = session.location_id
     placements = session.resident_placements()
@@ -162,13 +165,13 @@ def call_game_tool(
     call: Any,
     responder: Responder | None = None,
 ) -> dict[str, Any]:
-    """계약 Call 하나를 처리해 계약 Result를 돌려준다. 예외를 밖으로 던지지 않는다."""
+    """계약 Call 하나를 처리해 계약 VersionedResult를 돌려준다. 예외를 밖으로 던지지 않는다."""
     name = call.get("name") if isinstance(call, dict) else None
     if not isinstance(name, str) or name not in TOOL_ARGUMENTS.keys() | SESSION_VALIDATED_TOOLS:
         if isinstance(name, str) and name in OTHER_CONTRACT_TOOLS:
-            return _tool_error(name, "FORBIDDEN")
+            return tool_error(name, "FORBIDDEN")
         # 계약에 없는 이름은 계약 Result로 표현할 수 없다. MCP 서버의 도구 목록 단계에서 막힌다.
-        return _tool_error(str(name), "INVALID_REQUEST")
+        return tool_error(str(name), "INVALID_REQUEST")
     try:
         if principal.role == "npc":
             if session.case.resident(principal.npc_id or "") is None:
@@ -177,14 +180,21 @@ def call_game_tool(
             raise ToolCallError("FORBIDDEN")
         if name in INVESTIGATOR_ONLY and principal.role != "investigator":
             raise ToolCallError("FORBIDDEN")
-        if name == "add_investigation_record":
+        if name in NPC_ONLY and principal.role != "npc":
+            raise ToolCallError("FORBIDDEN")
+        if name in SESSION_VALIDATED_TOOLS:
             if set(call) != {"name", "arguments"}:
                 raise ToolCallError("INVALID_REQUEST")
             try:
-                value = session.add_record(call["arguments"], operation=f"tool:{name}")
+                if name == "add_investigation_record":
+                    value = session.add_record(call["arguments"], operation=f"tool:{name}")
+                else:
+                    value = session.request_npc_action(
+                        str(principal.npc_id), call["arguments"], operation=f"tool:{name}"
+                    )
             except RecordRequestError as exc:
                 raise ToolCallError(exc.code) from exc
-            return {"name": name, "outcome": {"kind": "ok", "value": value}}
+            return _ok(name, value)
         arguments = _arguments(name, call)
         if arguments["sessionId"] != session.session_id:
             raise ToolCallError("SESSION_MISMATCH")
@@ -209,12 +219,22 @@ def call_game_tool(
             }
             value = session.act(request, responder, operation=f"tool:{name}")
     except ToolCallError as exc:
-        return _tool_error(name, exc.code)
-    return {"name": name, "outcome": {"kind": "ok", "value": value}}
+        return tool_error(name, exc.code)
+    return _ok(name, value)
 
 
-def _tool_error(name: str, code: str) -> dict[str, Any]:
+def _ok(name: str, value: dict[str, Any]) -> dict[str, Any]:
     return {
+        "contractVersion": CONTRACT_VERSION,
+        "name": name,
+        "outcome": {"kind": "ok", "value": value},
+    }
+
+
+def tool_error(name: str, code: str) -> dict[str, Any]:
+    """도구 오류 봉투. MCP 서버의 전송 단계 거절(토큰·세션 확인)도 같은 형식을 쓴다."""
+    return {
+        "contractVersion": CONTRACT_VERSION,
         "name": name,
         "outcome": {"kind": "error", "error": {"code": code, "message": TOOL_ERROR_MESSAGES[code]}},
     }

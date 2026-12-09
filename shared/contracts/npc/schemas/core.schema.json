@@ -169,6 +169,12 @@
           "additionalProperties": false
         }
       ]
+    },
+    "StatementUtterance": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "\\S"
     }
   }
 }

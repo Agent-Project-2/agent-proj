@@ -11,6 +11,7 @@ import {
   interview,
   newlyOpened,
   notebook,
+  person,
   sceneArt,
   startView,
   when,
@@ -199,4 +200,35 @@ test("수사 목표는 서버 면담 기록의 제시 증거로 진행한다", (
   const npc = state.residents.find((n) => n.id === "taeseok");
   state.locationId = npc.locationId;
   assert.match(interview(state, ui({ npcId: "taeseok" })), /제시한 증거의 사건 시각 · 전날 19:00/);
+});
+
+test("주민 그림은 화면별로 초상화·서 있는 그림을 쓰고, 실패하면 도형으로 돌아간다", () => {
+  const npc = { id: "haewon", portrait: "haewon", name: "윤해원" };
+  assert.match(person(npc), /characters\/portraits\/haewon\.png/u);
+  assert.match(person(npc, "large"), /class="person art large"/u);
+  assert.match(person(npc, "sprite"), /characters\/sprites\/haewon\/south\.png/u);
+  // 그림을 못 불러오면 art 표시를 지워 기존 도형(::before·::after·i)을 다시 보인다.
+  assert.match(
+    person(npc),
+    /onerror="this\.parentElement\.classList\.remove\('art'\);this\.remove\(\)"/u,
+  );
+  // 장식 그림이라 보조 기술에는 이름을 따로 읽힌다.
+  assert.match(person(npc), /aria-hidden="true"/u);
+  assert.match(person(npc), /alt=""/u);
+  // 그림 파일 이름은 공개 상태의 portrait 값을 이스케이프해 쓴다.
+  assert.doesNotMatch(person({ id: "x", portrait: '"><script>' }), /<script>/u);
+});
+
+test("현장·지도·면담 화면이 계약 예시의 주민 그림을 연결한다", () => {
+  const state = fresh();
+  const map = fieldView(state, ui({ selected: state.locationId }));
+  const scene = fieldView(state, ui({ page: "scene", selected: state.locationId }));
+  for (const npc of state.residents) {
+    assert.match(map, new RegExp(`sprites/${npc.portrait}/south\\.png`, "u"));
+    assert.match(map, new RegExp(`portraits/${npc.portrait}\\.png`, "u"));
+  }
+  assert.match(scene, /class="resident-pin standing"/u);
+  const npc = state.residents[0];
+  const sheet = interview(state, ui({ npcId: npc.id }));
+  assert.match(sheet, new RegExp(`portraits/${npc.portrait}\\.png`, "u"));
 });

@@ -45,8 +45,15 @@ export function art(name, className = "") {
   return `<span aria-hidden="true" class="specimen ${esc(className)} shape-${esc(evidenceShapes[name] ?? name)}"></span>`;
 }
 
-function person(npc, large = false) {
-  return `<span aria-hidden="true" class="person ${large ? "large" : ""}" data-person="${esc(npc.id)}"><i></i></span>`;
+const CHARACTER_ROOT = "assets/case-01/characters";
+
+// PR #66 주민 그림. 면담 창·주민 목록은 초상화(portraits), 현장·지도 표시는 정면 서 있는 모습(sprites/south).
+// 그림을 불러오지 못하면 그림만 지우고 기존 도형(.person의 색·윤곽)을 그대로 보여 준다.
+export function person(npc, look = "portrait") {
+  const name = esc(npc.portrait ?? npc.id);
+  const file = look === "sprite" ? `sprites/${name}/south` : `portraits/${name}`;
+  const size = look === "large" ? "large" : look === "sprite" ? "sprite" : "";
+  return `<span aria-hidden="true" class="person art ${size}" data-person="${esc(npc.id)}"><i></i><img src="${CHARACTER_ROOT}/${file}.png" alt="" onerror="this.parentElement.classList.remove('art');this.remove()"></span>`;
 }
 
 export function dialogHead(title, kicker = "") {
@@ -108,8 +115,9 @@ function objectPin(object) {
   return `<button class="hotspot ${object.inspected ? "seen" : ""}" style="--x:${object.x}%;--y:${object.y}%" data-cmd="inspect" data-id="${esc(object.id)}"><span class="object-shape" aria-hidden="true"></span><span>${object.inspected ? "✓ " : ""}${esc(object.label)}</span></button>`;
 }
 
-function residentPin(npc, x, y) {
-  return `<button class="resident-pin" data-cmd="interview" data-id="${esc(npc.id)}" style="--x:${x}%;--y:${y}%" aria-label="${esc(npc.name + " 면담")}">${person(npc)}<span>${esc(npc.name)}</span></button>`;
+// 현장(standing)에서는 서 있는 그림 아래에 이름을 두고, 지도에서는 작은 그림 옆에 이름을 둔다.
+function residentPin(npc, x, y, standing = false) {
+  return `<button class="resident-pin ${standing ? "standing" : ""}" data-cmd="interview" data-id="${esc(npc.id)}" style="--x:${x}%;--y:${y}%" aria-label="${esc(npc.name + " 면담")}">${person(npc, "sprite")}<span>${esc(npc.name)}</span></button>`;
 }
 
 function fieldPanel(state, ui) {
@@ -120,7 +128,7 @@ function fieldPanel(state, ui) {
   const residents = state.residents.filter((n) => n.locationId === place.id);
   const pins = inside
     ? place.objects.map(objectPin).join("") +
-      residents.map((npc, i) => residentPin(npc, 45 + i * 8, 82)).join("")
+      residents.map((npc, i) => residentPin(npc, 45 + i * 8, 78, true)).join("")
     : state.places.map((p) => pin(p, state, p.id === place.id)).join("") +
       state.residents
         .map((n) => {
@@ -241,7 +249,7 @@ export function interview(state, ui, notes = "", noteRefs = []) {
     ? `<label for="evidence-select">확보한 증거</label><select id="evidence-select" name="evidence" required>${state.evidence.map((e) => `<option value="${esc(e.id)}" ${e.id === ui.selectedEvidenceId ? "selected" : ""}>${esc(e.id)} · ${esc(e.title)}</option>`).join("")}</select>${shown ? `<p class="evidence-hint" id="evidence-hint">출처 · ${esc(shown.source)} · 사건 시각 · ${esc(shown.eventTime)}</p>` : ""}`
     : `<label for="speech-input">${esc(motives[ui.intent])} 내용</label><input id="speech-input" name="text" maxlength="240" required autocomplete="off" value="${esc(ui.draft)}">`;
   return `${dialogHead("주민 면담", current(state).name)}
-    <div class="interview-profile">${person(npc, true)}<div><small>${esc(npc.occupation)}</small><h3>${esc(npc.name)}</h3><p>${esc(npc.attitude)}</p></div></div>
+    <div class="interview-profile">${person(npc, "large")}<div><small>${esc(npc.occupation)}</small><h3>${esc(npc.name)}</h3><p>${esc(npc.attitude)}</p></div></div>
     <section id="transcript" tabindex="0" aria-label="이전 대화">${turns.map((t) => interviewRecord(state, npc, t, true, noteRefs)).join("") || '<p class="empty">이 주민과의 첫 면담입니다.</p>'}</section>${notes}
     <form id="interview-form"><div class="tabs">${tabs}</div><div class="compose">${field}<button class="gold" type="submit">${evidenceMode ? "제시" : "전송"}</button></div></form>
     <footer class="dialog-actions">${button("end", "면담 종료")}</footer>`;

@@ -13,7 +13,11 @@ import {
 } from "./features/investigation/view.js";
 
 import { attachPan } from "./features/investigation/edge-pan.js";
-import { createPendingRequests, outcomeOf } from "./features/investigation/requests.js";
+import {
+  createPendingRequests,
+  outcomeOf,
+  replyDisplayOf,
+} from "./features/investigation/requests.js";
 import { drawLayout } from "./features/investigation/layout.js";
 import {
   RECORD_KINDS,
@@ -44,9 +48,17 @@ const ui = {
   modal: null,
 };
 // 수첩 기록(#6 /api/notebook)과 최종 보고(#15 /api/deduction). null은 아직 불러오지 않음.
+// report.reactions는 판정 뒤 주민 마지막 대사(#84): null(요청 전), {phase: "loading"|"failed"|"ready"}.
 let records = null;
 let recordDraft = { kind: "contradiction", refs: [], summary: "" };
-let report = { options: null, verdict: null, ending: null, draft: {} };
+const emptyReport = () => ({
+  options: null,
+  verdict: null,
+  ending: null,
+  reactions: null,
+  draft: {},
+});
+let report = emptyReport();
 let state;
 let busy = false;
 let repeat = null;
@@ -175,7 +187,7 @@ async function start(fresh = false, page = "map") {
     if (!response.ok) throw new Error("load");
     state = await response.json();
     records = null;
-    report = { options: null, verdict: null, ending: null, draft: {} };
+    report = emptyReport();
     recordDraft = { kind: "contradiction", refs: [], summary: "" };
     Object.assign(ui, {
       page,
@@ -237,7 +249,10 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
     pendingActions.settle(action, requestId);
     const { state: updated, result } = body;
     if (updated) state = updated;
-    if (result.status === "accepted") {
+    if (result.status === "accepted" && replyDisplayOf(result) === "notice") {
+      // 장애 안내는 면담 기록이 아니다. 상태가 바뀌지 않았으므로 성공 처리를 하지 않는다.
+      notice("주민이 대답하지 못했습니다", result.message);
+    } else if (result.status === "accepted") {
       onSuccess(result);
       say(result.message);
     } else if (outcome === "not_applied") {
@@ -279,11 +294,37 @@ async function loadReport() {
   try {
     const data = await getJson("/api/deduction");
     Object.assign(report, { options: data.claims, verdict: data.verdict, ending: data.ending });
+    if (data.reactions) report.reactions = { phase: "ready", items: data.reactions };
+    else if (data.verdict && report.reactions?.phase !== "loading") loadReactions();
   } catch {
     ui.page = "notes";
     notice("최종 보고 양식을 불러오지 못했습니다.", "연결을 확인하고 다시 시도해 주세요.");
   }
   render();
+}
+// 확정 판정 뒤 마지막 대사를 받는다. 서버가 판정마다 한 번 정해 저장하므로 다시 요청해도 같은 대사다.
+// 실패해도 판정·종료 흐름은 그대로 쓸 수 있다. 응답 전에 새 조사를 시작했으면 결과를 버린다.
+async function loadReactions() {
+  const target = report;
+  if (!target.verdict) return;
+  target.reactions = { phase: "loading" };
+  try {
+    const response = await fetch("/api/deduction/reactions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: state.sessionId }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) throw new Error("reactions");
+    const data = await response.json();
+    if (data.verdictId !== target.verdict.verdictId) throw new Error("verdict");
+    target.verdict = { ...target.verdict, reactionStatus: data.reactionStatus };
+    target.reactions = { phase: "ready", items: data.reactions };
+    say("주민들의 마지막 한마디가 도착했습니다.");
+  } catch {
+    target.reactions = { phase: "failed" };
+  }
+  if (report === target) render();
 }
 async function saveRecord(draft) {
   if (busy) return;
@@ -393,6 +434,7 @@ const handlers = {
         report.verdict = r.verdict;
         report.ending = { title: r.title, text: r.message };
         ui.page = "report";
+        loadReactions();
       },
     );
   },
@@ -465,6 +507,10 @@ const handlers = {
     const retry = repeat;
     repeat = null;
     retry?.();
+  },
+  reactions: () => {
+    loadReactions();
+    render();
   },
   restart: () => {
     ui.modal = "restart";

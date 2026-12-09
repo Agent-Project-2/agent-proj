@@ -610,6 +610,26 @@
       "required": ["id", "kind", "summary", "basisRefs", "gameMinute"],
       "additionalProperties": false
     },
+    "E09FragmentId": {
+      "enum": ["e09-protection", "e09-identity"]
+    },
+    "E09FragmentBasis": {
+      "description": "Fragment-level evidence basis for CASE 01 host validation. The existing game wire format is coordinated separately.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "evidence"
+        },
+        "id": {
+          "const": "E09"
+        },
+        "fragmentId": {
+          "$ref": "#/$defs/E09FragmentId"
+        }
+      },
+      "required": ["type", "id", "fragmentId"],
+      "additionalProperties": false
+    },
     "EvidenceRecord": {
       "type": "object",
       "properties": {
@@ -651,22 +671,7 @@
           "pattern": "\\S"
         },
         "basisRefs": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "type": {
-                "enum": ["evidence", "statement"]
-              },
-              "id": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
-              }
-            },
-            "required": ["type", "id"],
-            "additionalProperties": false
-          },
-          "uniqueItems": true
+          "$ref": "#/$defs/StatementBasisRefs"
         },
         "visibility": {
           "$ref": "https://github.com/Agent-Project-2/agent-proj/contracts/npc/core.schema.json#/$defs/Visibility"
@@ -685,6 +690,9 @@
               "type": "null"
             }
           ]
+        },
+        "utterance": {
+          "$ref": "./core.schema.json#/$defs/StatementUtterance"
         }
       },
       "required": [
@@ -1744,6 +1752,97 @@
       },
       "required": ["eventId", "type", "gameMinute", "locationId", "sourceId", "text"],
       "additionalProperties": false
+    },
+    "StatementCandidate": {
+      "type": "object",
+      "properties": {
+        "candidateId": {
+          "$ref": "./core.schema.json#/$defs/Id"
+        },
+        "speakerNpcId": {
+          "$ref": "./core.schema.json#/$defs/Id"
+        },
+        "canonicalText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "basisRefs": {
+          "$ref": "#/$defs/StatementBasisRefs"
+        },
+        "requires": {
+          "type": "object",
+          "properties": {
+            "evidenceIds": {
+              "type": "array",
+              "items": {
+                "$ref": "./core.schema.json#/$defs/Id"
+              },
+              "uniqueItems": true
+            },
+            "statementCandidateIds": {
+              "type": "array",
+              "items": {
+                "$ref": "./core.schema.json#/$defs/Id"
+              },
+              "uniqueItems": true
+            },
+            "observedEventTypes": {
+              "type": "array",
+              "items": {
+                "$ref": "./core.schema.json#/$defs/Id"
+              },
+              "uniqueItems": true
+            }
+          },
+          "additionalProperties": false
+        },
+        "corrects": {
+          "oneOf": [
+            {
+              "$ref": "./core.schema.json#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "topicRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "./core.schema.json#/$defs/SourceRef"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "candidateId",
+        "speakerNpcId",
+        "canonicalText",
+        "basisRefs",
+        "requires",
+        "corrects"
+      ],
+      "additionalProperties": false
+    },
+    "StatementBasisRefs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": ["evidence", "statement"]
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+          }
+        },
+        "required": ["type", "id"],
+        "additionalProperties": false
+      },
+      "uniqueItems": true
     }
   }
 }
