@@ -13,8 +13,8 @@
 - NPC 주요 행동 요청(`request_npc_action`, #82 TodoList 3-23)은 인증된 NPC 주체로만 받는다. 지금은 이동
   (`move`)만 실행한다. 승인한 이동은 일정 위에 덮어쓰는 위치(`npcLocations`)로 남아 다음 이동 요청까지
   유지되고, 게임 시각은 바꾸지 않는다. 공식 진술·정정(`publish_statement`·`correct_statement`)은 아래
-  공식 진술 규칙으로 승인한다. 자료 제공·면담 요청(`offer_evidence`·`request_meeting`)은 #16 자발적 제공
-  경로와 함께 열며 그전에는 `UNAVAILABLE`로 거절해 요청 기록에 남긴다.
+  공식 진술 규칙으로 승인한다. 자료 제공(`offer_evidence`)은 아래 자발적 제공 규칙으로 승인한다. 면담 요청
+  (`request_meeting`)은 아직 열지 않아 `UNAVAILABLE`로 거절해 요청 기록에 남긴다.
 - 면담 응답은 주입된 responder(#10·#16 A 담당)가 만든다. 응답기는 계약 `InterviewContext`를 받아
   `InterviewResponse`(#16 합의)를 돌려준다. 화면 확인용 Mock처럼 문자열만 돌려주면 일반 답변으로 본다.
   없거나 실패하거나 형식·식별자가 맞지 않으면 상태를 바꾸지 않고 `RESPONSE_UNAVAILABLE`을 돌려준다.
@@ -28,6 +28,9 @@
   다시 확인한다. 승인하면 `StatementRecord.text`에 기준 문구, 검증된 표현이 있으면 `utterance`를 담고
   `statement_published` 서버 이벤트를 남긴다. 표현의 의미는 판정하지 않는다(A 응답 검증 몫).
   정정은 원 기록을 지우지 않고 `correctsStatementId`로 잇는다.
+- 자발적 자료 제공(`offer_evidence`, #16 합의)은 서버가 사실 조건만 본다. 사건 데이터의 제공 가능 주민
+  (`voluntaryHolders`)이고, 조사관이 아직 확보하지 않았으며(아니면 `UNAVAILABLE`), 조사관과 같은 장소일 때
+  (아니면 `NOT_HERE`) 획득 방식 `voluntary_disclosure`로 조사관이 확보한다. 줄지 말지는 A의 NPC 판단이다.
 - 수첩(#6)은 확보한 증거·공개 진술과 플레이어가 남긴 추론·연결·모순 기록을 계약
   `NotebookRecord`로 돌려준다. 플레이어 기록은 소유한 근거만 참조할 수 있다.
 - 최종 추리(#15)는 세션마다 한 번 판정한다. 판정은 deduction 모듈의 고정 규칙으로만 정한다.
@@ -152,7 +155,11 @@ NPC_ACTION_TYPES = {
 # 생략할 수 있는 NPC 행동 필드. 공식 진술의 실제 표현(#129 계약 `StatementUtterance`, 1~500자)이다.
 NPC_ACTION_OPTIONAL = {"publish_statement": {"utterance"}, "correct_statement": {"utterance"}}
 # 이 서버가 지금 실행하는 NPC 행동. 나머지는 계약에는 있지만 아직 열지 않았다(모듈 설명 참고).
-SUPPORTED_NPC_ACTIONS = frozenset({"move", "publish_statement", "correct_statement"})
+SUPPORTED_NPC_ACTIONS = frozenset(
+    {"move", "publish_statement", "correct_statement", "offer_evidence"}
+)
+OFFER_UNAVAILABLE_MESSAGE = "지금 이 자료를 건넬 수 없습니다."
+OFFER_NOT_HERE_MESSAGE = "조사관과 같은 장소에서만 자료를 건넬 수 있습니다."
 NPC_ACTION_PENDING_MESSAGE = "아직 이 행동을 처리할 수 없습니다."
 NPC_ALREADY_THERE_MESSAGE = "이미 그 장소에 있습니다."
 CASE_CLOSED_MESSAGE = "조사가 끝나 더 이상 행동을 반영하지 않습니다."
@@ -883,6 +890,11 @@ class GameSession:
                 "requestId": request_id,
                 **_rejected("UNAVAILABLE", NPC_ACTION_PENDING_MESSAGE),
             }
+        elif action["type"] == "offer_evidence":
+            result = {
+                "requestId": request_id,
+                **self._npc_offer(npc_id, action["evidenceId"], request_id, causation),
+            }
         elif action["type"] != "move":
             result = {
                 "requestId": request_id,
@@ -907,6 +919,54 @@ class GameSession:
             "result": copy.deepcopy(result),
         }
         return result
+
+    def _npc_offer(
+        self, npc_id: str, evidence_id: str, request_id: str, causation: str
+    ) -> dict[str, Any]:
+        """NPC의 자발적 자료 제공(#16 합의)을 사실 조건으로 검증해 조사관이 확보하게 한다.
+
+        사건에 없는 증거, 그 NPC가 건넬 수 없는 증거, 이미 확보한 증거는 모두 `UNAVAILABLE`이다. 증거의
+        존재를 드러내지 않도록 같은 메시지를 쓴다. 조사관과 다른 장소면 `NOT_HERE`다.
+        """
+        source = self.case.evidence.get(evidence_id)
+        if (
+            source is None
+            or npc_id not in source.get("voluntaryHolders", ())
+            or evidence_id in self._state["evidence"]
+        ):
+            return _rejected("UNAVAILABLE", OFFER_UNAVAILABLE_MESSAGE)
+        if self.npc_location(npc_id) != self.location_id:
+            return _rejected("NOT_HERE", OFFER_NOT_HERE_MESSAGE)
+        npc = self.case.resident(npc_id)
+        location_id = self.location_id
+        # 같은 장소의 다른 NPC에게는 어떤 자료인지 넘기지 않는다. 서버 이벤트는 제공한 NPC만 본다.
+        event = self._emit(
+            "npc_action_applied",
+            {"npcId": npc_id, "action": {"type": "offer_evidence", "evidenceId": evidence_id}},
+            request_id,
+            visibility={"kind": "npc", "npcIds": [npc_id]},
+            summary=f"{npc.name}{_particles(npc.name)['i']} 조사관에게 자료를 건넸다.",
+            actor_id=npc_id,
+            causation_event_id=causation,
+            location_id=location_id,
+        )
+        title = source["title"]
+        public = {
+            "eventId": event["eventId"],
+            "type": "npc_action_applied",
+            "gameMinute": self.game_minute,
+            "locationId": location_id,
+            "sourceId": npc_id,
+            "text": f"{npc.name} · 자료 제공 · {title} 확보",
+        }
+        self._state["events"].append(public)
+        self._acquire(evidence_id, public, "voluntary_disclosure", request_id=request_id)
+        self._state["stateVersion"] += 1
+        return {
+            "status": "accepted",
+            "eventId": event["eventId"],
+            "replayed": False,
+        }
 
     def _npc_statement(
         self, npc_id: str, action: Mapping[str, Any], request_id: str, causation: str

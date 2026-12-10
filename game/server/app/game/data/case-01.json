@@ -438,7 +438,8 @@
       "eventAt": {
         "kind": "label",
         "label": "20년 전 (인계 직후)"
-      }
+      },
+      "voluntaryHolders": ["haewon"]
     },
     "E09": {
       "title": "선우의 출생·보호 기록",
@@ -498,7 +499,8 @@
       "eventAt": {
         "kind": "label",
         "label": "20년 전 (공판)"
-      }
+      },
+      "voluntaryHolders": ["haewon"]
     }
   },
   "statementNote": "공식 진술 후보(#76·#73 합의). 문구·조건은 docs/game-design/cases/case-01/investigation.md '후보별 세부 초안'(A 작성, 공동 검토 대상)을 옮겼다. excludedBy는 B 서버 규칙으로, 이미 승인된 후보와 함께 성립할 수 없는 후보를 문맥에서 뺀다(만남 부인 ↔ 인정·행위 인정). 정정 후보의 원 진술 참조는 서버가 basisRefs에 붙인다.",
