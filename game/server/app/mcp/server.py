@@ -155,12 +155,23 @@ def create_server(
     case: CaseDefinition | None = None,
     responder: Responder | None = None,
     npc_tool_handler: NpcToolHandler | None = None,
+    *,
+    require_npc_tools: bool = False,
 ) -> Server:
+    """게임 MCP 서버를 만든다.
+
+    처리기 없이 띄우는 개발용 실행은 NPC 도구를 목록에 내지 않는다. 정상 게임 실행은
+    `require_npc_tools=True`로 띄워 NPC 도구 처리기가 없으면 서버를 만들지 않는다(#82 합의 7).
+    처리기가 있으면 필수 NPC 도구 세 개를 모두 등록하며, 계약에 정의가 빠졌으면
+    `npc_contract_tools`가 실패한다.
+    """
     case = case or load_case("case-01")
     tools = contract_tools()
     if npc_tool_handler is not None:
         tools += npc_contract_tools(str(CONTRACT_SCHEMA.parent))
     names = {tool.name for tool in tools}
+    if require_npc_tools and npc_tool_handler is None:
+        raise ValueError("정상 게임 실행에는 NPC 도구 처리기(npc_tool_handler)가 필요합니다.")
 
     async def list_tools(
         ctx: ServerRequestContext, params: types.PaginatedRequestParams | None

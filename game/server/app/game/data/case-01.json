@@ -445,7 +445,8 @@
       "eventAt": {
         "kind": "label",
         "label": "20년 전 (인계 직후)"
-      }
+      },
+      "voluntaryHolders": ["haewon"]
     },
     "E09": {
       "title": "보호기관 한정 회신",
@@ -519,11 +520,72 @@
       "eventAt": {
         "kind": "label",
         "label": "20년 전 (공판)"
-      }
+      },
+      "voluntaryHolders": ["haewon"]
     }
   },
+  "statementNote": "공식 진술 후보(#76·#73 합의). 문구·조건은 docs/game-design/cases/case-01/investigation.md '후보별 세부 초안'(A 작성, 공동 검토 대상)을 옮겼다. excludedBy는 B 서버 규칙으로, 이미 승인된 후보와 함께 성립할 수 없는 후보를 문맥에서 뺀다(만남 부인 ↔ 인정·행위 인정). 정정 후보의 원 진술 참조는 서버가 basisRefs에 붙인다.",
+  "statementCandidates": [
+    {
+      "candidateId": "taeseok-protection-motive",
+      "speakerNpcId": "taeseok",
+      "canonicalText": "강태석은 이선우를 보호하기 위해 자신이 상대를 숨지게 했다고 허위 자백했다.",
+      "basisRefs": [
+        {
+          "type": "evidence",
+          "id": "E01"
+        }
+      ],
+      "requires": {},
+      "corrects": null
+    },
+    {
+      "candidateId": "seonwoo-protection-conversation",
+      "speakerNpcId": "seonwoo",
+      "canonicalText": "이선우는 사건 당일 21시 대화에서 강태석이 이선우의 이름이 먼저 퍼지지 않게 하겠다고 말하는 것을 직접 들었다.",
+      "basisRefs": [],
+      "requires": {},
+      "corrects": null
+    },
+    {
+      "candidateId": "haewon-meeting-admission",
+      "speakerNpcId": "haewon",
+      "canonicalText": "윤해원은 그날 19시 30분 약속에 따라 구 사무소에서 상대를 만났다.",
+      "basisRefs": [],
+      "requires": {},
+      "corrects": null,
+      "excludedBy": ["haewon-meeting-denial", "haewon-meeting-correction"]
+    },
+    {
+      "candidateId": "haewon-push-and-fall",
+      "speakerNpcId": "haewon",
+      "canonicalText": "윤해원은 구 사무소에서 상대를 밀쳤고 그 밀침으로 상대가 넘어져 바닥에 부딪혔다.",
+      "basisRefs": [],
+      "requires": {},
+      "corrects": null
+    },
+    {
+      "candidateId": "haewon-meeting-denial",
+      "speakerNpcId": "haewon",
+      "canonicalText": "윤해원은 그날 19시 30분 구 사무소 약속에 가지 않았다고 주장했다.",
+      "basisRefs": [],
+      "requires": {},
+      "corrects": null,
+      "excludedBy": ["haewon-meeting-admission", "haewon-push-and-fall"]
+    },
+    {
+      "candidateId": "haewon-meeting-correction",
+      "speakerNpcId": "haewon",
+      "canonicalText": "윤해원은 앞서 부인한 19시 30분 약속에 실제로 갔고 구 사무소에서 상대를 만났다.",
+      "basisRefs": [],
+      "requires": {
+        "statementCandidateIds": ["haewon-meeting-denial"]
+      },
+      "corrects": "haewon-meeting-denial"
+    }
+  ],
   "deduction": {
-    "note": "CASE 01 판정 규칙 초안. 주장·정답 ID는 A의 deduction.json 예시, 근거 조합은 docs/game-design/cases/case-01/investigation.md '최종 추리와 기본 엔딩'을 따른다. 오답 선택지 문구는 B 초안이며 TodoList 1-9 공동 검토 대상이다.",
+    "note": "CASE 01 판정 규칙 초안. 주장·정답 ID는 A의 deduction.json 예시, 근거 조합은 docs/game-design/cases/case-01/investigation.md '최종 추리와 기본 엔딩'을 따른다. 오답 선택지 문구는 B 초안이며 TodoList 1-9 공동 검토 대상이다. 진술 조합(statement:<후보 ID>)은 investigation.md의 '진술 조합'을 따르며 승인된 공식 진술만 채점한다(#76·#73 합의).",
     "currentClaims": ["culprit", "method", "motive", "victim"],
     "badCulprit": "taeseok",
     "claims": [
@@ -550,7 +612,10 @@
           }
         ],
         "answer": "haewon",
-        "proofs": [["E11", "E12", "E05"]]
+        "proofs": [
+          ["E11", "E12", "E05"],
+          ["statement:haewon-push-and-fall", "E10", "E12", "E05"]
+        ]
       },
       {
         "claimType": "method",
@@ -575,7 +640,10 @@
           }
         ],
         "answer": "push-fall",
-        "proofs": [["E11", "E12", "E05"]]
+        "proofs": [
+          ["E11", "E12", "E05"],
+          ["statement:haewon-push-and-fall", "E10", "E12", "E05"]
+        ]
       },
       {
         "claimType": "motive",
@@ -689,7 +757,15 @@
           }
         ],
         "answer": "protect-seonwoo",
-        "proofs": [["E01", "E03", "E04"]]
+        "proofs": [
+          ["E01", "E03", "E04"],
+          [
+            "E01",
+            "E04",
+            "statement:taeseok-protection-motive",
+            "statement:seonwoo-protection-conversation"
+          ]
+        ]
       }
     ],
     "endings": {
