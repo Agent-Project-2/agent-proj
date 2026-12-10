@@ -254,6 +254,12 @@ class GameNpcBridge:
                     raise ContractError(
                         "EVIDENCE_NOT_ACQUIRED", "확보한 증거만 제시할 수 있습니다."
                     )
+                scoped = presented_scope(
+                    game, principal.npc_id, inputs.interview["presentedEvidence"]
+                )
+                inputs = replace(
+                    inputs, interview={**inputs.interview, "presentedEvidence": scoped}
+                )
                 judgment = await self.runtime.respond_interview(principal, inputs, focus_refs=focus)
                 game = self._reader.load(self.case, principal.session_id)
                 if game is None:
@@ -280,6 +286,32 @@ class GameNpcBridge:
         return fallback
 
 
+def presented_scope(game: GameSession, npc_id: str, presented: Record | None) -> Record | None:
+    """Project only the fragments B permits this NPC to know on presentation."""
+    if presented is None:
+        return None
+    source = game.case.evidence[presented["id"]]
+    fragments = source.get("fragments")
+    if not fragments:
+        return presented
+    allowed = [
+        fragments[fragment]
+        for fragment, rule in source.get("shareFragments", {}).items()
+        if fragment in fragments and (npc_id in rule["knownBy"] or rule["openedByPresentation"])
+    ]
+    return {**presented, "detail": " ".join(allowed) or "이 NPC에게 공개된 발췌가 없습니다."}
+
+
+def interview_inputs(context: Record) -> DecisionInputs:
+    """Use the scoped server context; score repetition without copying private event data."""
+    action = context["action"]
+    recent = context["previousTurns"][-3:]
+    repeated = sum(
+        turn["question"] == action.get("text") for turn in recent if turn["question"] is not None
+    )
+    return DecisionInputs(context, context["stateVersion"], pressure=20 * repeated)
+
+
 @contextmanager
 def game_execution(
     game_db: Path,
@@ -292,6 +324,7 @@ def game_execution(
     effects: EventEffects,
     fragments: FragmentSource = no_fragments,
     limits: Limits = Limits(),
+    structured_interviews: bool = False,
 ):
     """Compose real servers without coupling the B package to the A runtime."""
     if game_db.resolve() == npc_db.resolve():
@@ -312,9 +345,22 @@ def game_execution(
             grants=grants,
             limits=limits,
         )
-        app = create_app(game_db, npc_initializer=bridge.initialize)
+
+        async def respond(context: Record) -> Record | None:
+            owner = NpcPrincipal(context["sessionId"], context["npcId"])
+            return await bridge.interview(owner, interview_inputs(context))
+
+        app = create_app(
+            game_db,
+            npc_initializer=bridge.initialize,
+            responder=respond if structured_interviews else None,
+        )
         resources.callback(app.state.store.close)
         server = create_server(
-            mcp_store, grants, case=bridge.case, npc_tool_handler=bridge.npc_tool_handler
+            mcp_store,
+            grants,
+            case=bridge.case,
+            npc_tool_handler=bridge.npc_tool_handler,
+            require_npc_tools=True,
         )
         yield app, server, bridge
