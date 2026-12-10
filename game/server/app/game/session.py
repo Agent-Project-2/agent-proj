@@ -387,6 +387,7 @@ class GameSession:
                 "verdict": None,
                 "npcLocations": {},
                 "statements": [],
+                "evidenceFragments": {},
             },
         )
         # 도착은 서버가 만든 사건이다. 계약에 도착 이벤트 종류가 없어, 첫 초기 증거 획득 이벤트가
@@ -429,6 +430,12 @@ class GameSession:
         state.setdefault("npcLocations", {})
         # 공식 진술(#82) 이전 저장본은 승인된 진술이 없다.
         state.setdefault("statements", [])
+        # 발췌별 확보 기록(#73·#119) 이전 저장본: E09를 얻는 경로는 두 발췌를 함께 주는 공식 조회뿐이었다.
+        fragments = state.setdefault("evidenceFragments", {})
+        for evidence_id in state["evidence"]:
+            source = case.evidence.get(evidence_id, {})
+            if "fragments" in source:
+                fragments.setdefault(evidence_id, list(source["fragments"]))
         return cls(case, snapshot["sessionId"], state)
 
     # ---------- 공개 상태 ----------
@@ -518,6 +525,13 @@ class GameSession:
     def official_statements(self) -> list[dict[str, Any]]:
         """승인된 계약 StatementRecord 목록. 승인 순서이며 정정 전 기록도 남는다."""
         return [copy.deepcopy(item["record"]) for item in self._state["statements"]]
+
+    def acquired_fragments(self) -> dict[str, frozenset[str]]:
+        """조사관이 확보한 발췌(#73 E09)의 `증거 ID → 발췌 ID 집합`. 판정의 발췌 근거에 쓴다."""
+        return {
+            evidence_id: frozenset(ids)
+            for evidence_id, ids in self._state.get("evidenceFragments", {}).items()
+        }
 
     def latest_statement_candidates(self) -> dict[str, str]:
         """정정 사슬마다 마지막으로 승인된 진술의 `statementId → candidateId`. 판정 집계(#15)에 쓴다."""
@@ -1214,7 +1228,12 @@ class GameSession:
         owned = self._owned_basis()
         if any((ref["type"], ref["id"]) not in owned for c in claims for ref in c["basisRefs"]):
             return _rejected("EVIDENCE_NOT_ACQUIRED", DEDUCTION_BASIS_MESSAGE)
-        decided = judge(self.case.deduction, claims, self.latest_statement_candidates())
+        decided = judge(
+            self.case.deduction,
+            claims,
+            self.latest_statement_candidates(),
+            self.acquired_fragments(),
+        )
         verdict = {
             "verdictId": f"verdict-{self.session_id[:12]}",
             "ending": decided["ending"],
@@ -1592,6 +1611,9 @@ class GameSession:
         if evidence_id in self._state["evidence"]:
             return
         view = self.case.evidence[evidence_id]
+        if "fragments" in view:
+            # 지금 확보 경로(공식 조회·자발적 제공)는 모두 발췌 전체를 준다. 판정은 이 기록을 쓴다.
+            self._state["evidenceFragments"][evidence_id] = list(view["fragments"])
         self._state["evidence"][evidence_id] = {
             "id": evidence_id,
             "title": view["title"],
