@@ -148,28 +148,32 @@ def test_statement_without_utterance_uses_canonical_text(session):
     assert session.public_state()["interviews"]["haewon"][0]["text"] == record["text"]
 
 
-def test_rejected_proposal_is_dialogue_or_notice(session):
-    # 다른 주민의 후보는 승인하지 않는다. 대사가 있으면 일반 답변으로만 남는다.
-    result, _ = ask(
-        session,
-        "q-1",
-        lambda c: response(
-            c, statementCandidateId="taeseok-protection-motive", utterance="글쎄요."
-        ),
-    )
-    assert result["displayKind"] == "dialogue"
-    assert "statementId" not in result
-    assert session.official_statements() == []
-
-    # 대사도 없으면 서버 안내(notice)만 보이고 아무 상태도 바뀌지 않는다.
+@pytest.mark.parametrize(
+    ("candidate_id", "utterance"),
+    [
+        # 다른 주민의 후보: 공개되면 안 되는 표현이 대사로 와도 화면·기록에 남기지 않는다.
+        ("taeseok-protection-motive", "주민을 감싸려고 숨겼어요."),
+        ("taeseok-protection-motive", None),
+        # 아직 열리지 않은 자기 후보
+        ("haewon-meeting-correction", "사실 약속 장소에 갔어요."),
+        ("haewon-meeting-correction", None),
+    ],
+)
+def test_rejected_proposal_is_notice_without_state_change(session, candidate_id, utterance):
+    # 승인하지 못한 제안은 대사 유무와 관계없이 서버 안내(notice)만 보이고 상태를 바꾸지 않는다.
+    extra = {} if utterance is None else {"utterance": utterance}
     before = session.to_snapshot()
     result, _ = ask(
-        session, "q-2", lambda c: response(c, statementCandidateId="haewon-meeting-correction")
+        session, "q-1", lambda c: response(c, statementCandidateId=candidate_id, **extra)
     )
     assert result["displayKind"] == "notice"
-    assert "eventId" not in result
+    assert "eventId" not in result and "statementId" not in result
+    assert result["message"] == "윤해원이 답을 고르다 말을 멈췄습니다. 다시 물어봐 주세요."
+    if utterance is not None:
+        assert utterance not in result["message"]
+    assert session.official_statements() == []
     after = session.to_snapshot()
-    after["state"]["receipts"]["investigator"].pop("q-2")
+    after["state"]["receipts"]["investigator"].pop("q-1")
     assert after == before
 
 
@@ -208,6 +212,8 @@ def test_fallback_is_notice_without_state_change(session, contract):
         lambda r: r.pop("decision"),
         lambda r: r.pop("utterance"),
         lambda r: r.update(statementCandidateId="haewon-push-and-fall", utterance="말" * 501),
+        lambda r: r.update(statementCandidateId="haewon-push-and-fall", utterance=None),
+        lambda r: r.update(utterance=None),
         lambda r: r.update(statementCandidateId="haewon-push-and-fall", status="fallback"),
     ],
 )
@@ -287,14 +293,20 @@ def test_npc_statement_requires_investigator_at_same_place(session):
     assert session.official_statements() == []
 
 
-@pytest.mark.parametrize("utterance", ["", " 앞 공백", "말" * 501, 3])
-def test_npc_statement_utterance_format(session, utterance):
+@pytest.mark.parametrize("action_type", ["publish_statement", "correct_statement"])
+@pytest.mark.parametrize("utterance", ["", " 앞 공백", "말" * 501, 3, None])
+def test_npc_statement_utterance_format(session, action_type, utterance):
+    # 명시적인 null도 생략과 구분해 형식 오류로 거절한다(#133 리뷰).
     action = {
-        "type": "publish_statement",
+        "type": action_type,
         "statementCandidateId": "haewon-push-and-fall",
         "utterance": utterance,
     }
+    if action_type == "correct_statement":
+        action["statementId"] = "stmt-1"
+    before = session.to_snapshot()
     assert publish(session, "n-1", action)["error"]["code"] == "INVALID_REQUEST"
+    assert session.to_snapshot() == before
 
 
 def test_statements_survive_snapshot_and_old_snapshot_loads(session, case):

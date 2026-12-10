@@ -19,8 +19,9 @@
   `InterviewResponse`(#16 합의)를 돌려준다. 화면 확인용 Mock처럼 문자열만 돌려주면 일반 답변으로 본다.
   없거나 실패하거나 형식·식별자가 맞지 않으면 상태를 바꾸지 않고 `RESPONSE_UNAVAILABLE`을 돌려준다.
   공개 표시 종류 `displayKind`는 서버가 붙인다(#78 확정 계약, #76 합의). 일반 답변은 `dialogue`,
-  서버가 승인한 공식 진술은 `testimony`, 응답기의 대체 응답(`fallback`)과 승인하지 못한 진술 제안 중
-  대사가 없는 것은 `notice`다. `notice`는 면담 기록·게임 시각·증거·판정 근거를 바꾸지 않는다.
+  서버가 승인한 공식 진술은 `testimony`, 응답기의 대체 응답(`fallback`)과 승인하지 못한 진술 제안은
+  `notice`다. 승인하지 못한 제안의 대사는 공개 범위를 확인할 수 없어 보이지 않고 서버 안내로 대체한다.
+  `notice`는 면담 기록·게임 시각·증거·판정 근거를 바꾸지 않는다.
 - 공식 진술(#76·#73 합의)은 사건 데이터의 후보(`StatementCandidate`)에서만 만든다. 서버는 발화자,
   이미 승인된 후보, 공개 조건(`requires`), 정정 대상, 함께 성립할 수 없는 후보(`excludedBy`, B 규칙)를
   확인해 지금 낼 수 있는 후보만 면담 문맥 `statementCandidates`로 넘기고, 제안을 받으면 같은 규칙으로
@@ -853,10 +854,14 @@ class GameSession:
             or not all(
                 is_id(value) for key, value in action.items() if key not in ("type", "utterance")
             )
+            # utterance는 생략할 수 있지만 명시적인 null은 생략과 구분해 거절한다.
             or (
                 "utterance" in action
-                and _text(action["utterance"], MAX_STATEMENT_UTTERANCE_LENGTH)
-                != action["utterance"]
+                and (
+                    action["utterance"] is None
+                    or _text(action["utterance"], MAX_STATEMENT_UTTERANCE_LENGTH)
+                    != action["utterance"]
+                )
             )
             or ("locationId" in action and self.case.place(action["locationId"]) is None)
         ):
@@ -1353,8 +1358,9 @@ class GameSession:
         candidate = None
         if reply["kind"] == "proposal":
             candidate = self._available_candidate(npc.id, reply["candidateId"])
-            if candidate is None and reply["utterance"] is None:
-                # 승인하지 못한 제안이고 대사도 없으면 서버 안내만 보인다(#129 계약).
+            if candidate is None:
+                # 승인하지 못한 제안은 대사가 있어도 서버 안내만 보인다(#129 계약, #133 리뷰).
+                # 제안 대사는 승인하지 못한 진술의 표현이라 지금 공개 범위 안인지 서버가 확인할 수 없다.
                 reply = {
                     "kind": "fallback",
                     "utterance": STATEMENT_WITHHELD_NOTICE.format(**_particles(npc.name)),
@@ -1362,7 +1368,7 @@ class GameSession:
         if reply["kind"] == "fallback":
             # 대체 응답은 면담 기록·시각·증거·판정 근거에 반영하지 않는다(#16 합의).
             return {"status": "accepted", "message": reply["utterance"], "displayKind": "notice"}
-        # 거절된 진술 제안의 대사는 공식 진술이 아니라 일반 답변으로만 남긴다(#76 B 구현 메모).
+        # 여기까지 온 제안은 승인된 후보다. 대사가 없으면 기준 문구를 쓴다.
         message = reply["utterance"] or candidate["canonicalText"]
 
         self._advance("interview")
