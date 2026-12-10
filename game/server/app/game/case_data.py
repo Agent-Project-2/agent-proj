@@ -165,6 +165,40 @@ def _check_fragments(evidence_id: str, item: Mapping[str, Any]) -> None:
         raise CaseDataError(f"{evidence_id}: 본문(detail)이 발췌를 이은 문구와 다릅니다.")
 
 
+SHARE_FRAGMENT_FIELDS = frozenset({"summary", "knownBy", "openedByPresentation"})
+
+
+def _check_share_fragments(
+    evidence_id: str, item: Mapping[str, Any], resident_ids: set[str]
+) -> None:
+    """NPC 간 전달 발췌(#82 합의 5). 서버가 사실 조건·권한을 확인해 후보를 공급하는 근거다.
+
+    - `knownBy`: 처음부터 이 발췌를 직접 아는 주민.
+    - `openedByPresentation`: 조사관이 이 증거를 제시한 주민도 전달할 수 있는지.
+    - `summary`: 승인 이벤트에 남길 문장. 증거에 같은 ID의 발췌(`fragments`)가 있으면 그 문구를 쓰고
+      따로 적지 않는다.
+    """
+    own = item.get("fragments", {})
+    shares = item["shareFragments"]
+    if not isinstance(shares, dict) or not shares:
+        raise CaseDataError(f"{evidence_id}: 전달 발췌(shareFragments)가 비어 있습니다.")
+    for fragment_id, share in shares.items():
+        where = f"{evidence_id} 전달 발췌 {fragment_id}"
+        if not _is_fragment_id(fragment_id) or not isinstance(share, dict):
+            raise CaseDataError(f"{where}: 형식이 올바르지 않습니다.")
+        if not {"knownBy", "openedByPresentation"} <= set(share) <= SHARE_FRAGMENT_FIELDS:
+            raise CaseDataError(f"{where}: 필드가 올바르지 않습니다.")
+        if not isinstance(share["knownBy"], list) or not set(share["knownBy"]) <= resident_ids:
+            raise CaseDataError(f"{where}: 사건에 없는 주민이 있습니다.")
+        if not isinstance(share["openedByPresentation"], bool):
+            raise CaseDataError(f"{where}: openedByPresentation은 참·거짓이어야 합니다.")
+        if fragment_id in own:
+            if "summary" in share:
+                raise CaseDataError(f"{where}: 증거 발췌 문구를 쓰므로 summary를 두지 않습니다.")
+        elif not isinstance(share.get("summary"), str) or not share["summary"].strip():
+            raise CaseDataError(f"{where}: 승인 이벤트에 남길 summary가 필요합니다.")
+
+
 def check_time_point(point: Any) -> bool:
     """계약 core TimePoint(label·day·range) 형식인지 확인한다."""
     if not isinstance(point, Mapping):
@@ -364,6 +398,8 @@ def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
     for evidence_id, item in raw["evidence"].items():
         if "fragments" in item:
             _check_fragments(evidence_id, item)
+        if "shareFragments" in item:
+            _check_share_fragments(evidence_id, item, {npc["id"] for npc in raw["residents"]})
         if not check_time_point(item.get("eventAt")):
             raise CaseDataError(f"{evidence_id}: 사건 시각(eventAt)이 TimePoint 형식이 아닙니다.")
         if "recordedAt" in item and not check_time_point(item["recordedAt"]):
