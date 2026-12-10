@@ -19,6 +19,7 @@ import {
   replyDisplayOf,
 } from "./features/investigation/requests.js";
 import { drawLayout } from "./features/investigation/layout.js";
+import { createLiveSync, newResidentActions, shouldApply } from "./features/npc/live-sync.js";
 import {
   RECORD_KINDS,
   deductionClaims,
@@ -622,4 +623,20 @@ sheet.addEventListener("submit", (event) => {
     if (r.evidenceId) showItem(r.evidenceId, "자발적으로 제공된 자료");
   });
 });
+// 주민 행동(#82)은 조사관 요청 없이 서버에 반영되므로, 쉬는 동안 공개 상태를 다시 읽어 지도·기록에 보인다.
+const liveSync = createLiveSync({
+  readState: () => getJson("/api/session"),
+  canRead: () => Boolean(state) && !busy && document.visibilityState === "visible",
+  apply(incoming) {
+    if (!shouldApply(state, incoming, { busy, modal: ui.modal })) return;
+    const actions = newResidentActions(state, incoming);
+    state = incoming;
+    // 주민의 공식 진술·자료 제공은 수첩 기록도 바꾼다. 수첩을 보고 있으면 바로, 아니면 다음에 열 때 읽는다.
+    records = null;
+    if (ui.page === "notes") loadRecords();
+    render();
+    if (actions.length) say(actions.join(" "));
+  },
+});
+liveSync.start();
 start(false, "start");
