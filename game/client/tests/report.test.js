@@ -328,6 +328,48 @@ test("면담 기록은 승인된 공식 진술의 기준 문구를 함께 보인
   );
 });
 
+test("면담 수첩 칸은 이 주민 답변에서 승인된 공식 진술 ID를 쓴 기록도 보인다", () => {
+  const state = withStatement(fresh());
+  state.interviews.yeojin = [
+    {
+      eventId: "ev-7",
+      sourceId: "yeojin",
+      gameMinute: 870,
+      kind: "testimony",
+      intent: "question",
+      question: "그날 밤 무엇을 봤나요?",
+      presentedEvidenceId: null,
+      text: "아무것도 못 봤어요.",
+    },
+  ];
+  const note = {
+    id: "note-3",
+    kind: "inference",
+    summary: "보호 동기와 자백이 이어진다",
+    basisRefs: [{ type: "statement", id: "st-taeseok-protection-motive" }],
+    gameMinute: 880,
+  };
+  const records = [OFFICIAL, note];
+  const html = interviewNotes(state, records, "taeseok", []);
+  assert.match(html, /보호 동기와 자백이 이어진다/);
+  assert.match(html, /<li>공식 진술 · .*강태석은 이선우를/, "공식 진술 근거는 기준 문구로 보인다");
+  assert.doesNotMatch(
+    interviewNotes(state, records, "yeojin", []),
+    /보호 동기와 자백이 이어진다/,
+    "다른 주민 면담 화면에는 보이지 않는다",
+  );
+  assert.doesNotMatch(
+    interviewNotes(state, [note], "taeseok", []),
+    /보호 동기와 자백이 이어진다/,
+    "공식 진술 기록을 불러오지 못하면 발화자를 알 수 없어 보이지 않는다",
+  );
+
+  const chosen = interviewNotes(state, records, "taeseok", [
+    "statement:st-taeseok-protection-motive",
+  ]);
+  assert.match(chosen, /다음 수첩 기록 근거 1개 · 공식 진술 · /);
+});
+
 test("면담 기록은 공식 진술 표시와 수첩 근거 고르기·수첩 칸을 함께 보인다", () => {
   const state = withStatement(fresh());
   const ui = { npcId: "taeseok", intent: "question", draft: "" };
