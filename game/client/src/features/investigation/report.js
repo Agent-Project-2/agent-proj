@@ -85,6 +85,42 @@ export function recordsTab(state, records, draft) {
     <div class="form-actions"><button class="gold" type="submit">수첩에 기록</button></div></form>${list}`;
 }
 
+// 면담 화면의 수첩 칸(#8 TodoList 2-14). 이 주민의 공개 진술, 그 답변에서 승인된 공식 진술(진술 ID),
+// 이 주민에게 제시한 증거를 근거로 쓴 플레이어 기록과, 면담 중 고른 다음 기록의 근거를 보여 준다.
+// 기록 작성은 수첩의 연결·모순 탭에서 한다.
+export function interviewNotes(state, records, npcId, draftRefs) {
+  const turns = state.interviews[npcId] ?? [];
+  const turnIds = new Set(turns.map((t) => t.eventId));
+  const related = new Set([
+    ...turns.map((t) => refKey({ type: "statement", id: t.eventId })),
+    ...officialStatements(records)
+      .filter((s) => turnIds.has(s.turnEventId))
+      .map((s) => refKey({ type: "statement", id: s.statementId })),
+    ...turns
+      .filter((t) => t.presentedEvidenceId)
+      .map((t) => refKey({ type: "evidence", id: t.presentedEvidenceId })),
+  ]);
+  let list;
+  if (records === null) list = '<p class="empty" role="status">수첩 기록을 불러오는 중…</p>';
+  else {
+    list =
+      records
+        .filter(
+          (r) => r.kind in RECORD_KINDS && r.basisRefs.some((ref) => related.has(refKey(ref))),
+        )
+        .toReversed()
+        .map(
+          (r) =>
+            `<article class="record note-${esc(r.kind)}"><header><strong>${esc(KIND_LABELS[r.kind])}</strong><time>${when(r.gameMinute)}</time></header><p>${esc(r.summary)}</p><ul class="refs">${r.basisRefs.map((ref) => `<li>${esc(refLabel(state, ref, records))}</li>`).join("")}</ul></article>`,
+        )
+        .join("") || '<p class="empty">이 주민과 관련해 남긴 연결·모순 기록이 없습니다.</p>';
+  }
+  const chosen = draftRefs.length
+    ? `<p class="draft-refs">다음 수첩 기록 근거 ${draftRefs.length}개 · ${draftRefs.map((key) => esc(refLabel(state, parseRef(key), records))).join(", ")}</p>`
+    : "";
+  return `<details class="interview-notes" ${chosen ? "open" : ""}><summary>수첩 기록 · 이 주민 관련</summary>${chosen}${list}</details>`;
+}
+
 // 타임라인 탭: 확보 시각 순서로 증거·진술·기록을 나열하고 증거의 사건 시각을 함께 보인다.
 export function timelineTab(state, records) {
   if (records === null) return '<p class="empty" role="status">수첩 기록을 불러오는 중…</p>';

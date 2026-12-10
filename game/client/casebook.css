@@ -777,6 +777,35 @@ dialog::backdrop {
   color: #63491f;
   font-size: 0.84rem;
 }
+.record [data-cmd="note-ref"] {
+  margin-top: 0.3rem;
+  min-height: 24px;
+}
+.record [data-cmd="note-ref"][aria-pressed="true"] {
+  font-weight: 700;
+}
+/* 면담 화면의 수첩 칸(#8 2-14) */
+.interview-notes {
+  border-top: 1px solid var(--line);
+  padding: 0.5rem 1.25rem;
+  max-height: min(24dvh, 11rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.interview-notes summary {
+  cursor: pointer;
+  font-size: 0.88rem;
+  min-height: 24px;
+}
+.interview-notes .draft-refs,
+.evidence-hint {
+  color: #63491f;
+  font-size: 0.84rem;
+}
+.evidence-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 /* 서버가 승인한 공식 진술(#76 합의). 일반 답변과 구분해 기준 문구를 보인다. */
 .record .official {
   border-left: 3px solid var(--accent);
