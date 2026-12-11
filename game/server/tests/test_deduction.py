@@ -393,6 +393,19 @@ def test_public_options_hide_answers_and_proofs(case):
             lambda d: d["deduction"]["claims"][0].update(proofs=[["statement:nobody"]]),
             "정의되지 않은 증거·진술 후보",
         ),
+        # 발췌가 있는 E09는 발췌 단위로만 근거 조합에 쓴다(#73·#119 합의).
+        (
+            lambda d: d["deduction"]["claims"][5].update(proofs=[["E09"]]),
+            "정의되지 않은 증거",
+        ),
+        (
+            lambda d: d["deduction"]["claims"][5].update(proofs=[["E09#nobody"]]),
+            "정의되지 않은 증거",
+        ),
+        (
+            lambda d: d["deduction"]["claims"][5].update(proofs=[["E01#e09-identity"]]),
+            "정의되지 않은 증거",
+        ),
         (lambda d: d["deduction"]["endings"].pop("bad"), "네 가지 기본 엔딩"),
         (
             lambda d: d["deduction"]["endings"]["bad"].pop("reactionFallback"),
@@ -410,3 +423,62 @@ def test_invalid_deduction_rules_are_refused(change, message):
     change(raw)
     with pytest.raises(CaseDataError, match=message):
         parse_case(raw)
+
+
+def test_e09_claims_are_scored_by_fragment(case):
+    """#73·#119 합의: 과거 사건은 E07 + `e09-protection`, 실제 신원은 `e09-identity`로 입증한다.
+
+    제출 형식은 증거 단위(E09) 그대로다. E09를 냈어도 그 발췌를 확보하지 않았으면 입증되지 않는다.
+    """
+    claims = [
+        claim("pastIncident", "jiwoo-survived", "E07", "E09"),
+        claim("actualIdentity", "seonwoo", "E09"),
+    ]
+
+    def statuses(fragments):
+        decided = judge(case.deduction, claims, fragments=fragments)
+        return [item["status"] for item in decided["claims"]]
+
+    assert statuses({"E09": frozenset({"e09-protection", "e09-identity"})}) == ["proven"] * 2
+    assert statuses({"E09": frozenset({"e09-protection"})}) == ["proven", "unproven"]
+    assert statuses({"E09": frozenset({"e09-identity"})}) == ["unproven", "proven"]
+    # 증거 보유 표시만으로는 발췌 입증을 대신하지 않는다.
+    assert statuses({}) == ["unproven", "unproven"]
+    # 발췌를 확보했어도 E09를 근거로 내지 않으면 입증되지 않는다.
+    without = [claim("actualIdentity", "seonwoo", "E07")]
+    decided = judge(case.deduction, without, fragments={"E09": frozenset({"e09-identity"})})
+    assert decided["claims"][0]["status"] == "unproven"
+
+
+def test_official_lookup_records_both_e09_fragments(investigated):
+    assert investigated.acquired_fragments() == {
+        "E09": frozenset({"e09-protection", "e09-identity"})
+    }
+
+
+def test_snapshot_before_fragment_records_keeps_e09_fragments(investigated, submit, case):
+    """발췌별 기록 이전 저장본: E09는 두 발췌를 함께 주는 공식 조회로만 얻었으므로 둘 다 확보한 것으로 본다."""
+    snapshot = investigated.to_snapshot()
+    del snapshot["state"]["evidenceFragments"]
+    restored = GameSession.from_snapshot(case, snapshot)
+    assert restored.acquired_fragments() == investigated.acquired_fragments()
+    fresh = GameSession.new(case, "fresh").to_snapshot()
+    del fresh["state"]["evidenceFragments"]
+    assert GameSession.from_snapshot(case, fresh).acquired_fragments() == {}
+
+
+def test_e09_proofs_match_contract_disclosure_example(case):
+    """A의 `e09-disclosure.json` `deductionBasis`(주장별 필요한 증거 + E09 발췌)와 판정 규칙이 같다."""
+    example = json.loads(
+        (
+            Path(__file__).resolve().parents[3]
+            / "shared/contracts/npc/examples/e09-disclosure.json"
+        ).read_text(encoding="utf-8")
+    )
+    for basis in example["deductionBasis"]:
+        fragment = basis["basis"]
+        expected = {
+            *basis["requiredEvidenceIds"],
+            f"{fragment['id']}#{fragment['fragmentId']}",
+        }
+        assert case.deduction.claims[basis["claimType"]].proofs == (frozenset(expected),)
