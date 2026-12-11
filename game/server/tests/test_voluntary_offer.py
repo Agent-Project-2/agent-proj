@@ -76,7 +76,16 @@ def test_holder_offer_is_acquired_as_voluntary_disclosure(session, contract):
 
 @pytest.mark.parametrize(
     ("npc_id", "evidence_id"),
-    [("taeseok", "E08"), ("haewon", "E04"), ("haewon", "E99"), ("seonwoo", "E09")],
+    [
+        ("taeseok", "E08"),
+        ("haewon", "E04"),
+        ("haewon", "E99"),
+        ("seonwoo", "E09"),
+        # 개인 자료(E13·E14·E16)는 보유 주민만 건넨다.
+        ("haewon", "E13"),
+        ("haewon", "E14"),
+        ("haewon", "E16"),
+    ],
 )
 def test_non_holder_or_unknown_evidence_is_unavailable(session, npc_id, evidence_id):
     # NPC가 원인 이벤트를 볼 수 있도록 조사관이 그 NPC가 있는 곳으로 간다(위치 조건도 맞춘다).
@@ -109,3 +118,43 @@ def test_official_lookup_after_offer_keeps_first_source(session):
     first = next(e for e in session.public_state()["evidence"] if e["id"] == "E15")["acquired"]
     count = sum(1 for e in session.public_state()["evidence"] if e["id"] == "E15")
     assert count == 1 and first["method"] == "voluntary_disclosure"
+
+
+# 사건 설계(investigation.md E13~E16)의 개인 자료와 보유 주민. 현장·기록관 조사로는 얻을 수 없다.
+PERSONAL_ITEMS = [("yeojin", "E13"), ("taeseok", "E14"), ("seonwoo", "E16")]
+
+
+@pytest.mark.parametrize(("npc_id", "evidence_id"), PERSONAL_ITEMS)
+def test_personal_item_is_offered_only_by_its_holder(session, contract, npc_id, evidence_id):
+    travel = {"type": "travel", "locationId": session.npc_location(npc_id)}
+    session.act({"sessionId": SID, "requestId": "t-2", "action": travel})
+    assert offer(session, npc_id, "o-1", evidence_id)["status"] == "accepted"
+    public = session.public_state()
+    contract(public, "PublicSession")
+    [item] = [e for e in public["evidence"] if e["id"] == evidence_id]
+    assert item["acquired"] == {
+        **item["acquired"],
+        "method": "voluntary_disclosure",
+        "sourceId": npc_id,
+    }
+    assert any(r["id"] == f"evidence.{evidence_id}" for r in session.notebook_records())
+    for record in session.evidence_records():
+        contract(record, "EvidenceRecord")
+
+
+def test_personal_items_are_not_found_by_investigation(case):
+    """조사 대상의 결과로 나오지 않는다. 보유 주민의 자발적 제공이 유일한 경로다."""
+    found = repr(case.places)
+    assert all(f"'{evidence_id}'" not in found for _, evidence_id in PERSONAL_ITEMS)
+    assert "'E15'" in found  # 조사 결과의 증거 ID가 이 표현으로 들어 있음을 함께 확인한다
+
+
+def test_personal_items_are_not_deduction_basis(case):
+    """E14는 수첩 제한 기록에만 쓰고 공식 판정 근거에서 뺀다(#16 A 답변). E13·E16도 보조 단서다."""
+    basis = {
+        item.split("#")[0]
+        for rule in case.deduction.claims.values()
+        for proof in rule.proofs
+        for item in proof
+    }
+    assert basis.isdisjoint(evidence_id for _, evidence_id in PERSONAL_ITEMS)

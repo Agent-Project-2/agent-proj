@@ -40,7 +40,10 @@ const evidenceShapes = {
   E10: "envelope",
   E11: "tape",
   E12: "clipboard",
+  E13: "letter",
+  E14: "envelope",
   E15: "page",
+  E16: "badge",
 };
 
 export function art(name, className = "") {
