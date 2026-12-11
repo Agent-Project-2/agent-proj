@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   POLL_INTERVAL_MS,
   createLiveSync,
+  createRecordsLoader,
   newResidentActions,
   shouldApply,
 } from "../src/features/npc/live-sync.js";
@@ -135,4 +136,89 @@ test("읽기 실패는 조용히 넘기고 다음 차례에 다시 읽는다", a
   fail = false;
   await sync.tick();
   assert.deepEqual(applied, [session(2)]);
+});
+
+// 응답 순서를 테스트에서 정하는 수첩 조회. resolve/reject를 직접 부른다.
+function deferredFetches() {
+  const calls = [];
+  const fetchRecords = () =>
+    new Promise((resolve, reject) => {
+      calls.push({ resolve, reject });
+    });
+  return { calls, fetchRecords };
+}
+const settle = () => new Promise((resolve) => globalThis.setImmediate(resolve));
+
+function recordsHarness() {
+  const view = { version: "s-1:3", records: null, failures: 0 };
+  const { calls, fetchRecords } = deferredFetches();
+  const loader = createRecordsLoader({
+    fetchRecords,
+    versionOf: () => view.version,
+    onLoaded(items) {
+      view.records = items;
+    },
+    onFailed() {
+      view.failures += 1;
+    },
+  });
+  return { view, calls, loader };
+}
+
+test("상태 버전이 바뀐 뒤 늦게 온 이전 수첩 응답은 반영하지 않고 지금 버전으로 다시 읽는다", async () => {
+  const { view, calls, loader } = recordsHarness();
+  loader.load();
+  // 주민 행동으로 공개 상태 버전이 올랐다(새 공식 진술 기록이 생김).
+  view.version = "s-1:4";
+  calls[0].resolve(["old"]);
+  await settle();
+  assert.equal(view.records, null);
+  assert.equal(calls.length, 2);
+  calls[1].resolve(["old", "statement"]);
+  await settle();
+  assert.deepEqual(view.records, ["old", "statement"]);
+});
+
+test("새 버전으로 다시 요청했으면 이전 요청의 응답은 순서와 무관하게 버린다", async () => {
+  const { view, calls, loader } = recordsHarness();
+  loader.load();
+  view.version = "s-1:4";
+  loader.load();
+  assert.equal(calls.length, 2);
+  // 새 응답이 먼저 오고 옛 응답이 나중에 와도 새 기록을 덮지 않는다.
+  calls[1].resolve(["old", "statement"]);
+  await settle();
+  calls[0].resolve(["old"]);
+  await settle();
+  assert.deepEqual(view.records, ["old", "statement"]);
+  assert.equal(calls.length, 2);
+  // 버려진 요청의 실패는 안내하지 않는다.
+  loader.load();
+  view.version = "s-1:5";
+  loader.load();
+  calls[2].reject(new Error("late"));
+  await settle();
+  assert.equal(view.failures, 0);
+});
+
+test("같은 버전의 수첩 조회는 하나만 보내고 그 응답을 반영한다", async () => {
+  const { view, calls, loader } = recordsHarness();
+  loader.load();
+  loader.load();
+  assert.equal(calls.length, 1);
+  calls[0].resolve(["a"]);
+  await settle();
+  assert.deepEqual(view.records, ["a"]);
+  // 같은 버전에서 실패하면 한 번 안내한다.
+  loader.load();
+  calls[1].reject(new Error("down"));
+  await settle();
+  assert.equal(view.failures, 1);
+  // 다른 세션으로 바뀐 뒤 온 응답도 버린다.
+  loader.load();
+  view.version = "s-2:1";
+  calls[2].resolve(["other-session"]);
+  await settle();
+  assert.deepEqual(view.records, ["a"]);
+  assert.equal(calls.length, 4);
 });

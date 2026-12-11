@@ -67,3 +67,41 @@ export function createLiveSync({
     },
   };
 }
+
+/**
+ * 수첩 기록을 공개 상태 버전에 맞춰 읽는다.
+ *
+ * 주민 행동으로 공개 상태가 바뀌는 동안 이전 버전에서 보낸 수첩 조회가 늦게 오면, 그 응답은 오래된 기록이다.
+ * 요청할 때의 `sessionId`·`stateVersion`(versionOf)을 기억해 두고, 응답이 왔을 때
+ * - 그사이 더 새 버전으로 다시 요청했으면 버린다(새 요청의 응답이 반영한다).
+ * - 상태 버전이 바뀌었으면 버리고 지금 버전으로 다시 읽는다.
+ * - 같은 버전일 때만 onLoaded로 반영한다. 버려진 요청의 실패는 안내하지 않는다.
+ */
+export function createRecordsLoader({ fetchRecords, versionOf, onLoaded, onFailed }) {
+  let pending = null;
+
+  async function load() {
+    const version = versionOf();
+    if (version === null || pending === version) return;
+    pending = version;
+    let items;
+    try {
+      items = await fetchRecords();
+    } catch {
+      if (pending !== version) return;
+      pending = null;
+      if (versionOf() === version) onFailed();
+      else load();
+      return;
+    }
+    if (pending !== version) return;
+    pending = null;
+    if (versionOf() !== version) {
+      load();
+      return;
+    }
+    onLoaded(items);
+  }
+
+  return { load };
+}

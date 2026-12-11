@@ -19,7 +19,12 @@ import {
   replyDisplayOf,
 } from "./features/investigation/requests.js";
 import { drawLayout } from "./features/investigation/layout.js";
-import { createLiveSync, newResidentActions, shouldApply } from "./features/npc/live-sync.js";
+import {
+  createLiveSync,
+  createRecordsLoader,
+  newResidentActions,
+  shouldApply,
+} from "./features/npc/live-sync.js";
 import {
   RECORD_KINDS,
   deductionClaims,
@@ -51,7 +56,6 @@ const ui = {
 // 수첩 기록(#6 /api/notebook)과 최종 보고(#15 /api/deduction). null은 아직 불러오지 않음.
 // report.reactions는 판정 뒤 주민 마지막 대사(#84): null(요청 전), {phase: "loading"|"failed"|"ready"}.
 let records = null;
-let recordsLoading = false;
 let recordDraft = { kind: "contradiction", refs: [], summary: "" };
 const emptyReport = () => ({
   options: null,
@@ -291,18 +295,23 @@ async function getJson(path) {
   if (!response.ok) throw new Error(path);
   return response.json();
 }
-async function loadRecords() {
-  if (recordsLoading) return;
-  recordsLoading = true;
-  try {
-    records = (await getJson("/api/notebook")).records;
-  } catch {
+// 수첩 응답은 요청할 때의 공개 상태 버전과 같을 때만 반영한다. 주민 행동으로 버전이 오른 뒤 늦게 온
+// 이전 조회 응답이 새 기록을 덮지 않는다(#146 리뷰).
+const recordsLoader = createRecordsLoader({
+  fetchRecords: async () => (await getJson("/api/notebook")).records,
+  versionOf: () => (state ? `${state.sessionId}:${state.stateVersion}` : null),
+  onLoaded(items) {
+    records = items;
+    render();
+  },
+  onFailed() {
     records = [];
     notice("수첩 기록을 불러오지 못했습니다.", "연결을 확인하고 수첩을 다시 열어 주세요.");
-  } finally {
-    recordsLoading = false;
-  }
-  render();
+    render();
+  },
+});
+function loadRecords() {
+  recordsLoader.load();
 }
 async function loadReport() {
   try {
