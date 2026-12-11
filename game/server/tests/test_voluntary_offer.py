@@ -76,7 +76,7 @@ def test_holder_offer_is_acquired_as_voluntary_disclosure(session, contract):
 
 @pytest.mark.parametrize(
     ("npc_id", "evidence_id"),
-    [("taeseok", "E08"), ("haewon", "E04"), ("haewon", "E99"), ("seonwoo", "E09")],
+    [("taeseok", "E08"), ("haewon", "E04"), ("haewon", "E99"), ("haewon", "E09")],
 )
 def test_non_holder_or_unknown_evidence_is_unavailable(session, npc_id, evidence_id):
     # NPC가 원인 이벤트를 볼 수 있도록 조사관이 그 NPC가 있는 곳으로 간다(위치 조건도 맞춘다).

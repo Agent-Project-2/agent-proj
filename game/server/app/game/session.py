@@ -31,6 +31,9 @@
 - 자발적 자료 제공(`offer_evidence`, #16 합의)은 서버가 사실 조건만 본다. 사건 데이터의 제공 가능 주민
   (`voluntaryHolders`)이고, 조사관이 아직 확보하지 않았으며(아니면 `UNAVAILABLE`), 조사관과 같은 장소일 때
   (아니면 `NOT_HERE`) 획득 방식 `voluntary_disclosure`로 조사관이 확보한다. 줄지 말지는 A의 NPC 판단이다.
+  발췌가 있는 증거(E09)는 한 번의 제공에 아직 확보하지 않은 발췌 하나를 사건 데이터의 발췌 순서(좁은
+  자료부터)로 건넨다(#16 A 답변 1번 안). 발췌를 모두 확보한 뒤에야 `UNAVAILABLE`이다. 공식 조회는 빠진
+  발췌를 모두 채운다. 증거는 한 건이고, 본문(`detail`)에는 확보한 발췌만 순서대로 담는다.
 - 수첩(#6)은 확보한 증거·공개 진술과 플레이어가 남긴 추론·연결·모순 기록을 계약
   `NotebookRecord`로 돌려준다. 플레이어 기록은 소유한 근거만 참조할 수 있다.
 - 최종 추리(#15)는 세션마다 한 번 판정한다. 판정은 deduction 모듈의 고정 규칙으로만 정한다.
@@ -943,11 +946,7 @@ class GameSession:
         존재를 드러내지 않도록 같은 메시지를 쓴다. 조사관과 다른 장소면 `NOT_HERE`다.
         """
         source = self.case.evidence.get(evidence_id)
-        if (
-            source is None
-            or npc_id not in source.get("voluntaryHolders", ())
-            or evidence_id in self._state["evidence"]
-        ):
+        if source is None or not self._offerable(npc_id, evidence_id):
             return _rejected("UNAVAILABLE", OFFER_UNAVAILABLE_MESSAGE)
         if self.npc_location(npc_id) != self.location_id:
             return _rejected("NOT_HERE", OFFER_NOT_HERE_MESSAGE)
@@ -965,22 +964,83 @@ class GameSession:
             location_id=location_id,
         )
         title = source["title"]
+        fragment = self._next_offer_fragment(npc_id, evidence_id)
+        adding = evidence_id in self._state["evidence"]
         public = {
             "eventId": event["eventId"],
             "type": "npc_action_applied",
             "gameMinute": self.game_minute,
             "locationId": location_id,
             "sourceId": npc_id,
-            "text": f"{npc.name} · 자료 제공 · {title} 확보",
+            "text": f"{npc.name} · 자료 제공 · {title} {'발췌 추가 ' if adding else ''}확보",
         }
         self._state["events"].append(public)
-        self._acquire(evidence_id, public, "voluntary_disclosure", request_id=request_id)
+        fragments = None if fragment is None else [fragment]
+        if adding:
+            # 이미 확보한 증거의 남은 발췌다. 최초 획득 출처는 그대로 두고 발췌·본문만 늘린다.
+            self._add_fragments(evidence_id, fragments)
+        else:
+            self._acquire(
+                evidence_id,
+                public,
+                "voluntary_disclosure",
+                request_id=request_id,
+                fragment_ids=fragments,
+            )
         self._state["stateVersion"] += 1
         return {
             "status": "accepted",
             "eventId": event["eventId"],
             "replayed": False,
         }
+
+    def offerable_evidence(self, npc_id: str) -> list[str]:
+        """이 주민이 지금 건넬 수 있는 증거 ID. 위치·판정 조건은 보지 않는다(요청 때 다시 검증)."""
+        return [
+            evidence_id
+            for evidence_id in self.case.evidence
+            if self._offerable(npc_id, evidence_id)
+        ]
+
+    def _offerable(self, npc_id: str, evidence_id: str) -> bool:
+        source = self.case.evidence.get(evidence_id)
+        if source is None or npc_id not in source.get("voluntaryHolders", ()):
+            return False
+        if "fragments" in source:
+            return self._next_offer_fragment(npc_id, evidence_id) is not None
+        return evidence_id not in self._state["evidence"]
+
+    def _next_offer_fragment(self, npc_id: str, evidence_id: str) -> str | None:
+        """제공 가능 주민이 다음에 건넬 발췌. 발췌 순서대로 첫 미확보 발췌이며 그 주민이 알아야 한다."""
+        source = self.case.evidence[evidence_id]
+        if "fragments" not in source:
+            return None
+        held = set(self._state["evidenceFragments"].get(evidence_id, ()))
+        for fragment_id in source["fragments"]:
+            if fragment_id in held:
+                continue
+            rule = source.get("shareFragments", {}).get(fragment_id)
+            return fragment_id if rule is None or npc_id in rule["knownBy"] else None
+        return None
+
+    def _missing_fragments(self, evidence_id: str | None) -> bool:
+        """확보한 증거에 아직 확보하지 않은 발췌가 남았는지."""
+        if evidence_id is None or evidence_id not in self._state["evidence"]:
+            return False
+        source = self.case.evidence[evidence_id]
+        held = set(self._state["evidenceFragments"].get(evidence_id, ()))
+        return "fragments" in source and not set(source["fragments"]) <= held
+
+    def _add_fragments(self, evidence_id: str, fragment_ids: list[str] | None) -> None:
+        """확보한 증거에 발췌를 더한다(None이면 남은 발췌 전부). 본문은 확보한 발췌만 순서대로 잇는다."""
+        source = self.case.evidence[evidence_id]
+        held = set(self._state["evidenceFragments"].get(evidence_id, ()))
+        held |= set(source["fragments"]) if fragment_ids is None else set(fragment_ids)
+        ordered = [fid for fid in source["fragments"] if fid in held]
+        self._state["evidenceFragments"][evidence_id] = ordered
+        self._state["evidence"][evidence_id]["detail"] = " ".join(
+            source["fragments"][fid] for fid in ordered
+        )
 
     def _npc_statement(
         self, npc_id: str, action: Mapping[str, Any], request_id: str, causation: str
@@ -1303,8 +1363,12 @@ class GameSession:
         text = f"{target['label']} 확인"
         # 다른 경로로 이미 확보한 증거는 다시 등록하지 않고 최초 획득 출처를 보존한다.
         new_evidence = evidence_id is not None and evidence_id not in self._state["evidence"]
+        # 자발적 제공으로 일부 발췌만 확보한 증거는 공식 조회가 남은 발췌를 채운다(#16 A 답변).
+        more_fragments = self._missing_fragments(evidence_id)
         if new_evidence:
             text += f" · {self.case.evidence[evidence_id]['title']} 확보"
+        elif more_fragments:
+            text += f" · {self.case.evidence[evidence_id]['title']} 발췌 추가 확보"
         # 같은 장소 NPC가 보는 요약에는 증거 확보 여부를 넣지 않는다. 확보는 조사관만 보는 별도 이벤트다.
         event = self._log(
             "inspect",
@@ -1317,6 +1381,8 @@ class GameSession:
         )
         if new_evidence:
             self._acquire(evidence_id, event, target["method"], request_id=request_id)
+        elif more_fragments:
+            self._add_fragments(evidence_id, None)
         return {**result, "eventId": event["eventId"]}
 
     def _interview(
@@ -1606,21 +1672,29 @@ class GameSession:
         method: str,
         request_id: str | None,
         event_id: str | None = None,
+        fragment_ids: list[str] | None = None,
     ) -> None:
-        """증거를 확보하고 원인 이벤트(event)를 가리키는 evidence_acquired 서버 이벤트를 남긴다."""
+        """증거를 확보하고 원인 이벤트(event)를 가리키는 evidence_acquired 서버 이벤트를 남긴다.
+
+        발췌가 있는 증거는 `fragment_ids`(None이면 전부, 공식 조회)만 확보하고 본문도 그 발췌만 담는다.
+        판정은 발췌 기록(`evidenceFragments`)을 쓴다.
+        """
         if evidence_id in self._state["evidence"]:
             return
         view = self.case.evidence[evidence_id]
+        detail = view["detail"]
         if "fragments" in view:
-            # 지금 확보 경로(공식 조회·자발적 제공)는 모두 발췌 전체를 준다. 판정은 이 기록을 쓴다.
-            self._state["evidenceFragments"][evidence_id] = list(view["fragments"])
+            chosen = set(view["fragments"]) if fragment_ids is None else set(fragment_ids)
+            ordered = [fid for fid in view["fragments"] if fid in chosen]
+            self._state["evidenceFragments"][evidence_id] = ordered
+            detail = " ".join(view["fragments"][fid] for fid in ordered)
         self._state["evidence"][evidence_id] = {
             "id": evidence_id,
             "title": view["title"],
             "kind": view["kind"],
             "source": view["source"],
             "eventTime": view["eventTime"],
-            "detail": view["detail"],
+            "detail": detail,
             "acquired": {
                 "eventId": event["eventId"],
                 "sourceId": event["sourceId"],
