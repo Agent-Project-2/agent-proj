@@ -286,6 +286,7 @@ def create_router(
                 verdict,
                 session.public_state()["interviews"],
                 session.interviewed_npc_ids(),
+                session.official_statements(),
             )
             key = (session.session_id, verdict["verdictId"])
             pending = settling.get(key)
