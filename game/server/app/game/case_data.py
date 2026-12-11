@@ -411,6 +411,14 @@ def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
         known = {npc["id"] for npc in raw["residents"]}
         if not isinstance(holders, list) or any(holder not in known for holder in holders):
             raise CaseDataError(f"{evidence_id}: 자발적 제공 주민이 사건에 없습니다.")
+        # 제한 공유 자료(E14, #16 A 답변): 조사관이 제시해 보여 줄 수 있는 주민. 없으면 제한이 없다.
+        restricted = item.get("restrictedTo")
+        if restricted is not None and (
+            not isinstance(restricted, list)
+            or not restricted
+            or any(npc_id not in known for npc_id in restricted)
+        ):
+            raise CaseDataError(f"{evidence_id}: 제한 공유 주민이 사건에 없습니다.")
     missing = [item for item in raw["initialEvidence"] if item not in raw["evidence"]]
     if missing:
         raise CaseDataError(f"초기 증거 정의가 없습니다: {missing}")

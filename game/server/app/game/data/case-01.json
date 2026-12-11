@@ -533,7 +533,8 @@
         "kind": "label",
         "label": "강문식 수감 중"
       },
-      "voluntaryHolders": ["taeseok"]
+      "voluntaryHolders": ["taeseok"],
+      "restrictedTo": ["taeseok"]
     },
     "E15": {
       "title": "해원의 어린 시절 진술서",

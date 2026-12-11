@@ -3,11 +3,17 @@
 서버는 사실 조건(제공 가능 주민·미확보·같은 장소·판정 전)만 본다. 줄지 말지는 A의 NPC 판단이다.
 """
 
+import copy
+import json
+
 import pytest
+from app.game.case_data import DATA_DIR, CaseDataError, parse_case
 from app.game.session import GameSession
 from app.mcp.game_tools import Principal, call_game_tool
 
 SID = "s-offer"
+TO_SQUARE = {"type": "travel", "locationId": "square"}
+TO_CAFE = {"type": "travel", "locationId": "cafe"}
 
 
 @pytest.fixture
@@ -158,3 +164,73 @@ def test_personal_items_are_not_deduction_basis(case):
         for item in proof
     }
     assert basis.isdisjoint(evidence_id for _, evidence_id in PERSONAL_ITEMS)
+
+
+def present(session, npc_id, request_id, evidence_id, responder=None):
+    action = {"type": "present_evidence", "npcId": npc_id, "evidenceId": evidence_id}
+    request = {"sessionId": SID, "requestId": request_id, "action": action}
+    return session.act(request, responder)
+
+
+def test_restricted_item_is_presented_only_within_its_sharing_scope(session, contract):
+    """E14는 태석이 사적으로 보여 준 제한 기록이다(#16 A 답변). 다른 주민에게 제시해 본문을 넘기지 않는다."""
+    session.act({"sessionId": SID, "requestId": "t-2", "action": TO_SQUARE})
+    assert offer(session, "taeseok", "o-1", "E14")["status"] == "accepted"
+    contexts = []
+
+    def responder(context):
+        contexts.append(context)
+        return "편지 이야기는 여기까지만 하죠."
+
+    # 공유한 태석 본인에게는 제시할 수 있다.
+    shown = present(session, "taeseok", "p-1", "E14", responder)
+    assert shown["status"] == "accepted"
+    assert contexts[-1]["presentedEvidence"]["id"] == "E14"
+
+    # 다른 주민에게는 위치와 무관하게 응답기를 부르기 전에 거절한다(같은 장소·다른 장소 모두).
+    for npc_id in ("haewon", "yeojin", "seonwoo"):
+        version, calls = session.state_version, len(contexts)
+        rejected = present(session, npc_id, f"p-{npc_id}", "E14", responder)
+        assert rejected["status"] == "rejected"
+        assert rejected["error"]["code"] == "UNAVAILABLE"
+        assert "E14" not in rejected["error"]["message"]
+        assert session.state_version == version and len(contexts) == calls
+        assert not any(
+            e["payload"].get("action", {}).get("evidenceId") == "E14"
+            for e in session.event_page(npc_id, 0, 200)["events"]
+        )
+        # 재전송도 같은 거절을 재생한다.
+        assert present(session, npc_id, f"p-{npc_id}", "E14", responder)["replayed"] is True
+
+    # MCP 도구 경로도 같은 규칙을 거친다.
+    session.act({"sessionId": SID, "requestId": "t-3", "action": TO_CAFE})
+    call = {
+        "name": "present_evidence",
+        "arguments": {"sessionId": SID, "requestId": "m-1", "npcId": "haewon", "evidenceId": "E14"},
+    }
+    contract(call, "Call", schema="mcp")
+    value = call_game_tool(session, Principal.investigator(), call, responder)["outcome"]["value"]
+    assert value["error"]["code"] == "UNAVAILABLE"
+
+    # 수첩 기록은 남는다(제한 기록).
+    assert any(r["id"] == "evidence.E14" for r in session.notebook_records())
+
+
+def test_unrestricted_personal_item_can_still_be_presented(session):
+    """제한 공유는 E14에만 둔다. 다른 개인 자료의 제시 규칙은 바뀌지 않는다."""
+    session.act(
+        {"sessionId": SID, "requestId": "t-2", "action": {"type": "travel", "locationId": "clinic"}}
+    )
+    assert offer(session, "seonwoo", "o-1", "E16")["status"] == "accepted"
+    session.act({"sessionId": SID, "requestId": "t-3", "action": TO_CAFE})
+    result = present(session, "haewon", "p-1", "E16", lambda context: "처음 보는 물건이네요.")
+    assert result["status"] == "accepted"
+
+
+def test_restricted_scope_must_name_residents():
+    raw = json.loads((DATA_DIR / "case-01.json").read_text(encoding="utf-8"))
+    parse_case(copy.deepcopy(raw))
+    broken = copy.deepcopy(raw)
+    broken["evidence"]["E14"]["restrictedTo"] = ["nobody"]
+    with pytest.raises(CaseDataError):
+        parse_case(broken)
