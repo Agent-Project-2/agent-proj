@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from app.api.routes import COOKIE_NAME
-from app.game.npc_share import request_share
+from app.game.npc_share import case_fragments, request_share
 from app.game.session import CursorError, GameSession, error
 from app.main import create_app
 from app.mcp.game_tools import Principal, call_game_tool
@@ -186,3 +186,45 @@ def test_npc_share_example_event_reaches_only_recipient(share_run, contract):
     for viewer in ("haewon", "taeseok", "yeojin"):
         events = session.event_page(viewer, 0, 200)["events"]
         assert all(event["type"] != "information_shared" for event in events)
+
+
+def test_npc_share_example_fragments_match_case_supply(case):
+    """npc-share.json의 발췌 공급값이 사건 데이터 공급(`case_fragments`, #139)과 같다.
+
+    예시는 회귀 비교를 위해 공급값을 고정해 두었다. 같은 발신 주민이 실제 게임에서 그 발췌를
+    후보로 받을 수 있는지, 승인 이벤트에 남을 문장이 사건 데이터와 같은지를 확인한다.
+    E04는 처음에 아무도 모르므로, 조사관이 E04를 확보해 발신 주민에게 제시한 뒤의 공급을 본다.
+    """
+    session = GameSession.new(case, SHARE["sessionId"])
+    for index, action in enumerate(
+        [{"type": "travel", "locationId": "archive"}, {"type": "inspect", "objectId": "call"}]
+    ):
+        request = {"sessionId": SHARE["sessionId"], "requestId": f"f-{index}", "action": action}
+        assert session.act(request)["status"] == "accepted"
+    expected = {}
+    for item in SHARE["fragments"]:
+        expected.setdefault(item["senderNpcId"], []).append(
+            {"candidate": item["candidate"], "summary": item["summary"]}
+        )
+    for sender, fragments in expected.items():
+        evidence_ids = {item["candidate"]["sourceRef"]["id"] for item in fragments}
+        location = session.npc_location(sender)
+        if session.location_id != location:
+            travel = {"type": "travel", "locationId": location}
+            request = {
+                "sessionId": SHARE["sessionId"],
+                "requestId": f"t-{sender}",
+                "action": travel,
+            }
+            assert session.act(request)["status"] == "accepted"
+        for evidence_id in sorted(evidence_ids):
+            present = {"type": "present_evidence", "npcId": sender, "evidenceId": evidence_id}
+            request = {
+                "sessionId": SHARE["sessionId"],
+                "requestId": f"p-{sender}-{evidence_id}",
+                "action": present,
+            }
+            assert session.act(request, lambda context: "봤습니다.")["status"] == "accepted"
+        supplied = case_fragments(session, sender, "")
+        for fragment in fragments:
+            assert fragment in supplied
