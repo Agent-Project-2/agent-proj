@@ -60,13 +60,18 @@ async def scenario(root):
                 row["kind"] == "transmitted" and row.get("origin", {}).get("id") == "E04"
                 for row in prompt["sources"]
             )
-            tool, args = (
-                "submit_judgment",
-                {
-                    "purpose": "reflect" if has_transfer else "answer",
-                    "grounds": [],
-                },
+            material = next(
+                (
+                    row
+                    for row in prompt["expression_materials"]
+                    if (has_transfer and row["focus"] == "meaning")
+                    or row.get("action") == "persuade"
+                ),
+                None,
             )
+            tool, args = "submit_judgment", {"purpose": "reflect", "grounds": []}
+            if material:
+                args["expression_plan"] = {"material": material["id"], "focus": material["focus"]}
         elif prompt["task"] == "npc_event_action":
             selection = None
             if prompt["received_sources"]:
@@ -337,6 +342,8 @@ async def scenario(root):
             public_state = game().public_state()
             result = await reactions()
             assert result["reactionStatus"] == "generated", result
+            assert "공식 기록" in first["reactions"][-1]["text"]
+            assert "설득하며 나눈 이야기" in result["reactions"][0]["text"]
             assert first["reactions"][-1]["text"] != result["reactions"][0]["text"]
             direct = ending_prompts[-1]
             assert direct["investigation_actions"]["persuade"] == 1

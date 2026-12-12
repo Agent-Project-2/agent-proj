@@ -168,6 +168,24 @@ def test_discovery_selection_and_loading_with_presented_evidence(fixtures, contr
     contracts.validate("agent", "InterviewResponse", result.value)
 
 
+def test_interview_expression_uses_presented_evidence_without_creating_a_statement(fixtures):
+    def choose(prompt):
+        material = next(
+            row for row in prompt["expression_materials"] if row["focus"] == "verification"
+        )
+        return conversation(
+            purpose="reflect",
+            expression_plan={"material": material["id"], "focus": material["focus"]},
+        )
+
+    result, _ = run(fixtures["evidence-e04"], choose)
+    assert result.requests == 2
+    assert result.value["status"] == "proposed"
+    assert "19시 통화 기록" in result.value["utterance"]
+    assert result.value["basisRefs"] == [{"type": "evidence", "id": "E04"}]
+    assert "statementCandidateId" not in result.value
+
+
 def test_social_skill_adapts_to_directional_trust_and_pressure(fixtures, contracts, low_trust_case):
     npc_id = fixtures["share-trust"].principal.npc_id
 
@@ -693,6 +711,80 @@ def test_ending_reaction_changes_with_memory_under_same_verdict(fixtures):
     assert first.value["verdictId"] == second.value["verdictId"] == ending["verdictId"]
     assert first.value["text"] != second.value["text"]
     assert not first.value["basisRefs"] and not second.value["basisRefs"]
+
+
+def test_ending_expression_changes_meaning_under_the_same_purpose(fixtures):
+    history = fixtures["final-reaction-published"]
+    context = deepcopy(history.context)
+    context["interview"]["previousTurns"] = [
+        {
+            "eventId": "approved-turn",
+            "sourceId": history.principal.npc_id,
+            "gameMinute": 860,
+            "kind": "testimony",
+            "intent": "persuade",
+            "question": "PLAYER_CANARY",
+            "presentedEvidenceId": None,
+            "text": "대답했습니다.",
+        }
+    ]
+
+    def choose(focus):
+        def respond(prompt):
+            material = next(row for row in prompt["expression_materials"] if row["focus"] == focus)
+            return conversation(
+                purpose="reflect", expression_plan={"material": material["id"], "focus": focus}
+            )
+
+        skills, observed = scripted(respond)
+        result = asyncio.run(skills.ending(history.principal, context, history.event_or_ending))
+        assert result.requests == 2 and result.judgment == "reflect"
+        assert result.value["status"] == "generated"
+        assert "PLAYER_CANARY" not in json.dumps(observed[-1]["prompt"])
+        return result.value
+
+    (statement,) = history.event_or_ending["visibleStatements"]
+    record = choose("meaning")
+    exchange = choose("exchange")
+    assert statement["text"] in record["text"]
+    assert "설득하며 나눈 이야기" in exchange["text"]
+    assert statement["text"] not in exchange["text"]
+    assert record["basisRefs"] == [{"type": "statement", "id": statement["statementId"]}]
+    assert exchange["basisRefs"] == []
+    assert record["verdictId"] == exchange["verdictId"] == history.event_or_ending["verdictId"]
+
+
+@pytest.mark.parametrize(
+    "variant", ["private", "private-memory", "absent", "wrong-focus", "bad-schema"]
+)
+def test_ending_discards_only_unsafe_expression_plan(fixtures, variant):
+    history = fixtures["final-reaction-published"]
+    ending = deepcopy(history.event_or_ending)
+    (statement,) = ending["visibleStatements"]
+    if variant != "wrong-focus":
+        statement["visibility"] = {"kind": "npc", "npcIds": [history.principal.npc_id]}
+        statement["text"] = "PRIVATE_CANARY"
+
+    def choose(prompt):
+        kind = "transmitted" if variant == "private-memory" else "visible_statement"
+        source = next(row for row in prompt["sources"] if row["kind"] == kind)
+        assert bool(prompt["expression_materials"]) == (variant == "wrong-focus")
+        plan = {"material": f"source-{source['number']}", "focus": "meaning"}
+        if variant == "absent":
+            plan["material"] = "action-persuade"
+        elif variant == "wrong-focus":
+            plan["focus"] = "exchange"
+        elif variant == "bad-schema":
+            plan["text"] = "PRIVATE_CANARY"
+        return conversation(purpose="reflect", expression_plan=plan)
+
+    skills, _ = scripted(choose)
+    result = asyncio.run(skills.ending(history.principal, history.context, ending))
+    assert result.result_source == "model" and result.acceptance == "partial"
+    assert result.expression_issue == "invalid_expression_plan"
+    assert result.value["status"] == "generated" and result.value["basisRefs"] == []
+    assert "PRIVATE_CANARY" not in json.dumps(result.value)
+    assert statement["text"] not in result.value["text"]
 
 
 def test_ending_rejects_absent_memory_reference(fixtures):

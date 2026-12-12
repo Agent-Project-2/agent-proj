@@ -32,12 +32,15 @@ from agent.app.npc.statements import STATEMENT_ACTIONS, scoped_statements, verif
 from agent.app.skills.judgment import (
     ConversationChoice,
     DecisionContext,
+    ExpressionMaterial,
     InterviewChoice,
     RejectedJudgmentError,
     SocialChoice,
     Source,
+    expression_materials,
     public_refs,
     render_conversation,
+    render_expression,
 )
 
 INTERVIEW_SKILL = "interview-judgment"
@@ -175,17 +178,40 @@ def _presented_source(evidence: Record) -> Source:
     )
 
 
-def _conversation_proposal(view, choice, response, status, *, final_reaction=False):
+def _conversation_proposal(view, choice, response, status, *, materials=None, final_reaction=False):
     grounds, claim, next_check, expression_issue = view.resolve_conversation(choice)
-    line = render_conversation(choice, view, next_check, final_reaction=final_reaction)
+    public_grounds = grounds
+    rendered = render_expression(choice, view, materials or {})
+    if rendered is not None:
+        line, source = rendered
+        if source is not None:
+            public_grounds = [*grounds, source]
+    else:
+        if choice.expression_plan is not None or expression_issue == "invalid_expression_plan":
+            expression_issue = "invalid_expression_plan"
+            choice = choice.model_copy(update={"public_excerpt": None})
+            next_check = None
+        line = render_conversation(choice, view, next_check, final_reaction=final_reaction)
     return AcceptedProposal(
-        response(status, line, public_refs(grounds)),
+        response(status, line, public_refs(public_grounds)),
         view.basis_refs(grounds),
         choice.purpose,
         claim=claim.ref if claim else None,
         next_check=next_check.ref if next_check else None,
         expression_issue=expression_issue,
     )
+
+
+def _expression_options(materials: dict[str, ExpressionMaterial]) -> list[Record]:
+    return [
+        {
+            "id": key,
+            "focus": material.focus,
+            **({"action": material.action} if material.action is not None else {}),
+            **({"source": int(key.removeprefix("source-"))} if material.source else {}),
+        }
+        for key, material in materials.items()
+    ]
 
 
 class GameSkills:
@@ -308,7 +334,7 @@ class GameSkills:
             )
 
         choice = result.output
-        excluded = {"statement_utterance"}
+        excluded = {"statement_utterance", "expression_plan"}
         if accepted.expression_issue:
             excluded.add(choice.expression_field)
         return Judgment(
@@ -351,11 +377,13 @@ class GameSkills:
             view.sources.append(_presented_source(evidence))
         view.add_memories(context["memories"], context["beliefs"])
         statements = list(scoped_statements(principal.npc_id, interview, context).values())
+        materials = expression_materials(view, {interview["action"]["type"]})
         prompt = {
             "task": "investigator_interview",
             "player_action": interview["action"],
             "recent_turns": interview["previousTurns"][-3:],
             **view.project(),
+            "expression_materials": _expression_options(materials),
         }
 
         if statements:
@@ -391,7 +419,9 @@ class GameSkills:
 
         def interpret(choice):
             if choice.statement_candidate is None:
-                return _conversation_proposal(view, choice, response, "proposed")
+                return _conversation_proposal(
+                    view, choice, response, "proposed", materials=materials
+                )
             if choice.statement_candidate > len(statements):
                 raise RejectedJudgmentError("invalid_statement_candidate")
             grounds, claim, next_check, issue = view.resolve_conversation(choice)
@@ -703,9 +733,11 @@ class GameSkills:
 
         # Omit ending kind and summary text. They can contain facts the speaker has not learned.
         turns = context["interview"]["previousTurns"]
+        materials = expression_materials(view, {turn["intent"] for turn in turns})
         prompt = {
             "task": "final_reaction_after_verdict",
             **view.project(),
+            "expression_materials": _expression_options(materials),
             "investigation_actions": {
                 intent: sum(turn["intent"] == intent for turn in turns)
                 for intent in ("question", "persuade", "promise", "present_evidence")
@@ -716,7 +748,7 @@ class GameSkills:
             prompt,
             ConversationChoice,
             lambda choice: _conversation_proposal(
-                view, choice, response, "generated", final_reaction=True
+                view, choice, response, "generated", materials=materials, final_reaction=True
             ),
             response("fallback", ENDING_FALLBACK[ending["ending"]], []),
         )
