@@ -10,6 +10,9 @@
   실패하면 기존 세션을 유지하고 503을 돌려준다. 다시 "새 조사"를 누르면 같은 비활성 세션으로 재시도한다.
   같은 이전 세션의 동시 요청은 활성 세션 하나로 모으고, 대체된 쿠키로 온 요청에는 대체한 세션을 돌려준다.
   NPC 호스트 연결(#16) 전에는 초기화 단계를 건너뛰고 저장·활성화 순서만 지킨다.
+- `GET /api/relationships`: 수첩의 인물 관계(#13 3-14). 사건 데이터에 고정한 알려진 관계와, 조사관이 확보한
+  증거·발췌나 승인된 공식 진술로 드러난 사실만 준다. NPC 내부 관계 상태는 넣지 않는다. 화면 전용이며 공통 계약
+  `PublicSession`은 바꾸지 않는다.
 - `GET /api/deduction`: 최종 추리 화면(#13)의 주장·선택지와 이미 내린 판정. 정답과 근거 조합은 넣지 않는다.
   제출은 `POST /api/actions`의 `submit_deduction`이다(#15).
 - `POST /api/deduction/reactions`: 확정 판정 뒤 면담한 주민의 마지막 대사(#84). 본문은 `{sessionId}`다.
@@ -233,6 +236,14 @@ def create_router(
         if result["status"] == "accepted":
             return _json(200, payload)
         return _json(STATUS_BY_ERROR.get(result["error"]["code"], 403), payload)
+
+    @router.get("/relationships")
+    def get_relationships(request: Request) -> JSONResponse:
+        with lock:
+            session = current(request)
+            if session is None:
+                return mismatch()
+            return _json(200, {"relationships": session.relationship_views()})
 
     @router.get("/deduction")
     def get_deduction(request: Request) -> JSONResponse:

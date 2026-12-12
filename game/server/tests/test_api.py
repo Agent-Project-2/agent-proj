@@ -515,3 +515,24 @@ def test_mock_responder_proposes_statement_on_persuade(db_path, contract):
         # 후보를 모두 쓴 뒤의 설득은 일반 답변이다.
         result = act(client, state, "r-2", persuade).json()["result"]
         assert result["displayKind"] == "dialogue"
+
+
+def test_relationships_over_http(db_path, contract):
+    """#13 3-14: 인물 관계는 화면 전용 조회이며 공개 세션(PublicSession) 형식은 그대로다."""
+    with client_for(db_path) as client:
+        state = client.get("/api/session").json()
+        relations = client.get("/api/relationships").json()["relationships"]
+        assert len(relations) == 4 and all(item["facts"] == [] for item in relations)
+        act(client, state, "r-1", {"type": "travel", "locationId": "office"})
+        body = act(client, state, "r-2", {"type": "inspect", "objectId": "pass"}).json()
+        contract(body["state"], "PublicSession")
+        relations = client.get("/api/relationships").json()["relationships"]
+        facts = {item["id"]: item["facts"] for item in relations}["taeseok-seonwoo"]
+        assert [fact["id"] for fact in facts] == ["taeseok-shields-seonwoo"]
+
+
+def test_relationships_need_session_cookie(db_path):
+    with client_for(db_path) as client:
+        response = client.get("/api/relationships")
+        assert response.status_code == 409
+        assert response.json()["result"]["error"]["code"] == "SESSION_MISMATCH"

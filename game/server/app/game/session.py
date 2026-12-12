@@ -534,6 +534,53 @@ class GameSession:
             for evidence_id, ids in self._state.get("evidenceFragments", {}).items()
         }
 
+    def relationship_views(self) -> list[dict[str, Any]]:
+        """조사관 수첩의 인물 관계(#13 3-14). 알려진 관계와 조사로 확인한 사실만 낸다.
+
+        사실은 사건 데이터의 공개 조건(확보한 증거·발췌, 승인된 공식 진술 후보)을 모두 만족할 때만
+        넣고, 근거는 수첩·판정과 같은 형식의 증거·공식 진술 참조다. NPC 내부 관계 상태는 읽지 않는다.
+        """
+        owned = self._state["evidence"]
+        fragments = self.acquired_fragments()
+        published = self._published()
+        views = []
+        for relationship in self.case.relationships:
+            facts = []
+            for fact in relationship["facts"]:
+                requires = fact["requires"]
+                evidence_ids = list(requires.get("evidenceIds", ()))
+                evidence_ids += [
+                    eid for eid in requires.get("fragments", {}) if eid not in evidence_ids
+                ]
+                candidate_ids = requires.get("statementCandidateIds", ())
+                if (
+                    any(eid not in owned for eid in evidence_ids)
+                    or any(
+                        not set(ids) <= fragments.get(eid, frozenset())
+                        for eid, ids in requires.get("fragments", {}).items()
+                    )
+                    or any(cid not in published for cid in candidate_ids)
+                ):
+                    continue
+                facts.append(
+                    {
+                        "id": fact["id"],
+                        "title": fact["title"],
+                        "text": fact["text"],
+                        "basisRefs": [{"type": "evidence", "id": eid} for eid in evidence_ids]
+                        + [{"type": "statement", "id": published[cid]} for cid in candidate_ids],
+                    }
+                )
+            views.append(
+                {
+                    "id": relationship["id"],
+                    "between": list(relationship["between"]),
+                    "label": relationship["label"],
+                    "facts": facts,
+                }
+            )
+        return views
+
     def latest_statement_candidates(self) -> dict[str, str]:
         """정정 사슬마다 마지막으로 승인된 진술의 `statementId → candidateId`. 판정 집계(#15)에 쓴다."""
         corrected = {

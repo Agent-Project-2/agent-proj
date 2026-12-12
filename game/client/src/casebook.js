@@ -31,6 +31,7 @@ import {
   interviewNotes,
   parseRef,
   recordsTab,
+  relationsTab,
   reportView,
   timelineTab,
 } from "./features/investigation/report.js";
@@ -56,6 +57,8 @@ const ui = {
 // 수첩 기록(#6 /api/notebook)과 최종 보고(#15 /api/deduction). null은 아직 불러오지 않음.
 // report.reactions는 판정 뒤 주민 마지막 대사(#84): null(요청 전), {phase: "loading"|"failed"|"ready"}.
 let records = null;
+// 인물 관계(#13 3-14 /api/relationships). 수첩 기록과 같은 공개 상태 버전으로 함께 불러온다.
+let relations = null;
 let recordDraft = { kind: "contradiction", refs: [], summary: "" };
 const emptyReport = () => ({
   options: null,
@@ -115,6 +118,7 @@ function render() {
         recordsTab(state, records, recordDraft),
       ],
       ["timeline", "타임라인", null, timelineTab(state, records)],
+      ["relations", "인물 관계", null, relationsTab(state, relations, records)],
     ]);
   else if (ui.page === "report") workspace.innerHTML = reportView(state, report, records);
   else workspace.innerHTML = fieldView(state, ui);
@@ -197,6 +201,7 @@ async function start(fresh = false, page = "map") {
     if (!response.ok) throw new Error("load");
     state = await response.json();
     records = null;
+    relations = null;
     report = emptyReport();
     recordDraft = { kind: "contradiction", refs: [], summary: "" };
     Object.assign(ui, {
@@ -298,14 +303,22 @@ async function getJson(path) {
 // 수첩 응답은 요청할 때의 공개 상태 버전과 같을 때만 반영한다. 주민 행동으로 버전이 오른 뒤 늦게 온
 // 이전 조회 응답이 새 기록을 덮지 않는다(#146 리뷰).
 const recordsLoader = createRecordsLoader({
-  fetchRecords: async () => (await getJson("/api/notebook")).records,
+  fetchRecords: async () => {
+    const [notebook, related] = await Promise.all([
+      getJson("/api/notebook"),
+      getJson("/api/relationships"),
+    ]);
+    return { records: notebook.records, relations: related.relationships };
+  },
   versionOf: () => (state ? `${state.sessionId}:${state.stateVersion}` : null),
-  onLoaded(items) {
-    records = items;
+  onLoaded(loaded) {
+    records = loaded.records;
+    relations = loaded.relations;
     render();
   },
   onFailed() {
     records = [];
+    relations = [];
     notice("수첩 기록을 불러오지 못했습니다.", "연결을 확인하고 수첩을 다시 열어 주세요.");
     render();
   },
@@ -469,7 +482,7 @@ const handlers = {
   tab: (id) => {
     ui.tab = id;
     render();
-    if (records === null && (id === "records" || id === "timeline")) loadRecords();
+    if (records === null && ["records", "timeline", "relations"].includes(id)) loadRecords();
   },
   select: (id) => {
     ui.selected = id;
@@ -642,6 +655,7 @@ const liveSync = createLiveSync({
     state = incoming;
     // 주민의 공식 진술·자료 제공은 수첩 기록도 바꾼다. 수첩을 보고 있으면 바로, 아니면 다음에 열 때 읽는다.
     records = null;
+    relations = null;
     if (ui.page === "notes") loadRecords();
     render();
     if (actions.length) say(actions.join(" "));
