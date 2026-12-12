@@ -702,7 +702,15 @@ class GameSkills:
             return value
 
         # Omit ending kind and summary text. They can contain facts the speaker has not learned.
-        prompt = {"task": "final_reaction_after_verdict", **view.project()}
+        turns = context["interview"]["previousTurns"]
+        prompt = {
+            "task": "final_reaction_after_verdict",
+            **view.project(),
+            "investigation_actions": {
+                intent: sum(turn["intent"] == intent for turn in turns)
+                for intent in ("question", "persuade", "promise", "present_evidence")
+            },
+        }
         return await self._run(
             INTERVIEW_SKILL,
             prompt,
