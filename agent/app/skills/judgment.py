@@ -35,7 +35,8 @@ class ChoiceWithExpression(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     expression_field: ClassVar[str]
-    _invalid_expression: bool = PrivateAttr(default=False)
+    additional_expression_fields: ClassVar[frozenset[str]] = frozenset()
+    _invalid_expressions: frozenset[str] = PrivateAttr(default_factory=frozenset)
 
     @model_validator(mode="wrap")
     @classmethod
@@ -43,24 +44,34 @@ class ChoiceWithExpression(BaseModel):
         try:
             return handler(value)
         except ValidationError as exc:
+            optional = {cls.expression_field} | cls.additional_expression_fields
+            errors = [error["loc"] for error in exc.errors(include_input=False)]
             if not isinstance(value, dict) or any(
-                error["loc"] != (cls.expression_field,) for error in exc.errors(include_input=False)
+                not loc or loc[0] not in optional for loc in errors
             ):
                 raise
-            without_expression = {
-                key: item for key, item in value.items() if key != cls.expression_field
-            }
-            choice = handler(without_expression)
-            choice._invalid_expression = True
+            invalid = frozenset(loc[0] for loc in errors)
+            choice = handler({key: item for key, item in value.items() if key not in invalid})
+            choice._invalid_expressions = invalid
             return choice
 
     @property
     def expression_issue(self) -> str | None:
-        return f"invalid_{self.expression_field}" if self._invalid_expression else None
+        if "expression_plan" in self._invalid_expressions:
+            return "invalid_expression_plan"
+        return f"invalid_{self.expression_field}" if self._invalid_expressions else None
+
+
+class ExpressionPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    material: str = Field(min_length=1, max_length=40)
+    focus: Literal["meaning", "verification", "exchange"]
 
 
 class ConversationChoice(ChoiceWithExpression):
     expression_field = "certainty"
+    additional_expression_fields = frozenset({"expression_plan"})
 
     purpose: Literal["answer", "clarify", "cross_check", "defer", "reflect", "reconsider"]
     grounds: list[Ground] = Field(max_length=4)
@@ -74,6 +85,7 @@ class ConversationChoice(ChoiceWithExpression):
         default=None, ge=1, description="Ground with a public excerpt to quote."
     )
     certainty: Literal["unknown", "tentative", "supported"] | None = None
+    expression_plan: ExpressionPlan | None = None
 
 
 def _optional_statement_line(value: object) -> str | None:
@@ -265,14 +277,88 @@ class DecisionContext:
         ):
             raise RejectedJudgmentError("inconsistent_belief")
         expression_issue = choice.expression_issue
-        if choice.certainty == "supported" and not any(
-            ground.relation != "context"
-            and source.kind not in {"transmitted", "inference"}
-            and (source.direct or source.kind in {"official_record", "presented_evidence"})
-            for ground, source in zip(choice.grounds, grounds, strict=True)
+        if (
+            expression_issue is None
+            and choice.certainty == "supported"
+            and not any(
+                ground.relation != "context"
+                and source.kind not in {"transmitted", "inference"}
+                and (source.direct or source.kind in {"official_record", "presented_evidence"})
+                for ground, source in zip(choice.grounds, grounds, strict=True)
+            )
         ):
             expression_issue = "unsupported_certainty"
         return grounds, claim, next_check, expression_issue
+
+
+@dataclass(frozen=True)
+class ExpressionMaterial:
+    focus: str
+    source: Source | None = None
+    action: str | None = None
+
+
+# These descriptions acknowledge observable actions without repeating player text.
+EXCHANGES = {
+    "question": "물어보신 점",
+    "persuade": "설득하며 나눈 이야기",
+    "present_evidence": "자료를 보여 주신 일",
+}
+
+
+def expression_materials(view: DecisionContext, actions: set[str]) -> dict[str, ExpressionMaterial]:
+    materials = {}
+    for number, source in enumerate(view.sources, 1):
+        if source.public_ref is None or not view.relevant(source):
+            continue
+        if source.kind == "visible_statement" and source.public_excerpt:
+            materials[f"source-{number}"] = ExpressionMaterial("meaning", source=source)
+        elif source.kind == "presented_evidence" and source.public_label:
+            materials[f"source-{number}"] = ExpressionMaterial("verification", source=source)
+    for action in EXCHANGES:
+        if action in actions:
+            materials[f"action-{action}"] = ExpressionMaterial("exchange", action=action)
+    return materials
+
+
+def render_expression(
+    choice: ConversationChoice,
+    view: DecisionContext,
+    materials: dict[str, ExpressionMaterial],
+) -> tuple[str, Source | None] | None:
+    plan = choice.expression_plan
+    if plan is None:
+        return None
+    material = materials.get(plan.material)
+    purposes = {
+        "meaning": {"answer", "reflect", "reconsider"},
+        "verification": {"answer", "cross_check", "reflect"},
+        "exchange": {"answer", "reflect"},
+    }
+    if (
+        material is None
+        or plan.focus != material.focus
+        or choice.purpose not in purposes[plan.focus]
+        or choice.public_excerpt is not None
+    ):
+        return None
+
+    warm = bool({"다정하고 눈치가 빠름", "사교적이고 대담함"} & set(view.profile["traits"]))
+    source = material.source
+    if material.focus == "meaning" and source is not None:
+        followup = (
+            "이 말이 뜻하는 바를 조금 더 생각해 볼게요."
+            if warm
+            else ("이 말이 뜻하는 바를 좀 더 생각해 보겠습니다.")
+        )
+        return f"공식 기록에 이렇게 남아 있습니다.\n“{source.public_excerpt}”\n{followup}", source
+    if material.focus == "verification" and source is not None:
+        subject = f"‘{source.public_label}’에서 확인할 수 있는 범위부터"
+        return f"{subject} 살펴보{'죠' if warm else '겠습니다'}.", source
+    if material.action is not None:
+        subject = EXCHANGES[material.action]
+        return f"{subject}부터 다시 생각해 {'볼게요' if warm else '보겠습니다'}.", None
+    return None
 
 
 def render_conversation(
