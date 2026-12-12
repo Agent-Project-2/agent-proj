@@ -269,6 +269,8 @@ def _check_object(obj: Mapping[str, Any], evidence: Mapping[str, Any]) -> None:
 
 # 판정 근거 조합에서 공식 진술 후보를 가리키는 접두사. 예: "statement:haewon-push-and-fall".
 STATEMENT_PROOF_PREFIX = "statement:"
+# 판정 근거 조합에서 증거의 발췌를 가리키는 구분자(#73·#119 합의). 예: "E09#e09-identity".
+FRAGMENT_PROOF_SEPARATOR = "#"
 
 
 def _parse_deduction(
@@ -278,14 +280,22 @@ def _parse_deduction(
 ) -> DeductionRules:
     """판정 규칙이 계약의 주장 종류·엔딩을 모두 덮고 정의된 증거·진술 후보만 쓰는지 확인한다.
 
-    근거 조합의 항목은 증거 ID 또는 `statement:<후보 ID>`(승인된 공식 진술, #76·#73 합의)다.
+    근거 조합의 항목은 증거 ID, `<증거 ID>#<발췌 ID>`(확보한 발췌, #73·#119 합의) 또는
+    `statement:<후보 ID>`(승인된 공식 진술, #76·#73 합의)다. 발췌를 가진 증거는 발췌로만 쓴다.
     """
     candidates = candidates or {}
 
     def known(item: str) -> bool:
         if item.startswith(STATEMENT_PROOF_PREFIX):
             return item[len(STATEMENT_PROOF_PREFIX) :] in candidates
-        return item in evidence
+        evidence_id, separator, fragment_id = item.partition(FRAGMENT_PROOF_SEPARATOR)
+        source = evidence.get(evidence_id)
+        if source is None:
+            return False
+        if separator:
+            return fragment_id in source.get("fragments", {})
+        # 발췌가 있는 증거를 증거 단위로 쓰면 보유 표시만으로 발췌 입증을 대신하게 된다.
+        return "fragments" not in source
 
     claims = {}
     for item in raw["claims"]:
@@ -411,6 +421,14 @@ def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
         known = {npc["id"] for npc in raw["residents"]}
         if not isinstance(holders, list) or any(holder not in known for holder in holders):
             raise CaseDataError(f"{evidence_id}: 자발적 제공 주민이 사건에 없습니다.")
+        # 제한 공유 자료(E14, #16 A 답변): 조사관이 제시해 보여 줄 수 있는 주민. 없으면 제한이 없다.
+        restricted = item.get("restrictedTo")
+        if restricted is not None and (
+            not isinstance(restricted, list)
+            or not restricted
+            or any(npc_id not in known for npc_id in restricted)
+        ):
+            raise CaseDataError(f"{evidence_id}: 제한 공유 주민이 사건에 없습니다.")
     missing = [item for item in raw["initialEvidence"] if item not in raw["evidence"]]
     if missing:
         raise CaseDataError(f"초기 증거 정의가 없습니다: {missing}")

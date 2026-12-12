@@ -19,6 +19,10 @@
   오류(`INVALID_PARAMS`)로 처리한다.
 - **저장.** 호출마다 SQLite에서 세션을 불러와 쓰기 잠금 안에서 처리하고 저장한다. HTTP 서버와 같은
   파일(`GAME_DB_PATH`)을 공유해도 서로의 갱신을 덮어쓰지 않는다.
+- **면담 응답(서버·계약 차이 1-4).** `present_evidence`는 HTTP 면담과 같이 응답기를 쓰기 잠금 밖에서
+  최대 `interview_timeout`(기본 #76 합의 5초) 기다린다(responder_call.py). 첫 검증은 문맥만 만들고
+  저장하지 않으며, 적용 직전 최신 세션의 문맥이 처음과 다르면 `RESPONSE_UNAVAILABLE`(`not_sent`)이다.
+  응답을 기다리는 동안 같은 파일의 다른 호출(조회·HTTP)은 막히지 않는다.
 
 실행: `cd game/server && GAME_MCP_GRANTS='{"tok": {"sessionId": "...", "role": "investigator"}}'
 uv run --locked python -m app.mcp.server`
@@ -34,7 +38,13 @@ from typing import Any
 
 from app.game.case_data import CaseDefinition, load_case
 from app.game.mock_responder import mock_responder
-from app.game.session import Responder, is_id
+from app.game.responder_call import (
+    INTERVIEW_TIMEOUT_SECONDS,
+    InterviewCapture,
+    answer_for,
+    ask_responder,
+)
+from app.game.session import GameSession, Responder, is_id
 from app.game.store import SessionStore
 from app.main import DEFAULT_DB_PATH
 from app.mcp.game_tools import Principal, call_game_tool, tool_error
@@ -149,6 +159,15 @@ def _error_result(name: str, code: str) -> types.CallToolResult:
     return to_call_result(tool_error(name, code))
 
 
+def _save_unless_failed(
+    store: SessionStore, session: GameSession, name: str, result: dict[str, Any]
+) -> None:
+    """쓰기 도구의 결과가 상태를 바꾸지 않는 실패(`failed`)가 아니면 세션을 저장한다."""
+    value = result["outcome"].get("value", {})
+    if name in WRITE_TOOLS and value.get("status") != "failed":
+        store.save(session)
+
+
 def create_server(
     store: SessionStore,
     grants: dict[str, Grant],
@@ -157,6 +176,7 @@ def create_server(
     npc_tool_handler: NpcToolHandler | None = None,
     *,
     require_npc_tools: bool = False,
+    interview_timeout: float = INTERVIEW_TIMEOUT_SECONDS,
 ) -> Server:
     """게임 MCP 서버를 만든다.
 
@@ -198,10 +218,22 @@ def create_server(
                 if params.name in NPC_WRITE_TOOLS:
                     store.save(session)
                 return to_call_result(result)
-            result = call_game_tool(session, grant.principal, call, responder)
-            value = result["outcome"].get("value", {})
-            if params.name in WRITE_TOOLS and value.get("status") != "failed":
-                store.save(session)
+            # 첫 검증에서는 면담 문맥만 받아 두고 응답하지 않는다. 이 세션 객체는 저장하지 않는다.
+            capture = InterviewCapture()
+            result = call_game_tool(
+                session, grant.principal, call, capture if responder is not None else None
+            )
+            asked = capture.asked
+            if asked is None:
+                _save_unless_failed(store, session, params.name, result)
+                return to_call_result(result)
+        reply = await ask_responder(responder, asked, interview_timeout)
+        with store.exclusive():
+            session = store.load(case, grant.session_id)
+            if session is None:
+                return _error_result(params.name, "SESSION_MISMATCH")
+            result = call_game_tool(session, grant.principal, call, answer_for(asked, reply))
+            _save_unless_failed(store, session, params.name, result)
         return to_call_result(result)
 
     return Server(SERVER_NAME, version="0.1.0", on_list_tools=list_tools, on_call_tool=call_tool)

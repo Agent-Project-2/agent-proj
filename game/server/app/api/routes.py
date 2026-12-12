@@ -25,7 +25,6 @@
 """
 
 import asyncio
-import inspect
 import json
 import threading
 import uuid
@@ -39,6 +38,12 @@ from app.game.ending import (
     public_verdict,
     reaction_requests,
     settle_reactions,
+)
+from app.game.responder_call import (
+    INTERVIEW_TIMEOUT_SECONDS,
+    InterviewCapture,
+    answer_for,
+    ask_responder,
 )
 from app.game.session import GameSession, RecordRequestError, Responder, error
 from app.game.store import SessionStore
@@ -55,8 +60,6 @@ STATUS_BY_ERROR = {
     "STALE_STATE": 409,
     "RESPONSE_UNAVAILABLE": 503,
 }
-# 면담 응답기 전체 제한 시간(#16·#76 합의 5초). 테스트에서 줄여 쓴다.
-INTERVIEW_TIMEOUT_SECONDS = 5.0
 NO_VERDICT = "최종 보고서를 제출한 뒤에 주민들의 마지막 대사를 들을 수 있습니다."
 INITIALIZATION_FAILED = (
     "주민 상태를 준비하지 못했습니다. 기존 조사를 유지합니다. 다시 시도해 주세요."
@@ -317,49 +320,31 @@ def create_router(
             ):
                 store.save(session)
 
-    async def ask_responder(context: dict[str, Any]) -> Any:
-        """응답기를 잠금 밖에서 제한 시간 안에 부른다. 장애·시간 초과는 None(응답 없음)이다."""
-
-        async def call() -> Any:
-            reply = await run_in_threadpool(responder, context)
-            return await reply if inspect.isawaitable(reply) else reply
-
-        try:
-            return await asyncio.wait_for(call(), INTERVIEW_TIMEOUT_SECONDS)
-        except Exception:  # noqa: BLE001 - 응답기 장애·시간 초과는 상태를 바꾸지 않는 실패
-            return None
-
     @router.post("/actions")
     async def post_action(request: Request) -> JSONResponse:
         body, failure = await read_json(request)
         if failure is not None:
             return failure
-        asked: list[dict[str, Any]] = []
-
-        def capture(context: dict[str, Any]) -> None:
-            # 첫 검증에서는 문맥만 받아 두고 응답하지 않는다. 이 세션 객체는 저장하지 않는다.
-            asked.append(context)
+        # 첫 검증에서는 문맥만 받아 두고 응답하지 않는다. 이 세션 객체는 저장하지 않는다.
+        capture = InterviewCapture()
 
         with lock, store.exclusive():
             session = current(request)
             if session is None:
                 return mismatch()
             result = session.act(body, capture if responder is not None else None)
-            if not asked:
+            asked = capture.asked
+            if asked is None:
                 if result["status"] != "failed":
                     store.save(session)
                 state = session.public_state()
-        if asked:
-            reply = await ask_responder(asked[0])
-
-            def answer(context: dict[str, Any]) -> Any:
-                return reply if context == asked[0] else None
-
+        if asked is not None:
+            reply = await ask_responder(responder, asked, INTERVIEW_TIMEOUT_SECONDS)
             with lock, store.exclusive():
                 session = current(request)
-                if session is None or session.session_id != asked[0]["sessionId"]:
+                if session is None or session.session_id != asked["sessionId"]:
                     return mismatch()
-                result = session.act(body, answer)
+                result = session.act(body, answer_for(asked, reply))
                 if result["status"] != "failed":
                     store.save(session)
                 state = session.public_state()
