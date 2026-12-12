@@ -621,6 +621,62 @@
       "corrects": "haewon-meeting-denial"
     }
   ],
+  "relationshipNote": "인물 관계(#13 TodoList 3-14, A 답변 1번 안). 마을에 알려진 관계(label)는 처음부터 보인다. 사실(facts)은 requires를 모두 만족할 때만 조사관에게 보인다: evidenceIds(조사관이 확보한 증거), fragments(확보한 증거 발췌), statementCandidateIds(승인된 공식 진술 후보). NPC 내부 관계 수치와 아직 드러나지 않은 관계는 두지 않는다. 사실 문구는 B 초안이며 A 검토 대상이다.",
+  "relationships": [
+    {
+      "id": "taeseok-seonwoo",
+      "between": ["taeseok", "seonwoo"],
+      "label": "가까운 친구",
+      "facts": [
+        {
+          "id": "taeseok-shields-seonwoo",
+          "title": "선우를 보호하려 함",
+          "text": "시신 발견 당일 오전 소유자 확인 때, 태석은 확인할 것은 자신에게 먼저 묻고 선우의 이름이 마을에 돌지 않게 해 달라고 요청했다.",
+          "requires": {
+            "evidenceIds": ["E03"]
+          }
+        },
+        {
+          "id": "taeseok-protection-motive",
+          "title": "보호 동기",
+          "text": "태석은 선우를 보호하려고 자신이 상대를 숨지게 했다고 허위 자백했다고 공식 진술했다.",
+          "requires": {
+            "evidenceIds": ["E03"],
+            "statementCandidateIds": ["taeseok-protection-motive"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "yeojin-seonwoo",
+      "between": ["yeojin", "seonwoo"],
+      "label": "독서 친구",
+      "facts": [
+        {
+          "id": "yeojin-seonwoo-siblings",
+          "title": "남매",
+          "text": "보호기관 회신의 동일인 확인으로 선우가 여진의 실종된 동생 한지우와 같은 사람으로 확인됐다.",
+          "requires": {
+            "fragments": {
+              "E09": ["e09-identity"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "yeojin-haewon",
+      "between": ["yeojin", "haewon"],
+      "label": "가까운 친구",
+      "facts": []
+    },
+    {
+      "id": "haewon-seonwoo",
+      "between": ["haewon", "seonwoo"],
+      "label": "카페 주인과 단골",
+      "facts": []
+    }
+  ],
   "deduction": {
     "note": "CASE 01 판정 규칙 초안. 주장·정답 ID는 A의 deduction.json 예시, 근거 조합은 docs/game-design/cases/case-01/investigation.md '최종 추리와 기본 엔딩'을 따른다. 오답 선택지 문구는 B 초안이며 TodoList 1-9 공동 검토 대상이다. 진술 조합(statement:<후보 ID>)은 investigation.md의 '진술 조합'을 따르며 승인된 공식 진술만 채점한다(#76·#73 합의). 발췌 근거(<증거 ID>#<발췌 ID>)는 조사관이 확보한 발췌만 채운다. 제출은 증거 단위 그대로이며 과거 사건은 E07과 e09-protection, 실제 신원은 e09-identity로 본다(#73·#119 합의).",
     "currentClaims": ["culprit", "method", "motive", "victim"],

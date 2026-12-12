@@ -136,6 +136,28 @@ export function timelineTab(state, records) {
   );
 }
 
+// 인물 관계 탭(#13 3-14, A 답변 1번 안). 서버(`/api/relationships`)가 준 알려진 관계와 조사로 확인한
+// 사실만 그린다. 사실마다 근거(확보한 증거·공식 진술)를 수첩과 같은 이름으로 보인다.
+export function relationsTab(state, relations, records = null) {
+  if (relations === null) return '<p class="empty" role="status">인물 관계를 불러오는 중…</p>';
+  const name = (id) => state.residents.find((n) => n.id === id) ?? { id, name: id };
+  const cards = relations
+    .map((relation) => {
+      const [a, b] = relation.between.map(name);
+      const facts = relation.facts.length
+        ? `<ul class="relation-facts">${relation.facts
+            .map(
+              (fact) =>
+                `<li><strong>${esc(fact.title)}</strong><p>${esc(fact.text)}</p><ul class="refs">${fact.basisRefs.map((ref) => `<li>${esc(refLabel(state, ref, records))}</li>`).join("")}</ul></li>`,
+            )
+            .join("")}</ul>`
+        : '<p class="empty">조사로 확인한 사실이 아직 없습니다.</p>';
+      return `<article class="record relation" data-relation="${esc(relation.id)}"><header><span class="relation-pair">${person(a)}${person(b)}<strong>${esc(a.name)} · ${esc(b.name)}</strong></span><span class="relation-label">${esc(relation.label)}</span></header>${facts}</article>`;
+    })
+    .join("");
+  return `<p class="relation-note">마을에 알려진 관계와, 확보한 증거·공식 진술로 확인한 사실만 적습니다.</p>${cards || '<p class="empty">기록할 인물 관계가 없습니다.</p>'}`;
+}
+
 // 최종 보고 화면. 주장마다 선택 값과 근거를 고른다. 선택하지 않은 주장은 제출하지 않는다.
 export function reportView(state, report, records = null) {
   if (!report.options) {
