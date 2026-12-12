@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from functools import partial
 from pydantic_ai.models import Model
 
 from ..mcp.game_client import GameClient, Tool
+from ..skills.ending import ending_reaction
 from ..skills.runtime import REQUEST_LIMIT, GameSkills, Judgment
 from .case_01 import CASE_ID, PROFILES
 from .contracts import ContractError, Contracts, NpcPrincipal, Record, can_read
@@ -344,6 +346,61 @@ class NpcRuntime:
                 principal.npc_id,
             )
             return None
+
+    async def respond_ending(
+        self,
+        principal: NpcPrincipal,
+        verdict: Record,
+        interview: Record,
+        approved: Sequence[Record],
+    ) -> Record:
+        """Use the current NPC checkpoint and the same persisted model budget as interviews."""
+        session = principal.session_id
+        current = partial(self._current, session, self._generation)
+        async with self._lock:
+            if not current():
+                raise ContractError("SESSION_MISMATCH", "The game session was replaced")
+            state = self._restore(session, self._store.load(session))
+            context = state.context(principal, interview)
+            counts = Counter(turn["intent"] for turn in interview["previousTurns"])
+            ending = {
+                "sessionId": session,
+                "caseVersion": interview["caseVersion"],
+                "verdictId": verdict["verdictId"],
+                "npcId": principal.npc_id,
+                "ending": verdict["ending"],
+                "visibleStatements": [
+                    row for row in approved if can_read(row["visibility"], principal.npc_id)
+                ],
+                # Summarize player actions with counts rather than treating raw player
+                # questions or assertions as factual inputs to the final reaction.
+                "memoryRefs": [
+                    row["memoryId"]
+                    for row in context["memories"]
+                    if not (
+                        row["kind"] == "conversation"
+                        and row["sourceActorId"] == "investigator"
+                        and row["originSourceRef"]["type"] == "event"
+                    )
+                ],
+                "relationships": context["relationships"],
+                "investigationSummary": (
+                    f"질문 {counts['question']}회, 설득 {counts['persuade']}회, "
+                    f"약속 {counts['promise']}회, 증거 제시 {counts['present_evidence']}회."
+                ),
+            }
+            reaction = await ending_reaction(
+                self._skills(session, current),
+                state,
+                principal,
+                ending,
+                verdict=verdict,
+                interview=interview,
+                approved_statements=approved,
+            )
+            if not current():
+                raise ContractError("SESSION_MISMATCH", "The game session was replaced")
+            return reaction
 
     async def poll(self, principal: NpcPrincipal) -> Record | None:
         """Resume a pending write after reconnect, with one fresh decision on confirmed stale."""
