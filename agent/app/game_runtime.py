@@ -6,7 +6,9 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from pathlib import Path
 
+from anyio import from_thread
 from app.game.case_data import load_case
+from app.game.ending import public_verdict
 from app.game.npc_share import FragmentSource, no_fragments, request_share, share_candidates
 from app.game.session import GameSession
 from app.game.store import SessionStore
@@ -77,7 +79,7 @@ class GameNpcBridge:
 
     def _decision_inputs(self, principal: NpcPrincipal, event: Record, world: Record | None):
         game = self._reader.load(self.case, principal.session_id)
-        if game is None:
+        if game is None or game.verdict is not None:
             return None
         inputs = self._project(game, principal, event, world)
         if inputs is None:
@@ -285,6 +287,48 @@ class GameNpcBridge:
         self._contracts.validate("agent", "InterviewResponse", fallback)
         return fallback
 
+    async def ending(self, request: Record) -> Record:
+        """Settle a server-owned verdict on the same loop as interviews and event consumption."""
+        principal = NpcPrincipal(request["sessionId"], request["npcId"])
+        verdict = request["verdict"]
+        async with asyncio.timeout(INTERVIEW_DEADLINE_SECONDS), self._lock:
+            self._activate(principal.session_id)
+            game = self._reader.load(self.case, principal.session_id)
+            if (
+                game is None
+                or game.verdict is None
+                or public_verdict(game.verdict) != verdict
+                or (request["caseId"], request["caseVersion"])
+                != (self.case.case_id, self.case.case_version)
+                or principal.npc_id not in game.interviewed_npc_ids()
+            ):
+                raise ContractError("FORBIDDEN", "현재 세션의 확정 판정과 면담 주민이 필요합니다.")
+
+            # The background consumer can lag behind the committed verdict. Apply the
+            # remaining approved events first. Finalized games have no autonomy candidates.
+            while self._store.load(principal.session_id)["afterSequence"] < game.latest_sequence:
+                if not self._active(principal.session_id):
+                    raise ContractError("SESSION_MISMATCH", "The game session was replaced")
+                await self.runtime.consume(principal.session_id, self._page)
+                await asyncio.sleep(0)
+
+            interview = {
+                "sessionId": principal.session_id,
+                "caseId": request["caseId"],
+                "caseVersion": request["caseVersion"],
+                "npcId": principal.npc_id,
+                "requestId": verdict["verdictId"],
+                "stateVersion": game.state_version,
+                "locationId": game.npc_location(principal.npc_id),
+                "gameMinute": game.game_minute,
+                "action": {"type": "question", "npcId": principal.npc_id, "text": "조사 종료"},
+                "previousTurns": request["previousTurns"],
+                "presentedEvidence": None,
+            }
+            return await self.runtime.respond_ending(
+                principal, verdict, interview, request["approvedStatements"]
+            )
+
 
 def presented_scope(game: GameSession, npc_id: str, presented: Record | None) -> Record | None:
     """Project only the fragments B permits this NPC to know on presentation."""
@@ -354,6 +398,8 @@ def game_execution(
             game_db,
             npc_initializer=bridge.initialize,
             responder=respond if structured_interviews else None,
+            # B runs its synchronous reactor in AnyIO's threadpool, outside the game lock.
+            ending_reactor=lambda request: from_thread.run(bridge.ending, request),
         )
         resources.callback(app.state.store.close)
         server = create_server(
