@@ -5,6 +5,7 @@ A의 제품 조립(`agent.app.play.product_app`)·실제 HTTP 라우트·CASE 01
 
 - 면담: 설득 문장에 "사실대로"가 있으면 그 주민의 공식 진술 후보를 고르고, 아니면 대답만 한다.
 - 사회적 판단: 플레이어가 "자료"를 언급한 면담 뒤에만 자발적 자료 제공 후보를 고르고, 나머지는 보류한다.
+- 마지막 대사: 판정 뒤 반응 판단에서 대답을 고른다(엔딩 반응기가 연결된 제품에서만 호출된다).
 
 실제 모델의 응답 품질이나 협력 확률을 재는 실행이 아니다. 화면이 실제 런타임의 응답을 받아
 그리는지 확인하기 위한 것이다. `scripts/check-play-flow-b.mjs`가 이 서버를 띄워 브라우저로 플레이한다.
@@ -27,7 +28,7 @@ from agent.app.play import product_app  # noqa: E402
 
 # 주민별 공식 진술 후보를 고르는 기준 문구(CASE 01 statementCandidates의 canonicalText 일부).
 STATEMENT_KEYS = ("밀쳤고", "허위 자백", "직접 들")
-CALLS = {"interview": 0, "statement": 0, "social": 0, "offer": 0}
+CALLS = {"interview": 0, "statement": 0, "social": 0, "offer": 0, "ending": 0}
 
 
 def prompt_of(messages):
@@ -59,6 +60,11 @@ async def fixed_model(messages, info):
         )
         CALLS["offer"] += selection is not None
         args = {"candidate": selection, "grounds": []}
+        return ModelResponse(parts=[ToolCallPart("submit_judgment", args)])
+    if prompt["task"] == "final_reaction_after_verdict":
+        # 판정 뒤 마지막 대사(#39): 대답만 고른다. 대사 문구는 A 런타임의 기존 렌더러가 정한다.
+        CALLS["ending"] += 1
+        args = {"purpose": "answer", "grounds": []}
         return ModelResponse(parts=[ToolCallPart("submit_judgment", args)])
     CALLS["interview"] += 1
     text = prompt["player_action"].get("text") or ""

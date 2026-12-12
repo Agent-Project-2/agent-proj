@@ -206,6 +206,7 @@ async function submitReport(page, claims, shot) {
     title: (await page.locator(".verdict h1").textContent()).trim(),
     statuses: await page.locator(".claim-results li").allTextContents(),
     lines: await page.locator(".ending-line").count(),
+    fallbacks: await page.locator(".ending-line .fallback-mark").count(),
   };
 }
 async function screenshot(page, name) {
@@ -311,8 +312,9 @@ async function trustRoute(page) {
   );
   assert.equal(verdict.ending, "true", JSON.stringify(verdict));
   assert.equal(verdict.lines, 3, "면담한 주민 3명의 마지막 대사");
+  assert.equal(verdict.fallbacks, 0, "제품 반응기가 생성한 대사(기본 대사 표시 없음)");
   passed(
-    `증언 근거 판정: True 엔딩 '${verdict.title}', 주민 마지막 대사 ${verdict.lines}건과 종료 안내 표시`,
+    `증언 근거 판정: True 엔딩 '${verdict.title}', 제품 반응기가 생성한 주민 마지막 대사 ${verdict.lines}건(기본 대사 0)과 종료 안내 표시`,
   );
   return { start, evidence: after.evidence.map((e) => e.id), verdict };
 }
@@ -382,7 +384,10 @@ async function pressureRoute(page) {
   );
   assert.equal(verdict.ending, "true", JSON.stringify(verdict));
   assert.equal(verdict.lines, 1);
-  passed(`물증 근거 판정: True 엔딩 '${verdict.title}', 면담한 해원 1명의 마지막 대사 표시`);
+  assert.equal(verdict.fallbacks, 0);
+  passed(
+    `물증 근거 판정: True 엔딩 '${verdict.title}', 면담한 해원 1명의 생성 대사 표시(기본 대사 0)`,
+  );
 
   const again = await denied({ type: "submit_deduction", claims: [] });
   passed(`판정 뒤 재제출 거절 [${again}]`);
@@ -444,10 +449,12 @@ try {
   await otherEndings(page);
 
   const calls = await (await fetch(`${BASE}/__verification/model-calls`)).json();
+  // 마지막 대사 판단: 신뢰 경로 3명 + 압박 경로 1명. 면담 없는 판정은 호출하지 않는다.
   assert.ok(calls.interview > 0 && calls.statement === 3 && calls.offer >= 1, calls);
+  assert.equal(calls.ending, 4, JSON.stringify(calls));
   assert.deepEqual(errors, [], "브라우저 콘솔 오류");
   passed(
-    `고정 모델 판단 호출: 면담 ${calls.interview}회(공식 진술 ${calls.statement}건), 사회적 판단 ${calls.social}회(자료 제공 ${calls.offer}건), 콘솔 오류 0`,
+    `고정 모델 판단 호출: 면담 ${calls.interview}회(공식 진술 ${calls.statement}건), 사회적 판단 ${calls.social}회(자료 제공 ${calls.offer}건), 마지막 대사 ${calls.ending}회, 콘솔 오류 0`,
   );
 } finally {
   await browser.close();
