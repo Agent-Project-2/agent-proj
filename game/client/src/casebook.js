@@ -20,6 +20,12 @@ import {
 } from "./features/investigation/requests.js";
 import { drawLayout } from "./features/investigation/layout.js";
 import {
+  createLiveSync,
+  createRecordsLoader,
+  newResidentActions,
+  shouldApply,
+} from "./features/npc/live-sync.js";
+import {
   RECORD_KINDS,
   deductionClaims,
   interviewNotes,
@@ -50,7 +56,6 @@ const ui = {
 // 수첩 기록(#6 /api/notebook)과 최종 보고(#15 /api/deduction). null은 아직 불러오지 않음.
 // report.reactions는 판정 뒤 주민 마지막 대사(#84): null(요청 전), {phase: "loading"|"failed"|"ready"}.
 let records = null;
-let recordsLoading = false;
 let recordDraft = { kind: "contradiction", refs: [], summary: "" };
 const emptyReport = () => ({
   options: null,
@@ -290,18 +295,23 @@ async function getJson(path) {
   if (!response.ok) throw new Error(path);
   return response.json();
 }
-async function loadRecords() {
-  if (recordsLoading) return;
-  recordsLoading = true;
-  try {
-    records = (await getJson("/api/notebook")).records;
-  } catch {
+// 수첩 응답은 요청할 때의 공개 상태 버전과 같을 때만 반영한다. 주민 행동으로 버전이 오른 뒤 늦게 온
+// 이전 조회 응답이 새 기록을 덮지 않는다(#146 리뷰).
+const recordsLoader = createRecordsLoader({
+  fetchRecords: async () => (await getJson("/api/notebook")).records,
+  versionOf: () => (state ? `${state.sessionId}:${state.stateVersion}` : null),
+  onLoaded(items) {
+    records = items;
+    render();
+  },
+  onFailed() {
     records = [];
     notice("수첩 기록을 불러오지 못했습니다.", "연결을 확인하고 수첩을 다시 열어 주세요.");
-  } finally {
-    recordsLoading = false;
-  }
-  render();
+    render();
+  },
+});
+function loadRecords() {
+  recordsLoader.load();
 }
 async function loadReport() {
   try {
@@ -622,4 +632,20 @@ sheet.addEventListener("submit", (event) => {
     if (r.evidenceId) showItem(r.evidenceId, "자발적으로 제공된 자료");
   });
 });
+// 주민 행동(#82)은 조사관 요청 없이 서버에 반영되므로, 쉬는 동안 공개 상태를 다시 읽어 지도·기록에 보인다.
+const liveSync = createLiveSync({
+  readState: () => getJson("/api/session"),
+  canRead: () => Boolean(state) && !busy && document.visibilityState === "visible",
+  apply(incoming) {
+    if (!shouldApply(state, incoming, { busy, modal: ui.modal })) return;
+    const actions = newResidentActions(state, incoming);
+    state = incoming;
+    // 주민의 공식 진술·자료 제공은 수첩 기록도 바꾼다. 수첩을 보고 있으면 바로, 아니면 다음에 열 때 읽는다.
+    records = null;
+    if (ui.page === "notes") loadRecords();
+    render();
+    if (actions.length) say(actions.join(" "));
+  },
+});
+liveSync.start();
 start(false, "start");
