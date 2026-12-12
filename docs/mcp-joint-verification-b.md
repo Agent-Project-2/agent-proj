@@ -18,22 +18,22 @@ agent/.venv/bin/python scripts/check_mcp_joint_b.py
 
 ## 결과 (2026-12-11, 18건 통과)
 
-| TodoList | 확인 항목                                                                                                                                                     | 결과 |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| 3-24     | 필수 NPC 도구(`get_npc_memory`·`get_relationship`·`send_message`)와 `request_npc_action` 등록, 세션별 주체 grant 5개                                          | 통과 |
-| 3-24     | NPC 이동(clinic→cafe): 이동한 주민의 위치, 새 이벤트 1건과 `causationEventId` 연결 반영. 다른 주민 위치·확보 증거·사건 원본 불변, `get_action_result` `found` | 통과 |
-| 3-26     | 같은 `requestId`·같은 입력 재전송: `replayed`, 같은 `eventId`, 상태·이벤트 순번 불변                                                                          | 통과 |
-| 3-26     | 같은 `requestId`·다른 입력: `REQUEST_CONFLICT`                                                                                                                | 통과 |
-| 3-26     | 같은 `requestId`를 다른 도구(`send_message`)에 사용: `REQUEST_CONFLICT`                                                                                       | 통과 |
-| 3-26     | 중복 키는 주체별로 나뉜다. 다른 주민이 같은 `requestId`를 쓰면 별도 요청으로 검증                                                                             | 통과 |
-| 3-25     | 사건에 없는 장소로 이동: `INVALID_REQUEST`                                                                                                                    | 통과 |
-| 3-25     | 조사관의 NPC 행동 요청, grant 없음, 위조 grant: `FORBIDDEN`                                                                                                   | 통과 |
-| 3-25     | 조사관의 NPC 기억 조회, 다른 주민의 기억 조회: `FORBIDDEN`                                                                                                    | 통과 |
-| 3-25     | 보유자가 아닌 주민의 자료 제공(선우의 E08), 미지원 만남 요청: `UNAVAILABLE`                                                                                   | 통과 |
-| 3-25     | 미확보 증거 조회: `EVIDENCE_NOT_ACQUIRED`                                                                                                                     | 통과 |
-| 3-25     | 사건 진실을 바꾸는 도구가 없다. 등록되지 않은 도구 호출은 `unknown_tool`                                                                                      | 통과 |
-| 3-25     | 조사관 세계 상태 조회에 사건 진실 필드가 없다                                                                                                                 | 통과 |
-| 3-25     | 새 세션을 만든 뒤 이전 세션의 grant 제거: `FORBIDDEN`                                                                                                         | 통과 |
+| TodoList | 확인 항목                                                                                                                                                                                            | 결과 |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| 3-24     | 필수 NPC 도구(`get_npc_memory`·`get_relationship`·`send_message`)와 `request_npc_action` 등록, 세션별 주체 grant 5개                                                                                 | 통과 |
+| 3-24     | NPC 이동(clinic→cafe): 이동한 주민의 위치, 새 이벤트 1건과 `causationEventId` 연결 반영. 다른 주민 위치·확보 증거·사건 원본 불변, `get_action_result` `found`                                        | 통과 |
+| 3-26     | 같은 `requestId`·같은 입력 재전송: `replayed`, 같은 `eventId`, 상태·이벤트 순번 불변                                                                                                                 | 통과 |
+| 3-26     | 같은 `requestId`·다른 입력: `REQUEST_CONFLICT`                                                                                                                                                       | 통과 |
+| 3-26     | 같은 `requestId`를 다른 도구(`send_message`)에 사용: `REQUEST_CONFLICT`                                                                                                                              | 통과 |
+| 3-26     | 중복 키는 주체별로 나뉜다. 다른 주민(여진)이 같은 `requestId`로 유효한 이동(archive→cafe)을 요청하면 `replayed` 없이 새 `eventId`로 실행되고, 두 주체의 `get_action_result`가 각자의 결과를 돌려준다 | 통과 |
+| 3-25     | 사건에 없는 장소로 이동: `INVALID_REQUEST`                                                                                                                                                           | 통과 |
+| 3-25     | 조사관의 NPC 행동 요청, grant 없음, 위조 grant: `FORBIDDEN`                                                                                                                                          | 통과 |
+| 3-25     | 조사관의 NPC 기억 조회, 다른 주민의 기억 조회: `FORBIDDEN`                                                                                                                                           | 통과 |
+| 3-25     | 보유자가 아닌 주민의 자료 제공(선우의 E08), 미지원 만남 요청: `UNAVAILABLE`                                                                                                                          | 통과 |
+| 3-25     | 미확보 증거 조회: `EVIDENCE_NOT_ACQUIRED`                                                                                                                                                            | 통과 |
+| 3-25     | 사건 진실을 바꾸는 도구가 없다. 등록되지 않은 도구 호출은 `unknown_tool`                                                                                                                             | 통과 |
+| 3-25     | 조사관 세계 상태 조회에 사건 진실 필드가 없다                                                                                                                                                        | 통과 |
+| 3-25     | 새 세션을 만든 뒤 이전 세션의 grant 제거: `FORBIDDEN`                                                                                                                                                | 통과 |
 
 모든 거부 호출은 호출 전후의 공개 상태, 이벤트 순번, 주민 위치, 확보 증거, 메모리의 사건 정의를 비교해 바뀌지 않았음을 확인했다.
 

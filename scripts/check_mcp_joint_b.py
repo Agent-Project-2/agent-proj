@@ -236,15 +236,46 @@ async def scenario(root: Path) -> None:
             assert error_code(cross) == "REQUEST_CONFLICT", cross
             passed("같은 requestId를 다른 도구(send_message)에 사용: REQUEST_CONFLICT")
 
+            # 다른 주민이 같은 requestId로 유효한 요청을 보내면 중복 검사에 걸리지 않고
+            # 독립된 새 요청으로 실행돼야 한다(무효 입력은 중복 검사 전에 거절되므로 쓰지 않는다).
+            # 원인 이벤트는 요청 주체가 볼 수 있어야 하므로 볼 수 있는 이벤트가 있는 주민을 고른다.
+            peer, peer_cause = next(
+                (npc.id, page[-1]["eventId"])
+                for npc in game().case.residents
+                if npc.id != "seonwoo" and (page := game().event_page(npc.id, 0)["events"])
+            )
+            peer_before = snapshot()
+            peer_origin = peer_before["npcs"][peer]
+            peer_target = next(
+                p for p in ("cafe", "clinic", "archive", "plaza") if p != peer_origin
+            )
             other_actor = await call(
                 "request_npc_action",
-                "taeseok",
+                peer,
                 requestId="b-move",
-                causationEventId=cause,
-                action={"type": "move", "locationId": "nowhere"},
+                causationEventId=peer_cause,
+                action={"type": "move", "locationId": peer_target},
             )
-            assert error_code(other_actor) == "INVALID_REQUEST", other_actor
-            passed("중복 키는 주체별: 다른 주민의 같은 requestId는 별도 요청으로 검증")
+            peer_receipt = other_actor["value"]
+            assert peer_receipt["status"] == "accepted", other_actor
+            assert not peer_receipt.get("replayed"), other_actor
+            assert peer_receipt["eventId"] != receipt["eventId"], other_actor
+            await quiet()
+            peer_after = snapshot()
+            assert peer_after["npcs"][peer] == peer_target
+            assert peer_after["npcs"]["seonwoo"] == peer_before["npcs"]["seonwoo"] == target
+            assert peer_after["sequence"] > peer_before["sequence"]
+            peer_lookup = await call("get_action_result", peer, requestId="b-move")
+            assert peer_lookup["value"]["status"] == "found", peer_lookup
+            assert peer_lookup["value"]["receipt"]["eventId"] == peer_receipt["eventId"], (
+                peer_lookup
+            )
+            seonwoo_lookup = await call("get_action_result", "seonwoo", requestId="b-move")
+            assert seonwoo_lookup["value"]["receipt"]["eventId"] == receipt["eventId"]
+            passed(
+                f"중복 키는 주체별: 다른 주민({peer})의 같은 requestId 유효 이동({peer_origin}→{peer_target})은"
+                " replayed 없이 새 eventId로 독립 실행, 각 주체 결과 조회 분리"
+            )
 
             # ---- 3-25 비허용 요청 거부 ----
             checks = [
