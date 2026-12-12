@@ -146,6 +146,7 @@ ERROR_MESSAGES = {
 }
 DEDUCTION_BASIS_MESSAGE = "이 수사에서 확보한 근거만 제출할 수 있습니다."
 RECORD_BASIS_MESSAGE = "이 수사에서 확보한 근거만 수첩에 연결할 수 있습니다."
+RESTRICTED_EVIDENCE_MESSAGE = "사적으로 공유받은 자료라 다른 주민에게 보여 줄 수 없습니다."
 VERDICT_DONE_MESSAGE = "이미 최종 보고서를 제출했습니다. 새 조사를 시작해 주세요."
 NPC_ACTION_OPERATION = "tool:request_npc_action"
 NPC_ACTION_TYPES = {
@@ -1392,6 +1393,12 @@ class GameSession:
         evidence = self._state["evidence"]
         if action["type"] == "present_evidence" and action["evidenceId"] not in evidence:
             return _rejected("EVIDENCE_NOT_ACQUIRED")
+        if action["type"] == "present_evidence" and not self._may_present(
+            action["evidenceId"], npc.id
+        ):
+            # 제한 공유 자료(E14)는 공유한 범위 밖 주민에게 제시하지 않는다(#16 A 답변, 사건 설계).
+            # 제시하면 응답기 문맥(`presentedEvidence`)으로 본문이 다른 주민에게 넘어가므로 그 전에 거절한다.
+            return _rejected("UNAVAILABLE", RESTRICTED_EVIDENCE_MESSAGE)
         if self.npc_location(npc.id) != self.location_id:
             return _rejected("NOT_HERE")
         if action["type"] == "end_interview":
@@ -1664,6 +1671,11 @@ class GameSession:
             "hasMore": scanned < latest,
             "latestSequence": latest,
         }
+
+    def _may_present(self, evidence_id: str, npc_id: str) -> bool:
+        """조사관이 이 증거를 이 주민에게 제시할 수 있는지. 제한 공유 자료는 `restrictedTo` 주민에게만."""
+        restricted = self.case.evidence[evidence_id].get("restrictedTo")
+        return restricted is None or npc_id in restricted
 
     def _acquire(
         self,
