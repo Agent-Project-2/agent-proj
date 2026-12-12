@@ -511,6 +511,31 @@
         "toMinute": 1210
       }
     },
+    "E13": {
+      "title": "여진의 20년간 편지",
+      "kind": "개인 서신 (제한 공유)",
+      "source": "한여진 · 개인 보관",
+      "eventTime": "지난 20년 (해마다 동생 생일)",
+      "detail": "한여진이 실종된 동생 한지우의 생일마다 해마다 써 온 개인 서신이다. 남매의 기억을 뒷받침하지만 신원 서류를 대신하는 근거는 아니다.",
+      "eventAt": {
+        "kind": "label",
+        "label": "지난 20년 (해마다 동생 생일)"
+      },
+      "voluntaryHolders": ["yeojin"]
+    },
+    "E14": {
+      "title": "강문식의 편지",
+      "kind": "개인 서신 (제한 기록)",
+      "source": "강태석 · 개인 보관",
+      "eventTime": "강문식 수감 중",
+      "detail": "수감 중이던 강문식이 강태석에게 남긴 개인 편지다. 두 세대의 관계와 태석이 낙인을 두려워하는 이유를 이해하는 보조 자료이며, 현재 자백의 대상과 동기를 직접 입증하는 기록은 아니다.",
+      "eventAt": {
+        "kind": "label",
+        "label": "강문식 수감 중"
+      },
+      "voluntaryHolders": ["taeseok"],
+      "restrictedTo": ["taeseok"]
+    },
     "E15": {
       "title": "해원의 어린 시절 진술서",
       "kind": "진술서 (사본)",
@@ -522,6 +547,18 @@
         "label": "20년 전 (공판)"
       },
       "voluntaryHolders": ["haewon"]
+    },
+    "E16": {
+      "title": "선우의 어린 시절 물건",
+      "kind": "개인 소지품",
+      "source": "이선우 · 개인 소지",
+      "eventTime": "어린 시절부터",
+      "detail": "이선우가 어린 시절부터 간직해 온 평범한 개인 소지품이다. 어린 시절 기억을 떠올리게 하지만 같은 물건이 있을 수 있어 동일인의 증명은 아니다.",
+      "eventAt": {
+        "kind": "label",
+        "label": "어린 시절부터"
+      },
+      "voluntaryHolders": ["seonwoo"]
     }
   },
   "statementNote": "공식 진술 후보(#76·#73 합의). 문구·조건은 docs/game-design/cases/case-01/investigation.md '후보별 세부 초안'(A 작성, 공동 검토 대상)을 옮겼다. excludedBy는 B 서버 규칙으로, 이미 승인된 후보와 함께 성립할 수 없는 후보를 문맥에서 뺀다(만남 부인 ↔ 인정·행위 인정). 정정 후보의 원 진술 참조는 서버가 basisRefs에 붙인다.",
