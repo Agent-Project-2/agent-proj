@@ -342,8 +342,8 @@ async def scenario(root):
             public_state = game().public_state()
             result = await reactions()
             assert result["reactionStatus"] == "generated", result
-            assert "공식 기록" in first["reactions"][-1]["text"]
-            assert "설득하며 나눈 이야기" in result["reactions"][0]["text"]
+            assert "윤해원 씨 말" in first["reactions"][-1]["text"]
+            assert "나눴던 얘기" in result["reactions"][0]["text"]
             assert first["reactions"][-1]["text"] != result["reactions"][0]["text"]
             direct = ending_prompts[-1]
             assert direct["investigation_actions"]["persuade"] == 1

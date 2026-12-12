@@ -2,7 +2,7 @@
 name: interview-judgment
 description: 조사관의 질문·설득·약속·증거 제시에 응하고 확정 판정 뒤 반응할 때 사용한다. NPC가 아는 자료와 조사 이력에 따라 응답 목적과 근거를 선택한다.
 metadata:
-  version: "2.3"
+  version: "2.4"
 ---
 
 # NPC 면담과 마지막 반응
@@ -40,4 +40,4 @@ metadata:
 - `verification`은 제시된 자료에서 확인할 범위를 짚는 선택이다. `answer`, `cross_check`, `reflect`에서 쓸 수 있다.
 - `exchange`는 실제 면담 행동을 돌아보는 선택이다. `answer`, `reflect`에서 쓸 수 있다. 행동의 숨은 의도나 약속 이행을 단정하지 않는다.
 
-호스트가 검증 후 말투와 문장을 조립한다. 더 적절한 소재가 없으면 표현 계획을 생략한다. `public_excerpt`나 공식 진술 제안과 표현 계획을 함께 쓰지 않는다.
+호스트가 검증 후 말투와 문장을 조립한다. 기록의 의미에 반응하려면 `meaning`을 쓰고, 문구를 그대로 들려줄 필요가 있을 때만 `public_excerpt`를 쓴다. 대화 자체가 마음에 남았다면 `exchange`를 고려한다. 더 적절한 소재가 없으면 표현 계획을 생략한다. `public_excerpt`나 공식 진술 제안과 표현 계획을 함께 쓰지 않는다.

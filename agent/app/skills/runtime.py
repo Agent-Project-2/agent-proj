@@ -21,6 +21,7 @@ from pydantic_ai.usage import UsageLimits
 from pydantic_ai.workspaces import LocalWorkspaceBackend
 from pydantic_ai_harness import Skills
 
+from agent.app.npc.case_01 import PROFILES
 from agent.app.npc.contracts import (
     ContractError,
     Contracts,
@@ -181,7 +182,7 @@ def _presented_source(evidence: Record) -> Source:
 def _conversation_proposal(view, choice, response, status, *, materials=None, final_reaction=False):
     grounds, claim, next_check, expression_issue = view.resolve_conversation(choice)
     public_grounds = grounds
-    rendered = render_expression(choice, view, materials or {})
+    rendered = render_expression(choice, view, materials or {}, final_reaction=final_reaction)
     if rendered is not None:
         line, source = rendered
         if source is not None:
@@ -716,6 +717,9 @@ class GameSkills:
                     source_actor=statement["speakerNpcId"],
                     game_minute=statement["gameMinute"],
                     public_ref=ref if public else None,
+                    public_label=PROFILES.get(statement["speakerNpcId"], {}).get("name")
+                    if public
+                    else None,
                     public_text=statement["text"] if public else None,
                 )
             )

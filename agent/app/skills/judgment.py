@@ -298,12 +298,41 @@ class ExpressionMaterial:
     action: str | None = None
 
 
-# These descriptions acknowledge observable actions without repeating player text.
+# Refer to the shared moment without repeating the player's words or naming the game action.
 EXCHANGES = {
-    "question": "물어보신 점",
-    "persuade": "설득하며 나눈 이야기",
-    "present_evidence": "자료를 보여 주신 일",
+    "question": "그 질문",
+    "persuade": "그 말씀",
+    "present_evidence": "보여 주신 자료",
 }
+
+
+@dataclass(frozen=True)
+class ConversationVoice:
+    reflection: str
+    verification: str
+    response: str
+
+
+# Reusable predicates, keyed by established traits. Subjects come from validated materials.
+VOICES = {
+    "다정하고 눈치가 빠름": ConversationVoice(
+        "좀 더 곱씹어 볼게요.", "하나씩 맞춰 보죠.", "그냥 넘기긴 어렵네요."
+    ),
+    "분석적": ConversationVoice(
+        "어디까지 믿을 수 있을지 생각해 봐야겠네요.",
+        "확인할 수 있는 데부터 보죠.",
+        "생각해 볼 만하네요.",
+    ),
+    "사교적이고 대담함": ConversationVoice(
+        "자꾸 마음에 걸리네요.", "어디가 눈에 띄는지 같이 볼래요?", "저도 듣고 있어요."
+    ),
+    "침착하고 정중함": ConversationVoice(
+        "생각이 조금 더 필요할 것 같아요.",
+        "서두르지 말고 같이 살펴볼까요?",
+        "저도 마음에 두고 있어요.",
+    ),
+}
+DEFAULT_VOICE = ConversationVoice("조금 더 생각해 볼게요.", "다시 살펴보죠.", "잘 들었어요.")
 
 
 def expression_materials(view: DecisionContext, actions: set[str]) -> dict[str, ExpressionMaterial]:
@@ -325,6 +354,8 @@ def render_expression(
     choice: ConversationChoice,
     view: DecisionContext,
     materials: dict[str, ExpressionMaterial],
+    *,
+    final_reaction: bool = False,
 ) -> tuple[str, Source | None] | None:
     plan = choice.expression_plan
     if plan is None:
@@ -343,21 +374,23 @@ def render_expression(
     ):
         return None
 
-    warm = bool({"다정하고 눈치가 빠름", "사교적이고 대담함"} & set(view.profile["traits"]))
+    voice = next(
+        (VOICES[trait] for trait in view.profile["traits"] if trait in VOICES), DEFAULT_VOICE
+    )
     source = material.source
     if material.focus == "meaning" and source is not None:
-        followup = (
-            "이 말이 뜻하는 바를 조금 더 생각해 볼게요."
-            if warm
-            else ("이 말이 뜻하는 바를 좀 더 생각해 보겠습니다.")
-        )
-        return f"공식 기록에 이렇게 남아 있습니다.\n“{source.public_excerpt}”\n{followup}", source
+        if source.source_actor == view.profile["npcId"]:
+            subject = "제가 했던 말"
+        else:
+            subject = f"{source.public_label} 씨 말" if source.public_label else "기록에 남은 그 말"
+        return f"{subject}, {voice.reflection}", source
     if material.focus == "verification" and source is not None:
-        subject = f"‘{source.public_label}’에서 확인할 수 있는 범위부터"
-        return f"{subject} 살펴보{'죠' if warm else '겠습니다'}.", source
+        return f"‘{source.public_label}’이요? {voice.verification}", source
     if material.action is not None:
         subject = EXCHANGES[material.action]
-        return f"{subject}부터 다시 생각해 {'볼게요' if warm else '보겠습니다'}.", None
+        if final_reaction and material.action != "present_evidence":
+            subject = "그때 하신 질문" if material.action == "question" else "나눴던 얘기"
+        return f"{subject}요. {voice.response}", None
     return None
 
 
