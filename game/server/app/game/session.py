@@ -11,10 +11,15 @@
   같은 결과를 재생하므로 클라이언트는 최신 상태를 받은 뒤 새 요청 ID로 보낸다(#76 합의).
 - NPC 위치·활동은 schedule 모듈의 규칙으로만 계산한다. 일상 이동은 LLM을 호출하지 않는다.
 - NPC 주요 행동 요청(`request_npc_action`, #82 TodoList 3-23)은 인증된 NPC 주체로만 받는다. 지금은 이동
-  (`move`)만 실행한다. 승인한 이동은 일정 위에 덮어쓰는 위치(`npcLocations`)로 남아 다음 이동 요청까지
+  (`move`)을 실행한다. 승인한 이동은 일정 위에 덮어쓰는 위치(`npcLocations`)로 남아 다음 이동 요청까지
   유지되고, 게임 시각은 바꾸지 않는다. 공식 진술·정정(`publish_statement`·`correct_statement`)은 아래
-  공식 진술 규칙으로 승인한다. 자료 제공(`offer_evidence`)은 아래 자발적 제공 규칙으로 승인한다. 면담 요청
-  (`request_meeting`)은 아직 열지 않아 `UNAVAILABLE`로 거절해 요청 기록에 남긴다.
+  공식 진술 규칙으로 승인한다. 자료 제공(`offer_evidence`)은 아래 자발적 제공 규칙으로 승인한다. 만남 요청
+  (`request_meeting`)은 아래 만남 요청 규칙으로 승인한다.
+- 만남 요청(`request_meeting`, #16 합의)은 요청을 상대 주민에게 전하기만 한다. 요청만으로 만남이나 이동이
+  확정되지 않는다. 사건에 없는 주민은 `INVALID_REQUEST`, 자기 자신이나 이미 같은 장소에 있는 상대는
+  `UNAVAILABLE`이다. 승인하면 요청한 주민과 상대만 보는 `npc_action_applied` 서버 이벤트를 요청한 주민의
+  장소(`locationId`)로 남긴다. 받아들일지는 상대 주민의 NPC 판단(A)이며, 받아들이면 상대가 그 장소로
+  이동(`move`)을 요청한다. 조사관 공개 상태는 바뀌지 않아 `stateVersion`을 올리지 않는다.
 - 면담 응답은 주입된 responder(#10·#16 A 담당)가 만든다. 응답기는 계약 `InterviewContext`를 받아
   `InterviewResponse`(#16 합의)를 돌려준다. 화면 확인용 Mock처럼 문자열만 돌려주면 일반 답변으로 본다.
   없거나 실패하거나 형식·식별자가 맞지 않으면 상태를 바꾸지 않고 `RESPONSE_UNAVAILABLE`을 돌려준다.
@@ -157,12 +162,14 @@ NPC_ACTION_TYPES = {
 NPC_ACTION_OPTIONAL = {"publish_statement": {"utterance"}, "correct_statement": {"utterance"}}
 # 이 서버가 지금 실행하는 NPC 행동. 나머지는 계약에는 있지만 아직 열지 않았다(모듈 설명 참고).
 SUPPORTED_NPC_ACTIONS = frozenset(
-    {"move", "publish_statement", "correct_statement", "offer_evidence"}
+    {"move", "request_meeting", "publish_statement", "correct_statement", "offer_evidence"}
 )
 OFFER_UNAVAILABLE_MESSAGE = "지금 이 자료를 건넬 수 없습니다."
 OFFER_NOT_HERE_MESSAGE = "조사관과 같은 장소에서만 자료를 건넬 수 있습니다."
 NPC_ACTION_PENDING_MESSAGE = "아직 이 행동을 처리할 수 없습니다."
 NPC_ALREADY_THERE_MESSAGE = "이미 그 장소에 있습니다."
+MEETING_SELF_MESSAGE = "자기 자신에게는 만남을 청할 수 없습니다."
+MEETING_TOGETHER_MESSAGE = "이미 상대 주민과 같은 장소에 있습니다."
 CASE_CLOSED_MESSAGE = "조사가 끝나 더 이상 행동을 반영하지 않습니다."
 MOVED_ACTIVITY = "방금 이곳으로 왔다"
 STATEMENT_UNAVAILABLE_MESSAGE = "지금 이 공식 진술을 기록할 수 없습니다."
@@ -879,6 +886,7 @@ class GameSession:
                 )
             )
             or ("locationId" in action and self.case.place(action["locationId"]) is None)
+            or ("targetNpcId" in action and self.case.resident(action["targetNpcId"]) is None)
         ):
             raise RecordRequestError("INVALID_REQUEST")
         if arguments["sessionId"] != self.session_id:
@@ -909,6 +917,11 @@ class GameSession:
             result = {
                 "requestId": request_id,
                 **self._npc_offer(npc_id, action["evidenceId"], request_id, causation),
+            }
+        elif action["type"] == "request_meeting":
+            result = {
+                "requestId": request_id,
+                **self._npc_meeting(npc_id, action["targetNpcId"], request_id, causation),
             }
         elif action["type"] != "move":
             result = {
@@ -982,6 +995,33 @@ class GameSession:
             "eventId": event["eventId"],
             "replayed": False,
         }
+
+    def _npc_meeting(
+        self, npc_id: str, target_id: str, request_id: str, causation: str
+    ) -> dict[str, Any]:
+        """NPC의 만남 요청(#16 합의)을 상대 주민에게 전한다. 위치·시각·공개 상태는 바꾸지 않는다."""
+        if target_id == npc_id:
+            return _rejected("UNAVAILABLE", MEETING_SELF_MESSAGE)
+        location_id = self.npc_location(npc_id)
+        if self.npc_location(target_id) == location_id:
+            return _rejected("UNAVAILABLE", MEETING_TOGETHER_MESSAGE)
+        npc = self.case.resident(npc_id)
+        target = self.case.resident(target_id)
+        place = self.case.place(location_id)
+        event = self._emit(
+            "npc_action_applied",
+            {"npcId": npc_id, "action": {"type": "request_meeting", "targetNpcId": target_id}},
+            request_id,
+            visibility={"kind": "npc", "npcIds": sorted({npc_id, target_id})},
+            summary=(
+                f"{npc.name}{_particles(npc.name)['i']} {target.name}에게 "
+                f"{place['name']}에서 만나자고 청했다."
+            ),
+            actor_id=npc_id,
+            causation_event_id=causation,
+            location_id=location_id,
+        )
+        return {"status": "accepted", "eventId": event["eventId"], "replayed": False}
 
     def _npc_statement(
         self, npc_id: str, action: Mapping[str, Any], request_id: str, causation: str
