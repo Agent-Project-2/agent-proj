@@ -229,6 +229,11 @@ test("현장·지도·면담 화면이 계약 예시의 주민 그림을 연결�
     assert.match(map, new RegExp(`portraits/${npc.portrait}\\.png`, "u"));
   }
   assert.match(scene, /class="resident-pin standing"/u);
+  // 같은 층에서는 나중에 그린 것이 위에 온다. 조사 대상이 서 있는 주민 그림 뒤에 가려지지 않아야 한다.
+  assert.ok(
+    scene.lastIndexOf('class="resident-pin standing"') < scene.indexOf('class="hotspot'),
+    "현장 조사 대상은 주민 그림보다 나중에 그린다",
+  );
   const npc = state.residents[0];
   const sheet = interview(state, ui({ npcId: npc.id }));
   assert.match(sheet, new RegExp(`portraits/${npc.portrait}\\.png`, "u"));
