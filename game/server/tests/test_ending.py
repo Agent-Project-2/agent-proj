@@ -9,6 +9,7 @@ import time
 import pytest
 from app.api.routes import COOKIE_NAME
 from app.game.case_data import load_case
+from app.game.ending import reaction_requests
 from app.game.mock_responder import mock_ending_reactor, mock_responder
 from app.main import create_app
 from fastapi.testclient import TestClient
@@ -159,8 +160,44 @@ def test_reactor_request_carries_only_verdict_and_own_interview(db_path, contrac
         contract(request["verdict"], "Verdict")
         assert request["verdict"] == verdict
         assert request["previousTurns"] == state["interviews"][request["npcId"]]
+        # 이 세션에서 승인된 공식 진술이 없으면 빈 목록이다.
         assert request["approvedStatements"] == []
         contract(mock_ending_reactor(request), "EndingReaction")
+
+
+def statement_responder(context):
+    """해원에게 묻는 첫 질문에서 공식 진술 후보를 제안한다. 그 밖에는 Mock 응답이다."""
+    if context["npcId"] == "haewon" and any(
+        item["candidateId"] == "haewon-push-and-fall" for item in context["statementCandidates"]
+    ):
+        return {
+            "sessionId": context["sessionId"],
+            "requestId": context["requestId"],
+            "npcId": "haewon",
+            "status": "proposed",
+            "utterance": "제가 밀었어요.",
+            "basisRefs": [],
+            "statementCandidateId": "haewon-push-and-fall",
+            "decision": {"decision": "withhold", "reason": "no_candidate"},
+        }
+    return mock_responder(context)
+
+
+def test_reactor_request_carries_approved_statements_readable_by_resident(db_path, contract):
+    """승인된 공식 진술(`StatementRecord`)을 열람할 수 있는 주민의 요청에 넣는다(#84 댓글, 차이 2-12)."""
+    reactor = Recorder()
+    app = create_app(db_path, statement_responder, ending_reactor=reactor)
+    with TestClient(app) as client:
+        state, _ = play(client, ["haewon", "taeseok"])
+        reactions(client, state)
+    haewon, taeseok = reactor.requests
+    [record] = haewon["approvedStatements"]
+    contract(record, "StatementRecord")
+    assert record["statementId"] == "st-haewon-push-and-fall"
+    assert record["speakerNpcId"] == "haewon"
+    assert record["visibility"] == {"kind": "public"}
+    # 공개 진술은 다른 주민도 열람할 수 있다. 승인 기록을 그대로 넘긴다.
+    assert taeseok["approvedStatements"] == [record]
 
 
 @pytest.mark.parametrize("failure", ["raise", *BROKEN_REACTIONS])
@@ -322,3 +359,36 @@ def test_ending_payload_hides_fallback_line(db_path):
         play(client, [])
         ending = client.get("/api/deduction").json()["ending"]
         assert set(ending) == {"title", "text"}
+
+
+def test_reaction_requests_skip_statements_resident_cannot_read():
+    """공개 범위가 `npc`면 포함된 주민에게만, 조사관·서버 전용이면 어느 주민에게도 넘기지 않는다."""
+    base = {
+        "eventId": "ev-1",
+        "speakerNpcId": "haewon",
+        "text": "기록",
+        "basisRefs": [],
+        "gameMinute": 0,
+        "correctsStatementId": None,
+    }
+    shared = {
+        **base,
+        "statementId": "st-shared",
+        "visibility": {"kind": "npc", "npcIds": ["haewon"]},
+    }
+    hidden = {**base, "statementId": "st-hidden", "visibility": {"kind": "investigator"}}
+    public = {**base, "statementId": "st-public", "visibility": {"kind": "public"}}
+    verdict = {
+        "verdictId": "v-1",
+        "ending": "incomplete",
+        "caseSolved": False,
+        "reactionStatus": "pending",
+        "claims": [],
+    }
+    requests = reaction_requests(
+        CASE, "s-1", verdict, {}, ["haewon", "taeseok"], [shared, hidden, public]
+    )
+    by_npc = {
+        item["npcId"]: [s["statementId"] for s in item["approvedStatements"]] for item in requests
+    }
+    assert by_npc == {"haewon": ["st-shared", "st-public"], "taeseok": ["st-public"]}
