@@ -76,7 +76,9 @@ export function newlyOpened(beforeIds, state) {
 }
 
 export function startView(state) {
-  const resumed = state.events.length > 1;
+  // 새 세션은 도착 기록 하나와 상태 버전 1로 시작한다. 수첩 기록·최종 판정은 공개 이벤트를 남기지 않고
+  // 상태 버전만 올리므로, 판정만 제출한 세션도 이어서 볼 수 있게 버전까지 본다.
+  const resumed = state.events.length > 1 || state.stateVersion > 1;
   return `<section class="arrival"><div class="arrival-document"><p class="eyeline">파견 기록 · 사건 01</p><h1>${esc(state.caseTitle)}</h1><p class="brief">스무 해 전 실종된 아이의 이름으로 한 남자가 돌아왔다. 그가 숨진 다음 날, 무연리에 도착한 조사관에게 자백서 한 장이 건네졌다.</p>
     <dl class="specs"><div><dt>파견지</dt><dd>무연리</dd></div><div><dt>첫 수사 목표</dt><dd>자백 시각 대조</dd></div></dl>
     <div class="actions">${button("map", resumed ? "조사 이어가기" : "수사 시작", "", "gold")}${resumed ? button("restart", "새 조사") : ""}</div></div>
