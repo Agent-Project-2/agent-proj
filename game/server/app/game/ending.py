@@ -6,7 +6,10 @@
   반응기는 주민마다 아래 요청을 받아 계약 `EndingReaction`을 돌려준다.
   `{sessionId, caseId, caseVersion, npcId, verdict, previousTurns, approvedStatements}`
   `verdict`는 계약 `Verdict`, `previousTurns`는 그 주민과의 면담 기록(면담 문맥의 `previousTurns`와 같은
-  형식)이다. `approvedStatements`는 `StatementRecord` 확정(서버·계약 차이 2-6) 전이라 빈 목록이다.
+  형식)이다. `approvedStatements`는 이 세션에서 승인된 계약 `StatementRecord` 중 그 주민이 열람할 수 있는
+  것(공개 범위 `public`, 또는 `npc`에 그 주민 포함)을 승인 순서대로 담는다. 정정 전 기록도 남기며,
+  정정 관계는 `correctsStatementId`로 알 수 있다. A `ending_reaction()`의 `visibleStatements`는 이 목록
+  안에서만 고를 수 있다(#84 댓글).
   기억·관계·수사 요약으로 `EndingContext`를 채우는 일은 A의 NPC 상태 호스트 몫이다.
 - 반응기가 없거나, 예외를 내거나, 계약에 맞지 않는 값을 돌려주면 그 주민만 사건 데이터의 엔딩별
   기본 대사(`reactionFallback`, `status: "fallback"`)로 바꾼다. 다른 주민의 생성 대사는 유지한다.
@@ -18,7 +21,7 @@
 
 import copy
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from app.game.case_data import CaseDefinition
@@ -51,14 +54,25 @@ def public_reactions(verdict: Mapping[str, Any]) -> list[dict[str, Any]] | None:
     return [{key: item[key] for key in PUBLIC_REACTION_FIELDS} for item in reactions]
 
 
+def readable_by(visibility: Mapping[str, Any], npc_id: str) -> bool:
+    """계약 `Visibility`를 그 주민이 열람할 수 있는지. 조사관·서버 전용은 주민이 볼 수 없다."""
+    return visibility.get("kind") == "public" or (
+        visibility.get("kind") == "npc" and npc_id in visibility.get("npcIds", [])
+    )
+
+
 def reaction_requests(
     case: CaseDefinition,
     session_id: str,
     verdict: Mapping[str, Any],
     interviews: Mapping[str, list[Mapping[str, Any]]],
     npc_ids: list[str],
+    statements: Sequence[Mapping[str, Any]] = (),
 ) -> list[dict[str, Any]]:
-    """면담한 주민마다 반응기에 넘길 요청을 만든다. 사건 진실·비공개 증거는 넣지 않는다."""
+    """면담한 주민마다 반응기에 넘길 요청을 만든다. 사건 진실·비공개 증거는 넣지 않는다.
+
+    `statements`는 세션의 승인된 `StatementRecord` 목록(`GameSession.official_statements()`)이다.
+    """
     return [
         {
             "sessionId": session_id,
@@ -67,7 +81,11 @@ def reaction_requests(
             "npcId": npc_id,
             "verdict": public_verdict(verdict),
             "previousTurns": copy.deepcopy(list(interviews.get(npc_id, []))),
-            "approvedStatements": [],
+            "approvedStatements": [
+                copy.deepcopy(dict(record))
+                for record in statements
+                if readable_by(record["visibility"], npc_id)
+            ],
         }
         for npc_id in npc_ids
         if case.resident(npc_id) is not None

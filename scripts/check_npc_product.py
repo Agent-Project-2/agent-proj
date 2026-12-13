@@ -24,6 +24,10 @@ async def scenario(root):
     prompts = []
     seen_followup = asyncio.Event()
     slow_model = asyncio.Event()
+    ending_started = asyncio.Event()
+    release_ending = asyncio.Event()
+    ending_failure = None
+    ending_prompts = []
 
     async def model(messages, info):
         prompt = json.loads(
@@ -35,12 +39,34 @@ async def scenario(root):
             )
         )
         prompts.append(prompt)
-        if not any(entry.active for entry in info.model_request_parameters.deferred_capabilities):
+        loaded = any(entry.active for entry in info.model_request_parameters.deferred_capabilities)
+        if not loaded:
             tool = "load_capability"
             skill = (
                 "social-decision" if prompt["task"] == "npc_event_action" else "interview-judgment"
             )
             args = {"id": skill}
+        elif prompt["task"] == "final_reaction_after_verdict":
+            ending_prompts.append(prompt)
+            ending_started.set()
+            await release_ending.wait()
+            if ending_failure == "error":
+                raise OSError("fixed model failure")
+            if ending_failure == "timeout":
+                await asyncio.sleep(30)
+            if ending_failure == "invalid":
+                return ModelResponse(parts=[ToolCallPart("submit_judgment", {"invalid": True})])
+            has_transfer = any(
+                row["kind"] == "transmitted" and row.get("origin", {}).get("id") == "E04"
+                for row in prompt["sources"]
+            )
+            tool, args = (
+                "submit_judgment",
+                {
+                    "purpose": "reflect" if has_transfer else "answer",
+                    "grounds": [],
+                },
+            )
         elif prompt["task"] == "npc_event_action":
             selection = None
             if prompt["received_sources"]:
@@ -244,9 +270,124 @@ async def scenario(root):
             assert asyncio.get_running_loop().time() - deadline < 6
             assert before == game().public_state()
 
+            async def interview_seonwoo(action):
+                location = game().npc_location("seonwoo")
+                if game().location_id != location:
+                    assert (await act("go-seonwoo", {"type": "travel", "locationId": location}))[
+                        "status"
+                    ] == "accepted"
+                reply = await act(
+                    "ask-seonwoo",
+                    {"type": action, "npcId": "seonwoo", "text": "ENDING_PRIVATE_INPUT"},
+                )
+                assert reply["status"] == "accepted", reply
+
+            async def submit_report():
+                report = await act("report", {"type": "submit_deduction", "claims": []})
+                assert report["status"] == "accepted", report
+                assert report["verdict"]["ending"] == "incomplete"
+                return report["verdict"]
+
+            async def reactions():
+                response = await http.post("/api/deduction/reactions", json={"sessionId": session})
+                assert response.status_code == 200, response.text
+                return response.json()
+
+            async def check_saved(verdict, result, public_state):
+                saved = (await http.get("/api/deduction")).json()
+                assert saved["verdict"] == {**verdict, "reactionStatus": result["reactionStatus"]}
+                assert saved["reactions"] == result["reactions"]
+                assert game().public_state() == public_state
+
+            await interview_seonwoo("question")
+            verdict = await submit_report()
+            public_state = game().public_state()
+            pending = asyncio.create_task(reactions())
+            await asyncio.wait_for(ending_started.wait(), 3)
+            duplicate = asyncio.create_task(reactions())
+            assert (await asyncio.wait_for(call("get_world_state", "seonwoo"), 2))["kind"] == "ok"
+            assert not pending.done()
+            release_ending.set()
+            first, second = await asyncio.gather(pending, duplicate)
+            assert first == second == await reactions()
+            assert first["reactionStatus"] == "generated", first
+            assert len(ending_prompts) == 2
+            assert sum(p.get("task") == "final_reaction_after_verdict" for p in prompts) == 4
+            await check_saved(verdict, first, public_state)
+            transferred = ending_prompts[-1]
+            assert any(
+                row["kind"] == "transmitted" and row.get("origin", {}).get("id") == "E04"
+                for row in transferred["sources"]
+            )
+            assert transferred["investigation_actions"]["question"] == 1
+            assert {
+                row["origin"]["id"]
+                for row in transferred["sources"]
+                if row["kind"] == "visible_statement"
+            } == {row["statementId"] for row in game().official_statements()}
+            assert "ENDING_PRIVATE_INPUT" not in json.dumps(ending_prompts)
+            assert not any("verdictId" in p or "ending" in p for p in ending_prompts)
+
             fresh = (await http.post("/api/session")).json()["sessionId"]
             assert fresh != session and game() is None
             assert (await http.get("/api/session")).json()["sessionId"] == fresh
+            session = fresh
+            await interview_seonwoo("persuade")
+            verdict = await submit_report()
+            public_state = game().public_state()
+            result = await reactions()
+            assert result["reactionStatus"] == "generated", result
+            assert first["reactions"][-1]["text"] != result["reactions"][0]["text"]
+            direct = ending_prompts[-1]
+            assert direct["investigation_actions"]["persuade"] == 1
+            assert direct["relationships"] != transferred["relationships"]
+            assert not any(
+                row["kind"] == "visible_statement" or row.get("origin", {}).get("id") == "E04"
+                for row in direct["sources"]
+            )
+            await check_saved(verdict, result, public_state)
+
+            for ending_failure in ("error", "invalid", "timeout"):
+                session = (await http.post("/api/session")).json()["sessionId"]
+                await interview_seonwoo("question")
+                verdict = await submit_report()
+                public_state = game().public_state()
+                result = await asyncio.wait_for(reactions(), 6)
+                assert result["reactions"] == [
+                    {
+                        "npcId": "seonwoo",
+                        "status": "fallback",
+                        "text": bridge.case.deduction.endings["incomplete"]["reactionFallback"],
+                    }
+                ]
+                count = len(prompts)
+                assert await reactions() == result
+                assert len(prompts) == count
+                await check_saved(verdict, result, public_state)
+            cookies = dict(http.cookies)
+
+    replay_calls = []
+
+    def unexpected(*_):
+        replay_calls.append(True)
+        raise OSError("Persisted reactions must not call the model")
+
+    async with product_app(root / "game.db", root / "npc.db", FunctionModel(unexpected)) as (
+        app,
+        *_,
+    ):
+        async with (
+            app.router.lifespan_context(app),
+            httpx2.AsyncClient(
+                transport=httpx2.ASGITransport(app=app),
+                base_url="http://game.test",
+                cookies=cookies,
+            ) as http,
+        ):
+            assert (
+                await http.post("/api/deduction/reactions", json={"sessionId": session})
+            ).json() == result
+            assert not replay_calls
     print("product HTTP / SDK / CASE 01 / SQLite integration passed")
 
 
