@@ -131,9 +131,10 @@ function fieldPanel(state, ui) {
     ? current(state)
     : (state.places.find((p) => p.id === ui.selected) ?? current(state));
   const residents = state.residents.filter((n) => n.locationId === place.id);
+  // 현장에서는 주민을 먼저 그려 조사 대상이 위에 오게 한다. 서 있는 그림이 대상을 가려 누를 수 없던 문제를 막는다.
   const pins = inside
-    ? place.objects.map(objectPin).join("") +
-      residents.map((npc, i) => residentPin(npc, 45 + i * 8, 78, true)).join("")
+    ? residents.map((npc, i) => residentPin(npc, 45 + i * 8, 78, true)).join("") +
+      place.objects.map(objectPin).join("")
     : state.places.map((p) => pin(p, state, p.id === place.id)).join("") +
       state.residents
         .map((n) => {

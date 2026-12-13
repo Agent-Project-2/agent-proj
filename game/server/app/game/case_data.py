@@ -99,6 +99,8 @@ class CaseDefinition:
     deduction: DeductionRules
     # 공식 진술 후보(#76 합의 StatementCandidate + B 서버 규칙 `excludedBy`). 후보 ID → 후보.
     statement_candidates: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    # 인물 관계(#13 3-14). 알려진 관계와 조사로 드러나는 사실. 공개 범위는 session이 거른다.
+    relationships: tuple[Mapping[str, Any], ...] = ()
 
     def place(self, location_id: str) -> Mapping[str, Any] | None:
         return next((place for place in self.places if place["id"] == location_id), None)
@@ -396,6 +398,67 @@ def _parse_statement_candidates(
     return candidates
 
 
+RELATIONSHIP_FIELDS = frozenset({"id", "between", "label", "facts"})
+FACT_FIELDS = frozenset({"id", "title", "text", "requires"})
+FACT_REQUIRE_KEYS = frozenset({"evidenceIds", "fragments", "statementCandidateIds"})
+
+
+def _filled(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _check_fact_requires(
+    where: str, requires: Any, evidence: Mapping[str, Any], candidates: Mapping[str, Any]
+) -> None:
+    if not isinstance(requires, Mapping) or not requires or not set(requires) <= FACT_REQUIRE_KEYS:
+        raise CaseDataError(f"{where}: 공개 조건(requires)이 올바르지 않습니다.")
+    if any(eid not in evidence for eid in requires.get("evidenceIds", ())):
+        raise CaseDataError(f"{where}: 정의되지 않은 증거를 조건으로 씁니다.")
+    for evidence_id, ids in requires.get("fragments", {}).items():
+        known = evidence.get(evidence_id, {}).get("fragments", {})
+        if not ids or any(fragment_id not in known for fragment_id in ids):
+            raise CaseDataError(f"{where}: 정의되지 않은 증거 발췌를 조건으로 씁니다.")
+    if any(cid not in candidates for cid in requires.get("statementCandidateIds", ())):
+        raise CaseDataError(f"{where}: 정의되지 않은 진술 후보를 조건으로 씁니다.")
+
+
+def _parse_relationships(
+    items: list[Mapping[str, Any]],
+    resident_ids: set[str],
+    evidence: Mapping[str, Any],
+    candidates: Mapping[str, Any],
+) -> list[Mapping[str, Any]]:
+    """인물 관계를 검증한다. 관계는 사건의 서로 다른 두 주민 사이이고, 사실마다 공개 조건이 있어야 한다."""
+    relationship_ids: set[str] = set()
+    fact_ids: set[str] = set()
+    pairs: set[frozenset[str]] = set()
+    for item in items:
+        where = f"관계 {item.get('id')}"
+        if (
+            set(item) != RELATIONSHIP_FIELDS
+            or not _filled(item["label"])
+            or not isinstance(item["facts"], list)
+        ):
+            raise CaseDataError(f"{where}: 필드가 올바르지 않습니다.")
+        between = item["between"]
+        pair = frozenset(between) if isinstance(between, list) else frozenset()
+        if len(pair) != 2 or len(between) != 2 or not pair <= resident_ids:
+            raise CaseDataError(f"{where}: 사건의 서로 다른 주민 두 명이어야 합니다.")
+        if item["id"] in relationship_ids or pair in pairs:
+            raise CaseDataError(f"{where}: 관계 ID나 주민 쌍이 중복됩니다.")
+        relationship_ids.add(item["id"])
+        pairs.add(pair)
+        for fact in item["facts"]:
+            fact_where = f"{where} 사실 {fact.get('id')}"
+            if set(fact) != FACT_FIELDS or not (_filled(fact["title"]) and _filled(fact["text"])):
+                raise CaseDataError(f"{fact_where}: 필드가 올바르지 않습니다.")
+            if fact["id"] in fact_ids:
+                raise CaseDataError(f"{fact_where}: 사실 ID가 중복됩니다.")
+            fact_ids.add(fact["id"])
+            _check_fact_requires(fact_where, fact["requires"], evidence, candidates)
+    return items
+
+
 def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
     place_ids = {place["id"] for place in raw["places"]}
     if len(place_ids) != len(raw["places"]):
@@ -465,6 +528,9 @@ def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
         )
     if len({npc.id for npc in residents}) != len(residents):
         raise CaseDataError("NPC ID가 중복됩니다.")
+    relationships = _parse_relationships(
+        raw.get("relationships", []), resident_ids, raw["evidence"], candidates
+    )
 
     return CaseDefinition(
         case_id=raw["caseId"],
@@ -481,6 +547,7 @@ def parse_case(raw: Mapping[str, Any]) -> CaseDefinition:
         evidence=_freeze(raw["evidence"]),
         deduction=_parse_deduction(raw["deduction"], raw["evidence"], candidates),
         statement_candidates=_freeze(candidates),
+        relationships=_freeze(relationships),
     )
 
 

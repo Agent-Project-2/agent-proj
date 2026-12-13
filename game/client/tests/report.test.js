@@ -10,6 +10,7 @@ import {
   parseRef,
   recordsTab,
   refKey,
+  relationsTab,
   reportView,
   timelineTab,
   verdictView,
@@ -384,4 +385,39 @@ test("면담 기록은 공식 진술 표시와 수첩 근거 고르기·수첩 �
   assert.match(html, /공식 진술로 기록됨<\/strong> 강태석은 이선우를/);
   assert.match(html, /data-cmd="note-ref" data-id="statement:ev-3" aria-pressed="true"/);
   assert.match(html, /<details class="interview-notes" open>/);
+});
+
+test("인물 관계 탭은 알려진 관계와 서버가 공개한 사실·근거만 그린다", () => {
+  const state = fresh();
+  assert.match(relationsTab(state, null), /불러오는 중/);
+  const relations = [
+    {
+      id: "taeseok-seonwoo",
+      between: ["taeseok", "seonwoo"],
+      label: "가까운 친구",
+      facts: [
+        {
+          id: "taeseok-shields-seonwoo",
+          title: "선우를 보호하려 함",
+          text: "<태석의 요청>",
+          basisRefs: [{ type: "evidence", id: "E01" }],
+        },
+      ],
+    },
+    { id: "yeojin-haewon", between: ["yeojin", "haewon"], label: "가까운 친구", facts: [] },
+  ];
+  const html = relationsTab(state, relations, []);
+  assert.match(html, /강태석 · 이선우/);
+  assert.match(html, /한여진 · 윤해원/);
+  assert.match(html, /선우를 보호하려 함/);
+  assert.match(html, /&lt;태석의 요청&gt;/, "사실 문구는 이스케이프한다");
+  assert.match(html, /E01 · /, "근거는 수첩과 같은 이름으로 보인다");
+  assert.match(html, /조사로 확인한 사실이 아직 없습니다/);
+  assert.equal((html.match(/data-relation=/g) ?? []).length, 2);
+});
+
+test("수첩에 인물 관계 탭을 추가 탭으로 붙일 수 있다", () => {
+  const html = notebook(fresh(), "relations", [["relations", "인물 관계", null, "<p>관계</p>"]]);
+  assert.match(html, /data-id="relations" aria-pressed="true">인물 관계</);
+  assert.match(html, /<p>관계<\/p>/);
 });

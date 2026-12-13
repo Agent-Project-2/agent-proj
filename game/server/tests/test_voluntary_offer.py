@@ -86,7 +86,7 @@ def test_holder_offer_is_acquired_as_voluntary_disclosure(session, contract):
         ("taeseok", "E08"),
         ("haewon", "E04"),
         ("haewon", "E99"),
-        ("seonwoo", "E09"),
+        ("haewon", "E09"),
         # 개인 자료(E13·E14·E16)는 보유 주민만 건넨다.
         ("haewon", "E13"),
         ("haewon", "E14"),
