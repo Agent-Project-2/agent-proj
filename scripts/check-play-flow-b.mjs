@@ -97,7 +97,7 @@ async function begin(page, fresh) {
   await cmd(page, "map");
   await page.locator(".main-nav").waitFor();
   if (fresh) {
-    // 수첩의 '새 조사'는 판정 뒤에도 늘 있다(시작 화면의 버튼은 활동 기록이 있을 때만 나온다).
+    // 수첩의 '새 조사'는 판정 뒤에도 늘 있다(시작 화면의 버튼은 이어 볼 기록이 있을 때만 나온다).
     await cmd(page, "notes");
     await cmd(page, "restart");
     await cmd(page, "confirm-restart");
@@ -424,6 +424,14 @@ async function otherEndings(page) {
       .map(([k, v]) => `${k} '${v.title}'`)
       .join(", ")}, 면담 없는 판정은 빈 대사 안내와 종료 문구`,
   );
+  // 활동 기록 없이 판정만 남은 세션을 다시 열어도 이어하기와 새 조사를 고를 수 있다(4-8 기록 결함 수정).
+  await page.goto(BASE);
+  const arrival = page.locator(".arrival");
+  await arrival.waitFor();
+  assert.equal((await session(page)).events.length, 1, "판정만 남은 세션");
+  assert.match(await arrival.textContent(), /조사 이어가기/u);
+  assert.equal(await arrival.locator('[data-cmd="restart"]').count(), 1);
+  passed("판정만 남은 세션 다시 열기: 시작 화면 '조사 이어가기'와 '새 조사' 표시");
 }
 
 // ---------- 실행 ----------
