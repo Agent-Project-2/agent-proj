@@ -28,6 +28,7 @@ from agent.app.npc.contracts import (
     NpcPrincipal,
     Record,
     can_read,
+    meeting_target,
 )
 from agent.app.npc.statements import STATEMENT_ACTIONS, scoped_statements, verified_utterance
 from agent.app.skills.judgment import (
@@ -475,6 +476,9 @@ class GameSkills:
             )
         ):
             raise _forbidden()
+        recipient = meeting_target(event)
+        if recipient is not None and recipient != principal.npc_id:
+            raise _forbidden()
         statements = scoped_statements(principal.npc_id, context["interview"], context)
         actions_in_scope = []
         for action in action_candidates:
@@ -544,6 +548,14 @@ class GameSkills:
             for number, action in enumerate(actions_in_scope, len(shares) + 1)
         ]
         candidates = shares + actions
+        if recipient is not None:
+            candidates = [
+                entry
+                for entry in actions
+                if entry["candidate"] == {"type": "move", "locationId": event["locationId"]}
+            ]
+            for number, entry in enumerate(candidates, 1):
+                entry["number"] = number
 
         # The approval event by the acting NPC must not start another action from the same NPC.
         def output(decision):
@@ -606,6 +618,12 @@ class GameSkills:
             ],
             **view.project(),
         }
+
+        if recipient is not None:
+            prompt["meeting_request"] = {
+                "requesterNpcId": payload["npcId"],
+                "locationId": event["locationId"],
+            }
 
         def interpret(choice):
             basis = view.basis_refs(view.ground_sources(choice.grounds))

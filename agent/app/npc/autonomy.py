@@ -14,7 +14,7 @@ from ..mcp.game_client import GameClient, Tool
 from ..skills.ending import ending_reaction
 from ..skills.runtime import REQUEST_LIMIT, GameSkills, Judgment
 from .case_01 import CASE_ID, PROFILES
-from .contracts import ContractError, Contracts, NpcPrincipal, Record, can_read
+from .contracts import ContractError, Contracts, NpcPrincipal, Record, can_read, meeting_target
 from .relationships import VerifiedRelationshipSignal
 from .runtime_store import RuntimeStore
 from .state import NpcSession, Observation
@@ -210,6 +210,7 @@ class NpcRuntime:
 
     def _targets(self, event: Record, seen: dict[str, Record]) -> tuple[str, ...]:
         event_type, payload = event["type"], event["payload"]
+        recipient = meeting_target(event)
         causal = event["causationEventId"]
         if causal is not None:
             parent = seen.get(causal)
@@ -219,9 +220,11 @@ class NpcRuntime:
                 event_type in {"evidence_acquired", "statement_published"}
                 and parent["type"] == "player_action_applied"
             )
-            if event_type != "information_shared" and not player_followup:
+            if event_type != "information_shared" and recipient is None and not player_followup:
                 return ()
-        if event_type == "information_shared":
+        if recipient is not None and causal is not None:
+            targets = [recipient]
+        elif event_type == "information_shared":
             targets = [payload["recipientNpcId"]]
         elif event_type == "player_action_applied" and payload["action"]["type"] in _MAJOR_PLAYER:
             action = payload["action"]

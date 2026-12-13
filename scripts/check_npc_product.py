@@ -28,6 +28,9 @@ async def scenario(root):
     release_ending = asyncio.Event()
     ending_failure = None
     ending_prompts = []
+    meeting_choices = iter((False, True))
+    meeting_receivers = []
+    recovered_errors = []
 
     async def model(messages, info):
         prompt = json.loads(
@@ -76,6 +79,10 @@ async def scenario(root):
             selection = None
             if prompt["received_sources"]:
                 seen_followup.set()
+            if prompt.get("meeting_request"):
+                meeting_receivers.append(prompt["meeting_request"]["requesterNpcId"])
+                assert len(prompt["candidates"]) == 1
+                selection = 1 if next(meeting_choices) else None
             for row in prompt["candidates"]:
                 choice = row.get("candidate", {})
                 if (
@@ -84,10 +91,9 @@ async def scenario(root):
                 ):
                     selection = row["number"]
                     break
-                if (
-                    choice.get("type") == "offer_evidence"
-                    and (prompt["player_action"] or {}).get("text") == "자료"
-                ):
+                if choice.get("type") == "offer_evidence" and (prompt["player_action"] or {}).get(
+                    "text"
+                ) in {"자료", choice["evidenceId"]}:
                     selection = selection or row["number"]
             tool, args = "submit_judgment", {"candidate": selection, "grounds": []}
         else:
@@ -117,6 +123,15 @@ async def scenario(root):
         bridge,
         grants,
     ):
+        consume = bridge.consume
+
+        async def fail_once(*args):
+            if not recovered_errors:
+                recovered_errors.append(True)
+                raise KeyError("private test detail")
+            return await consume(*args)
+
+        bridge.consume = fail_once
         async with (
             app.router.lifespan_context(app),
             httpx2.AsyncClient(
@@ -186,20 +201,58 @@ async def scenario(root):
                 "code"
             ] == "FORBIDDEN"
             cause = game().event_page("seonwoo", 0)["events"][-1]["eventId"]
-            move = await call(
-                "request_npc_action",
-                "seonwoo",
-                requestId="move-test",
-                causationEventId=cause,
-                action={"type": "move", "locationId": "cafe"},
+            invite_cause = next(
+                row["eventId"]
+                for row in reversed(game().event_page("haewon", 0)["events"])
+                if row["causationEventId"] is None
             )
-            assert move["value"]["status"] == "accepted"
-            assert (await call("get_action_result", "seonwoo", requestId="move-test"))["value"][
-                "status"
-            ] == "found"
-
-            presented = await act(
-                "present", {"type": "present_evidence", "npcId": "haewon", "evidenceId": "E04"}
+            origin = game().npc_location("seonwoo")
+            assert origin != "cafe"
+            for suffix in ("hold", "accept"):
+                request = await call(
+                    "request_npc_action",
+                    "haewon",
+                    requestId=f"meeting-{suffix}",
+                    causationEventId=invite_cause,
+                    action={"type": "request_meeting", "targetNpcId": "seonwoo"},
+                )
+                receipt = request["value"]
+                assert receipt["status"] == "accepted"
+                assert game().npc_location("seonwoo") == origin
+                await wait_for(lambda: len(meeting_receivers) >= (1 if suffix == "hold" else 2))
+                if suffix == "hold":
+                    await wait_for(quiet)
+                    assert game().npc_location("seonwoo") == origin
+                else:
+                    await wait_for(lambda: game().npc_location("seonwoo") == "cafe")
+                    approved = game().event_page("seonwoo", 0)["events"]
+                    assert any(
+                        row["causationEventId"] == receipt["eventId"]
+                        and row["payload"].get("action", {}).get("type") == "move"
+                        for row in approved
+                    )
+            assert meeting_receivers == ["haewon", "haewon"]
+            assert recovered_errors == [True]
+            await wait_for(quiet)
+            presented = (
+                await call(
+                    "present_evidence",
+                    "investigator",
+                    requestId="present",
+                    npcId="haewon",
+                    evidenceId="E04",
+                )
+            )["value"]
+            replay = await call(
+                "present_evidence",
+                "investigator",
+                requestId="present",
+                npcId="haewon",
+                evidenceId="E04",
+            )
+            assert (
+                replay["value"]["replayed"]
+                and replay["value"]["statementId"] == presented["statementId"]
             )
             assert presented["displayKind"] == "testimony", presented
             await asyncio.wait_for(seen_followup.wait(), 12)
@@ -353,6 +406,46 @@ async def scenario(root):
                 for row in direct["sources"]
             )
             await check_saved(verdict, result, public_state)
+
+            session = (await http.post("/api/session")).json()["sessionId"]
+
+            async def ask_offer(npc, evidence, label):
+                location = game().npc_location(npc)
+                if game().location_id != location:
+                    moved = await act(f"go-{label}", {"type": "travel", "locationId": location})
+                    assert moved["status"] == "accepted"
+                    await wait_for(quiet)
+                result = await act(label, {"type": "question", "npcId": npc, "text": evidence})
+                assert result["status"] == "accepted", result
+
+            def evidence_detail(evidence_id):
+                return next(
+                    (row["detail"] for row in game().evidence_views() if row["id"] == evidence_id),
+                    "",
+                )
+
+            fragments = game().case.evidence["E09"]["fragments"]
+            await ask_offer("seonwoo", "E09", "first-fragment")
+            await wait_for(lambda: evidence_detail("E09") == fragments["e09-protection"])
+            await wait_for(quiet)
+            assert "E09" in game().offerable_evidence("seonwoo")
+            await ask_offer("seonwoo", "보류", "withhold-fragment")
+            await wait_for(quiet)
+            assert evidence_detail("E09") == fragments["e09-protection"]
+            await ask_offer("seonwoo", "E09", "second-fragment")
+            await wait_for(lambda: fragments["e09-identity"] in evidence_detail("E09"))
+            await wait_for(quiet)
+            assert sum(row["id"] == "E09" for row in game().evidence_views()) == 1
+            for npc, evidence in (("yeojin", "E13"), ("taeseok", "E14"), ("seonwoo", "E16")):
+                await ask_offer(npc, evidence, f"offer-{evidence}")
+                await wait_for(lambda: evidence_detail(evidence))
+                await wait_for(quiet)
+                approved = next(
+                    row
+                    for row in reversed(game().event_page(npc, 0, 200)["events"])
+                    if row["payload"].get("action", {}).get("evidenceId") == evidence
+                )
+                assert approved["visibility"] == {"kind": "npc", "npcIds": [npc]}
 
             for ending_failure in ("error", "invalid", "timeout"):
                 session = (await http.post("/api/session")).json()["sessionId"]
