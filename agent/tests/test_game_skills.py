@@ -168,6 +168,24 @@ def test_discovery_selection_and_loading_with_presented_evidence(fixtures, contr
     contracts.validate("agent", "InterviewResponse", result.value)
 
 
+def test_interview_expression_uses_presented_evidence_without_creating_a_statement(fixtures):
+    def choose(prompt):
+        material = next(
+            row for row in prompt["expression_materials"] if row["focus"] == "verification"
+        )
+        return conversation(
+            purpose="reflect",
+            expression_plan={"material": material["id"], "focus": material["focus"]},
+        )
+
+    result, _ = run(fixtures["evidence-e04"], choose)
+    assert result.requests == 2
+    assert result.value["status"] == "proposed"
+    assert "19시 통화 기록" in result.value["utterance"]
+    assert result.value["basisRefs"] == [{"type": "evidence", "id": "E04"}]
+    assert "statementCandidateId" not in result.value
+
+
 def test_social_skill_adapts_to_directional_trust_and_pressure(fixtures, contracts, low_trust_case):
     npc_id = fixtures["share-trust"].principal.npc_id
 
@@ -693,6 +711,157 @@ def test_ending_reaction_changes_with_memory_under_same_verdict(fixtures):
     assert first.value["verdictId"] == second.value["verdictId"] == ending["verdictId"]
     assert first.value["text"] != second.value["text"]
     assert not first.value["basisRefs"] and not second.value["basisRefs"]
+
+
+def test_ending_expression_changes_meaning_under_the_same_purpose(fixtures):
+    history = fixtures["final-reaction-published"]
+    context = deepcopy(history.context)
+    context["interview"]["previousTurns"] = [
+        {
+            "eventId": "approved-turn",
+            "sourceId": history.principal.npc_id,
+            "gameMinute": 860,
+            "kind": "testimony",
+            "intent": "persuade",
+            "question": "PLAYER_CANARY",
+            "presentedEvidenceId": None,
+            "text": "대답했습니다.",
+        }
+    ]
+
+    def choose(focus):
+        def respond(prompt):
+            material = next(row for row in prompt["expression_materials"] if row["focus"] == focus)
+            return conversation(
+                purpose="reflect", expression_plan={"material": material["id"], "focus": focus}
+            )
+
+        skills, observed = scripted(respond)
+        result = asyncio.run(skills.ending(history.principal, context, history.event_or_ending))
+        assert result.requests == 2 and result.judgment == "reflect"
+        assert result.value["status"] == "generated"
+        assert "PLAYER_CANARY" not in json.dumps(observed[-1]["prompt"])
+        return result.value
+
+    (statement,) = history.event_or_ending["visibleStatements"]
+    record = choose("meaning")
+    exchange = choose("exchange")
+    assert "제가 했던 말" in record["text"]
+    assert statement["text"] not in record["text"]
+    assert "나눴던 얘기" in exchange["text"]
+    assert statement["text"] not in exchange["text"]
+    assert record["basisRefs"] == [{"type": "statement", "id": statement["statementId"]}]
+    assert exchange["basisRefs"] == []
+    assert record["verdictId"] == exchange["verdictId"] == history.event_or_ending["verdictId"]
+
+
+@pytest.mark.parametrize(
+    ("npc_id", "interview_voice", "ending_voice", "exchange_voice"),
+    [
+        ("taeseok", "하나씩 맞춰 보죠.", "좀 더 곱씹어 볼게요.", "그냥 넘기긴 어렵네요."),
+        (
+            "yeojin",
+            "확인할 수 있는 데부터 보죠.",
+            "어디까지 믿을 수 있을지 생각해 봐야겠네요.",
+            "생각해 볼 만하네요.",
+        ),
+        ("haewon", "어디가 눈에 띄는지 같이 볼래요?", "자꾸 마음에 걸리네요.", "저도 듣고 있어요."),
+        (
+            "seonwoo",
+            "서두르지 말고 같이 살펴볼까요?",
+            "생각이 조금 더 필요할 것 같아요.",
+            "저도 마음에 두고 있어요.",
+        ),
+    ],
+)
+def test_case_01_voice_across_interview_and_ending(
+    fixtures, contracts, npc_id, interview_voice, ending_voice, exchange_voice
+):
+    case = fixtures["evidence-e04"]
+    session = case.principal.session_id
+    principal = NpcPrincipal(session, npc_id)
+    interview = deepcopy(case.context["interview"])
+    interview["npcId"] = interview["action"]["npcId"] = npc_id
+    interview["previousTurns"] = []
+    state = NpcSession(session, interview["caseVersion"], contracts=contracts)
+
+    def choose(focus):
+        def respond(prompt):
+            material = next(row for row in prompt["expression_materials"] if row["focus"] == focus)
+            return conversation(
+                purpose="reflect", expression_plan={"material": material["id"], "focus": focus}
+            )
+
+        return scripted(respond)
+
+    skills, _ = choose("verification")
+    response = asyncio.run(skills.interview(principal, state.context(principal, interview)))
+    assert response.requests == 2 and response.value["status"] == "proposed"
+    assert response.value["utterance"] == f"‘19시 통화 기록’이요? {interview_voice}"
+    assert "statementCandidateId" not in response.value
+
+    history = fixtures["final-reaction-published"]
+    ending = deepcopy(history.event_or_ending)
+    ending["npcId"], ending["memoryRefs"], ending["relationships"] = npc_id, [], []
+    (statement,) = ending["visibleStatements"]
+    statement["speakerNpcId"] = "haewon"
+    statement["text"] = "APPROVED_QUOTE"
+    interview["previousTurns"] = [
+        {
+            "eventId": "approved-turn",
+            "sourceId": npc_id,
+            "gameMinute": 860,
+            "kind": "testimony",
+            "intent": "persuade",
+            "question": "PLAYER_CANARY",
+            "presentedEvidenceId": None,
+            "text": "대답했습니다.",
+        }
+    ]
+    context = state.context(principal, interview)
+    speaker = "제가 했던 말" if npc_id == "haewon" else "윤해원 씨 말"
+    for focus, line in (
+        ("meaning", f"{speaker}, {ending_voice}"),
+        ("exchange", f"나눴던 얘기요. {exchange_voice}"),
+    ):
+        skills, _ = choose(focus)
+        reaction = asyncio.run(skills.ending(principal, context, ending))
+        assert reaction.requests == 2 and reaction.value["status"] == "generated"
+        assert reaction.value["verdictId"] == ending["verdictId"]
+        assert reaction.value["text"] == line
+
+
+@pytest.mark.parametrize(
+    "variant", ["private", "private-memory", "absent", "wrong-focus", "bad-schema"]
+)
+def test_ending_discards_only_unsafe_expression_plan(fixtures, variant):
+    history = fixtures["final-reaction-published"]
+    ending = deepcopy(history.event_or_ending)
+    (statement,) = ending["visibleStatements"]
+    if variant != "wrong-focus":
+        statement["visibility"] = {"kind": "npc", "npcIds": [history.principal.npc_id]}
+        statement["text"] = "PRIVATE_CANARY"
+
+    def choose(prompt):
+        kind = "transmitted" if variant == "private-memory" else "visible_statement"
+        source = next(row for row in prompt["sources"] if row["kind"] == kind)
+        assert bool(prompt["expression_materials"]) == (variant == "wrong-focus")
+        plan = {"material": f"source-{source['number']}", "focus": "meaning"}
+        if variant == "absent":
+            plan["material"] = "action-persuade"
+        elif variant == "wrong-focus":
+            plan["focus"] = "exchange"
+        elif variant == "bad-schema":
+            plan["text"] = "PRIVATE_CANARY"
+        return conversation(purpose="reflect", expression_plan=plan)
+
+    skills, _ = scripted(choose)
+    result = asyncio.run(skills.ending(history.principal, history.context, ending))
+    assert result.result_source == "model" and result.acceptance == "partial"
+    assert result.expression_issue == "invalid_expression_plan"
+    assert result.value["status"] == "generated" and result.value["basisRefs"] == []
+    assert "PRIVATE_CANARY" not in json.dumps(result.value)
+    assert statement["text"] not in result.value["text"]
 
 
 def test_ending_rejects_absent_memory_reference(fixtures):
