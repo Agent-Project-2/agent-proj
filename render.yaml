@@ -1,4 +1,4 @@
-# Render Blueprint: main 병합 시 시연 서버를 자동 배포한다(무료 인스턴스).
+# Render Blueprint: 평가·시연용 무료 인스턴스. 자동 배포는 끄고 검증된 버전만 수동 배포한다(#182).
 services:
   - type: web
     name: muyeon-demo
@@ -6,7 +6,7 @@ services:
     plan: free
     region: singapore
     branch: main
-    autoDeployTrigger: commit
+    autoDeployTrigger: "off"
     dockerfilePath: ./Dockerfile
     healthCheckPath: /
     envVars:
