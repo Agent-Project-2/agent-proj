@@ -97,3 +97,12 @@ def can_read(visibility: Record, npc_id: str) -> bool:
     return visibility["kind"] == "public" or (
         visibility["kind"] == "npc" and npc_id in visibility["npcIds"]
     )
+
+
+def meeting_target(event: Record) -> str | None:
+    """Return the addressee of a server-approved meeting request."""
+    if event["type"] == "npc_action_applied":
+        action = event["payload"]["action"]
+        if action["type"] == "request_meeting":
+            return action["targetNpcId"]
+    return None

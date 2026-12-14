@@ -21,7 +21,7 @@ from pydantic_ai.models.function import FunctionModel
 
 from agent.app.game_runtime import game_execution, interview_inputs, presented_scope
 from agent.app.npc.autonomy import Limits
-from agent.app.npc.contracts import ContractError, NpcPrincipal
+from agent.app.npc.contracts import ContractError, NpcPrincipal, meeting_target
 from agent.app.npc.relationships import RelationshipSignalKind, VerifiedRelationshipSignal
 from agent.app.skills.model import gemini_model
 
@@ -33,7 +33,10 @@ def project(game, principal, event, world):
     if game.verdict is not None:
         return None
     action = event["payload"].get("action", {})
-    if event["type"] == "information_shared":
+    recipient = meeting_target(event)
+    if recipient is not None and recipient != npc:
+        return None
+    if event["type"] == "information_shared" or recipient is not None:
         # Social judgment uses the received event, without a new player interview.
         action = {"type": "question", "npcId": npc, "text": "승인된 전달 이후의 판단"}
     elif event["type"] != "player_action_applied" or action.get("npcId") != npc:
@@ -59,14 +62,28 @@ def project(game, principal, event, world):
     if colocated:
         actions.extend(
             {"type": "offer_evidence", "evidenceId": evidence_id}
-            for evidence_id, row in game.case.evidence.items()
-            if npc in row.get("voluntaryHolders", ()) and evidence_id not in evidence
+            for evidence_id in game.offerable_evidence(npc)
         )
+    offered = share_candidates(game, npc, event["eventId"], case_fragments)
     shares = tuple(
-        row
-        for row in share_candidates(game, npc, event["eventId"], case_fragments)
-        if game.npc_location(npc) == game.npc_location(row["recipientNpcId"])
+        row for row in offered if game.npc_location(npc) == game.npc_location(row["recipientNpcId"])
     )
+    if recipient is not None:
+        destination = event["locationId"]
+        requester = event["payload"]["npcId"]
+        actions = (
+            [{"type": "move", "locationId": destination}]
+            if game.npc_location(npc) != destination and game.npc_location(requester) == destination
+            else []
+        )
+        shares, statements = (), []
+    elif event["type"] == "player_action_applied" and event["causationEventId"] is None:
+        elsewhere = {row["recipientNpcId"] for row in offered} - {
+            row["recipientNpcId"] for row in shares
+        }
+        actions.extend(
+            {"type": "request_meeting", "targetNpcId": other} for other in sorted(elsewhere)
+        )
     context = {
         "caseId": game.case.case_id,
         "caseVersion": game.case.case_version,
@@ -128,23 +145,37 @@ def install_lifecycle(app, server, bridge, grants):
         return response
 
     async def worker(sdk):
+        failures = {}
+        clock = asyncio.get_running_loop().time
         while True:
             for session, tokens in tuple(sessions.items()):
-                if not bridge._active(session):
-                    del sessions[session]
-                    for token in tokens:
-                        grants.pop(token, None)
+                attempts, retry_at = failures.get(session, (0, 0))
+                if clock() < retry_at:
                     continue
                 try:
+                    if not bridge._active(session):
+                        del sessions[session]
+                        failures.pop(session, None)
+                        for token in tokens:
+                            grants.pop(token, None)
+                        continue
                     game = bridge._reader.load(bridge.case, session)
                     if game and game.latest_sequence > bridge._store.load(session)["afterSequence"]:
                         await bridge.consume(session, sdk)
                     for npc in bridge.case.residents:
                         if bridge._store.pending(session, npc.id):
                             await bridge.poll(NpcPrincipal(session, npc.id), sdk)
-                except ContractError as exc:
-                    if exc.code != "SESSION_MISMATCH":
-                        logger.warning("npc.lifecycle session=%s code=%s", session, exc.code)
+                except Exception as exc:  # noqa: BLE001 - isolate the failed session; let cancellation propagate
+                    delay = min(30, 2 ** min(attempts, 5))
+                    failures[session] = (attempts + 1, clock() + delay)
+                    if not attempts and not (
+                        isinstance(exc, ContractError) and exc.code == "SESSION_MISMATCH"
+                    ):
+                        logger.warning(
+                            "npc.lifecycle failure=%s retry_in=%ss", type(exc).__name__, delay
+                        )
+                else:
+                    failures.pop(session, None)
             with suppress(TimeoutError):
                 await asyncio.wait_for(wake.wait(), 1)
             wake.clear()

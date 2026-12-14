@@ -407,6 +407,7 @@ def game_execution(
             grants,
             case=bridge.case,
             npc_tool_handler=bridge.npc_tool_handler,
+            responder=respond if structured_interviews else None,
             require_npc_tools=True,
         )
         yield app, server, bridge
