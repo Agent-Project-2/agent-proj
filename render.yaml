@@ -1,0 +1,16 @@
+# Render Blueprint: main 병합 시 시연 서버를 자동 배포한다(무료 인스턴스).
+services:
+  - type: web
+    name: muyeon-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SESSION_REQUESTS
+        value: "40"
