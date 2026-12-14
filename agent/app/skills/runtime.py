@@ -79,7 +79,7 @@ class SkillTrace(AbstractCapability[None]):
     requests: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
-    reserve_request: Callable[[], bool] | None = None
+    reserve_request: Callable[[], str | None] | None = None
 
     async def wrap_model_request(self, ctx, *, request_context, handler):
         entries = request_context.model_request_parameters.deferred_capabilities
@@ -98,8 +98,10 @@ class SkillTrace(AbstractCapability[None]):
                 raise RejectedJudgmentError("skill_not_loaded")
             self.loaded = self.expected
 
-        if self.reserve_request is not None and not self.reserve_request():
-            raise RejectedJudgmentError("session_budget")
+        if self.reserve_request is not None:
+            denial = self.reserve_request()
+            if denial is not None:
+                raise RejectedJudgmentError(denial)
         self.requests += 1
         response = await handler(request_context)
         self.input_tokens += response.usage.input_tokens
@@ -225,7 +227,7 @@ class GameSkills:
         workspace: LocalWorkspaceBackend | None = None,
         timeout_seconds: float = 15,
         request_limit: int = REQUEST_LIMIT,
-        reserve_request: Callable[[], bool] | None = None,
+        reserve_request: Callable[[], str | None] | None = None,
     ):
         self.model = model
         self.contracts = contracts or Contracts()

@@ -209,6 +209,14 @@ async def product_app(game_db, npc_db, model, *, limits=Limits()):
         limits=limits,
         structured_interviews=True,
     ) as (app, server, bridge):
+        if limits.server_requests is not None:
+            used = bridge._store.model_requests_used()
+            logger.info(
+                "npc.model_budget used=%d limit=%d remaining=%d",
+                used,
+                limits.server_requests,
+                max(0, limits.server_requests - used),
+            )
         install_lifecycle(app, server, bridge, grants)
         yield app, server, bridge, grants
 
@@ -224,7 +232,11 @@ async def run(args):
     args.npc_db.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     async with httpx2.AsyncClient() as client:
         model = gemini_model(key, client) if key else FunctionModel(offline)
-        limits = Limits(session_requests=args.session_requests) if key else Limits(skill_requests=0)
+        limits = Limits(
+            session_requests=args.session_requests if key else Limits.session_requests,
+            skill_requests=Limits.skill_requests if key else 0,
+            server_requests=args.server_requests,
+        )
         async with product_app(args.game_db, args.npc_db, model, limits=limits) as (app, *_):
             await uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port)).serve()
 
@@ -236,6 +248,11 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=3000)
     parser.add_argument("--session-requests", type=int, default=40)
+    parser.add_argument(
+        "--server-requests",
+        type=int,
+        help="Maximum model request attempts across sessions in the NPC database (default: unlimited)",
+    )
     parser.add_argument("--live-gemini", action="store_true")
     logging.basicConfig(level=logging.INFO)
     asyncio.run(run(parser.parse_args()))

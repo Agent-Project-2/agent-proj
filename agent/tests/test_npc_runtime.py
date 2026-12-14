@@ -1,7 +1,11 @@
 import asyncio
 import json
+import sqlite3
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from copy import deepcopy
+from threading import Barrier
 
 import pytest
 from mcp import StdioServerParameters, stdio_server, types
@@ -19,7 +23,7 @@ from agent.app.npc.case_01 import PROFILES
 from agent.app.npc.contracts import CONTRACTS, ContractError, Contracts, NpcPrincipal
 from agent.app.npc.runtime_store import RuntimeStore
 from agent.app.npc.state import NpcSession
-from agent.app.skills.runtime import INTERVIEW_SKILL, SOCIAL_SKILL
+from agent.app.skills.runtime import ENDING_FALLBACK, INTERVIEW_SKILL, SOCIAL_SKILL
 
 FIXTURE = json.loads((CONTRACTS / "examples/case-01-npc.json").read_text())
 INTERVIEW = FIXTURE["interview"]
@@ -361,6 +365,100 @@ def test_routine_and_budget_persist_across_runtime_restart(contracts, store):
     assert len(prompts) == 1
 
 
+def test_server_budget_denials_leave_both_counters_unchanged(store):
+    store.initialize("first", {})
+    store.initialize("second", {})
+    assert store.reserve_model_request("first", 0, 2) == "session_budget"
+    assert store.reserve_model_request("first", 1, 0) == "server_budget"
+    assert store.model_requests_used() == 0
+    assert store.reserve_model_request("first", 1, 1) is None
+    assert store.reserve_model_request("first", 1, 2) == "session_budget"
+    assert store.reserve_model_request("second", 1, 1) == "server_budget"
+    assert store.model_requests_used() == 1
+    assert store.reserve_model_request("second", 1, 2) is None
+    assert store.model_requests_used() == 2
+
+
+def test_server_budget_serializes_connections_and_survives_reopen(tmp_path):
+    path = tmp_path / "npc.db"
+    stores = [RuntimeStore(path), RuntimeStore(path)]
+    ready = Barrier(len(stores), timeout=5)
+
+    def reserve(index):
+        store = stores[index]
+        session = f"session-{index}"
+        store.initialize(session, {})
+        ready.wait()
+        return store.reserve_model_request(session, 1, 1)
+
+    with ThreadPoolExecutor(max_workers=len(stores)) as executor:
+        assert set(executor.map(reserve, range(len(stores)))) == {None, "server_budget"}
+
+    reopened = RuntimeStore(path)
+    reopened.initialize("replacement", {})
+    assert reopened.reserve_model_request("replacement", 1, 1) == "server_budget"
+    assert reopened.model_requests_used() == 1
+
+
+def test_server_budget_carries_over_existing_session_attempts(tmp_path):
+    path = tmp_path / "legacy.db"
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            """CREATE TABLE npc_checkpoint (
+                session TEXT PRIMARY KEY, payload TEXT NOT NULL, requests INTEGER DEFAULT 0
+            )"""
+        )
+        db.execute("INSERT INTO npc_checkpoint VALUES ('legacy', '{}', 2)")
+    store = RuntimeStore(path)
+    assert store.model_requests_used() == 2
+    assert store.reserve_model_request("legacy", 3) is None
+    assert RuntimeStore(path).model_requests_used() == 3
+
+
+def test_server_budget_reuses_all_product_fallbacks(contracts, store, caplog):
+    async def unexpected(_):
+        pytest.fail("The second model turn must be blocked")
+
+    model, prompts = scripted(unexpected)
+    host = runtime(
+        contracts,
+        store,
+        model,
+        lambda _: pytest.fail("No behavior should be sent to MCP"),
+        limits=Limits(server_requests=1),
+    )
+    caplog.set_level("INFO", logger="agent.app.npc.runtime_store")
+    principal = NpcPrincipal(SESSION, SPEAKER)
+    verdict = next(
+        row["expected"]
+        for row in json.loads((CONTRACTS / "examples/deduction.json").read_text())
+        if row["expected"].get("ending") == "incomplete"
+    )
+
+    async def run():
+        response = await host.respond_interview(principal, DecisionInputs(INTERVIEW, 9))
+        assert response.failure == "server_budget"
+        assert response.requests == 1
+        assert response.value["status"] == "fallback"
+        assert response.value["basisRefs"] == []
+
+        results = await consume(host, page(event()))
+        assert results and all(
+            row["status"] == "withheld" and row["reason"] == "server_budget" for row in results
+        )
+
+        reaction = await host.respond_ending(principal, verdict, INTERVIEW, [])
+        assert reaction["status"] == "fallback"
+        assert reaction["text"] == ENDING_FALLBACK["incomplete"]
+        assert reaction["basisRefs"] == []
+
+    asyncio.run(run())
+    assert len(prompts) == 1
+    assert store.model_requests_used() == 1
+    assert "reason=server_budget used=1 limit=1 remaining=0" in caplog.text
+    assert SESSION not in caplog.text
+
+
 def test_stale_refresh_rejudges_with_new_request_without_applying_receipt(contracts, store):
     async def choose(_):
         return {"candidate": 1, "grounds": []}
@@ -448,6 +546,37 @@ def test_interview_falls_back(contracts, store, kind, expected):
     )
     assert result.failure == expected
     assert result.value["status"] == "fallback"
+    assert store.model_requests_used() == 2
+
+
+def test_cancelled_model_attempt_keeps_reservation(contracts, store):
+    entered = asyncio.Event()
+
+    async def wait_for_cancel(_):
+        entered.set()
+        await asyncio.Future()
+
+    model, _ = scripted(wait_for_cancel)
+    host = runtime(
+        contracts,
+        store,
+        model,
+        lambda _: pytest.fail("unexpected MCP"),
+        limits=Limits(server_requests=2),
+    )
+
+    async def run():
+        task = asyncio.create_task(
+            host.respond_interview(NpcPrincipal(SESSION, SPEAKER), DecisionInputs(INTERVIEW, 9))
+        )
+        await asyncio.wait_for(entered.wait(), timeout=5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(run())
+    assert store.model_requests_used() == 2
+    assert store.reserve_model_request(SESSION, 40, 2) == "server_budget"
 
 
 def test_official_stdio_uses_authenticated_versioned_envelope(contracts, store):
