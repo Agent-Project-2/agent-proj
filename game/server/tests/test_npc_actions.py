@@ -1,6 +1,6 @@
 """#82 TodoList 3-23: NPC 주요 행동 요청(`request_npc_action`)의 권한 검증과 실행.
 
-NPC 이동을 실행한다. 공식 진술·정정은 test_statements.py, 자료 제공은 test_voluntary_offer.py에서 확인한다. 면담 요청은 아직 열지 않아 `UNAVAILABLE`로 거절한다.
+NPC 이동을 실행한다. 공식 진술·정정은 test_statements.py, 자료 제공은 test_voluntary_offer.py, 만남 요청은 test_npc_meeting.py에서 확인한다.
 """
 
 import pytest
@@ -170,7 +170,7 @@ def test_stale_state_is_stored_and_retried_with_new_id(session, request_action):
     ("action", "code"),
     [
         (move("cafe"), "UNAVAILABLE"),
-        ({"type": "request_meeting", "targetNpcId": "taeseok"}, "UNAVAILABLE"),
+        ({"type": "request_meeting", "targetNpcId": "haewon"}, "UNAVAILABLE"),
         ({"type": "offer_evidence", "evidenceId": "E04"}, "UNAVAILABLE"),
         ({"type": "publish_statement", "statementCandidateId": "cand-1"}, "UNAVAILABLE"),
         (
@@ -178,7 +178,7 @@ def test_stale_state_is_stored_and_retried_with_new_id(session, request_action):
             "UNAVAILABLE",
         ),
     ],
-    ids=["already-there", "meeting", "offer", "publish", "correct"],
+    ids=["already-there", "meeting-self", "offer", "publish", "correct"],
 )
 def test_rule_rejections_are_recorded_without_state_change(session, request_action, action, code):
     before = session.public_state()
@@ -224,6 +224,7 @@ def test_no_actions_after_verdict(session, request_action):
         lambda a: {**a, "action": {"type": ["move"], "locationId": "square"}},
         lambda a: {**a, "action": {"type": {"name": "move"}, "locationId": "square"}},
         lambda a: {**a, "action": {"type": "move", "locationId": ["square"]}},
+        lambda a: {**a, "action": {"type": "request_meeting", "targetNpcId": "nobody"}},
     ],
     ids=[
         "missing-field",
@@ -237,6 +238,7 @@ def test_no_actions_after_verdict(session, request_action):
         "list-type",
         "object-type",
         "list-location",
+        "unknown-meeting-target",
     ],
 )
 def test_malformed_requests_are_tool_errors_without_record(session, mutate):

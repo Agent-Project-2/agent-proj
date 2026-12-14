@@ -65,6 +65,15 @@ test("시작 화면은 새 세션과 이어하기를 구분한다", () => {
   assert.match(startView(state), /조사 이어가기/);
 });
 
+test("판정이나 수첩 기록만 남은 세션도 이어하기와 새 조사를 보여 준다", () => {
+  const state = fresh();
+  assert.equal(state.events.length, 1);
+  state.stateVersion += 1;
+  const html = startView(state);
+  assert.match(html, /조사 이어가기/);
+  assert.match(html, /새 조사/);
+});
+
 test("마을 지도는 계약 예시의 장소와 주민을 모두 표시한다", () => {
   const state = fresh();
   const html = fieldView(state, ui({ selected: state.locationId }));
