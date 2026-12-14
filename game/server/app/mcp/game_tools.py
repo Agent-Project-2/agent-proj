@@ -121,8 +121,11 @@ def _world_state(session: GameSession, principal: Principal) -> dict[str, Any]:
 def _accessible_evidence(
     session: GameSession, principal: Principal, evidence_id: str | None
 ) -> dict[str, Any]:
-    # 증거 공유 승인 흐름(#14·#16)이 생기기 전에는 NPC가 볼 수 있는 증거가 없다.
-    views = session.evidence_views() if principal.role == "investigator" else []
+    # NPC는 제시받은 자료와 자기 보유 자료만 본다(#14 A 답변 1번 안, 서버·계약 차이 2-4).
+    if principal.role == "investigator":
+        views = session.evidence_views()
+    else:
+        views = session.npc_evidence_views(str(principal.npc_id))
     if evidence_id is None:
         return {"evidence": views}
     matched = [item for item in views if item["id"] == evidence_id]

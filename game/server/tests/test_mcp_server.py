@@ -377,8 +377,8 @@ def test_permissions_and_session_are_checked_without_leaks(db_path, case):
     assert codes["grant_without_session"] == "SESSION_MISMATCH"
     assert codes["bad_args"] == "INVALID_REQUEST"
     assert all(results[name][0] for name in codes if codes[name])
-    # NPC는 공유 승인 전 증거가 없고, 자기 위치와 자신만 본다.
-    assert results["npc_evidence"][1] == {"evidence": []}
+    # NPC는 제시받은 자료와 자기 자료만 보고(#14 1번 안), 자기 위치와 자신만 본다.
+    assert [item["id"] for item in results["npc_evidence"][1]["evidence"]] == ["E08", "E15"]
     assert results["npc_world"][1]["residentIds"] == ["haewon"]
     assert stored(case, db_path).to_snapshot() == before
 

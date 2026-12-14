@@ -68,7 +68,7 @@ def case_fragments(session: GameSession, sender_npc_id: str, cause_id: str) -> l
     """
     if session.verdict is not None or session.case.resident(sender_npc_id) is None:
         return []
-    presented = _presented_evidence(session, sender_npc_id)
+    presented = session.presented_evidence_ids(sender_npc_id)
     residents = [npc.id for npc in session.case.residents]
     fragments: list[ShareFragment] = []
     for evidence_id, item in session.case.evidence.items():
@@ -94,21 +94,6 @@ def case_fragments(session: GameSession, sender_npc_id: str, cause_id: str) -> l
                     }
                 )
     return fragments
-
-
-def _presented_evidence(session: GameSession, npc_id: str) -> set[str]:
-    """조사관이 이 NPC에게 제시한 증거 ID. 제시 이벤트는 면담 상대 NPC에게만 보인다."""
-    presented = set()
-    for event in session._state["serverEvents"]:
-        action = event.get("payload", {}).get("action", {})
-        if (
-            event["type"] == "player_action_applied"
-            and action.get("type") == "present_evidence"
-            and action.get("npcId") == npc_id
-            and session._can_view(event, npc_id)
-        ):
-            presented.add(action["evidenceId"])
-    return presented
 
 
 def same_location(session: GameSession, sender_npc_id: str, recipient_npc_id: str) -> bool:

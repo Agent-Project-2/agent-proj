@@ -71,8 +71,10 @@ def test_unacquired_and_unknown_evidence_share_one_error(call, evidence_id):
     assert error["error"]["code"] == "EVIDENCE_NOT_ACQUIRED"
 
 
-def test_npc_sees_no_evidence_before_sharing_is_approved(call):
-    assert outcome(call(HARIN, "get_accessible_evidence"))["value"] == {"evidence": []}
+def test_npc_does_not_see_investigator_only_evidence(call):
+    # 해원은 자기 자료(E08·E15)만 본다. 범위 전체는 test_npc_evidence(서버·계약 차이 2-4).
+    value = outcome(call(HARIN, "get_accessible_evidence"))["value"]
+    assert [item["id"] for item in value["evidence"]] == ["E08", "E15"]
     error = outcome(call(HARIN, "get_accessible_evidence", evidenceId="E01"))
     assert error["error"]["code"] == "EVIDENCE_NOT_ACQUIRED"
 
