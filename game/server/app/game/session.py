@@ -139,6 +139,8 @@ ACTION_FIELDS = {
     "present_evidence": ("npcId", "evidenceId"),
     "end_interview": ("npcId",),
 }
+# 생략할 수 있는 행동 필드. 약속에 이행을 확인할 증거를 붙인다(#17 약속 이행, A 12/13 제안).
+OPTIONAL_ACTION_FIELDS = {"promise": ("promisedEvidenceId",)}
 ERROR_MESSAGES = {
     "INVALID_REQUEST": "요청 내용을 확인해 주세요.",
     "SESSION_MISMATCH": "조사 세션이 바뀌었습니다. 현재 기록을 다시 불러오세요.",
@@ -295,10 +297,11 @@ def normalize_action(action: Any) -> dict[str, Any] | None:
     if action["type"] == "submit_deduction":
         return _normalize_deduction(action)
     fields = ACTION_FIELDS.get(action["type"])
-    if fields is None or set(action) != {"type", *fields}:
+    optional = OPTIONAL_ACTION_FIELDS.get(action["type"], ())
+    if fields is None or not {"type", *fields} <= set(action) <= {"type", *fields, *optional}:
         return None
     normalized = {"type": action["type"]}
-    for field in fields:
+    for field in (*fields, *(name for name in optional if name in action)):
         value = action[field]
         if field == "text":
             if not isinstance(value, str) or len(value) > MAX_TEXT_LENGTH or not value.strip():
@@ -1486,6 +1489,13 @@ class GameSession:
             # 제한 공유 자료(E14)는 공유한 범위 밖 주민에게 제시하지 않는다(#16 A 답변, 사건 설계).
             # 제시하면 응답기 문맥(`presentedEvidence`)으로 본문이 다른 주민에게 넘어가므로 그 전에 거절한다.
             return _rejected("UNAVAILABLE", RESTRICTED_EVIDENCE_MESSAGE)
+        promised = action.get("promisedEvidenceId")
+        if promised is not None:
+            # 약속한 증거는 지금 제시할 수 있는 증거여야 이행 여부를 확인할 수 있다(#17).
+            if promised not in evidence:
+                return _rejected("EVIDENCE_NOT_ACQUIRED")
+            if not self._may_present(promised, npc.id):
+                return _rejected("UNAVAILABLE", RESTRICTED_EVIDENCE_MESSAGE)
         if self.npc_location(npc.id) != self.location_id:
             return _rejected("NOT_HERE")
         if action["type"] == "end_interview":
@@ -1554,6 +1564,11 @@ class GameSession:
         label = " · 증거 제시" if action["type"] == "present_evidence" else " · 면담 기록"
         # 답변 본문은 서버 이벤트에 넣지 않는다. 공식 진술만 statement_published 이벤트에 담는다.
         # 질문 본문·제시한 증거 ID는 면담 상대만 본다. 같은 장소의 다른 NPC에게는 넘기지 않는다.
+        fulfilled = (
+            self._open_promise(npc.id, action["evidenceId"])
+            if action["type"] == "present_evidence"
+            else None
+        )
         event = self._log(
             "statement",
             npc.id,
@@ -1562,6 +1577,7 @@ class GameSession:
             action,
             summary=INTERVIEW_SUMMARIES[action["type"]].format(**_particles(npc.name)),
             visibility={"kind": "npc", "npcIds": [npc.id]},
+            fulfilled_promise=fulfilled,
         )
         self._state["interviews"].setdefault(npc.id, []).append(
             {
@@ -1599,6 +1615,29 @@ class GameSession:
             "statementId": record["statementId"],
         }
 
+    def _open_promise(self, npc_id: str, evidence_id: str) -> str | None:
+        """이 증거 제시가 이행하는 약속 이벤트 ID(#17). 없으면 None.
+
+        같은 주민에게 같은 증거를 보여 주겠다고 한 승인된 약속(`promisedEvidenceId`) 가운데 아직 이행되지
+        않은 가장 이른 약속이다. 약속 하나는 한 번만 이행된다. 자유 문장으로 이행을 추정하지 않는다.
+        """
+        promises = []
+        fulfilled = set()
+        for event in self._state["serverEvents"]:
+            if event["type"] != "player_action_applied":
+                continue
+            payload = event["payload"]
+            action = payload["action"]
+            if (
+                action["type"] == "promise"
+                and action.get("npcId") == npc_id
+                and action.get("promisedEvidenceId") == evidence_id
+            ):
+                promises.append(event["eventId"])
+            if "fulfilledPromiseEventId" in payload:
+                fulfilled.add(payload["fulfilledPromiseEventId"])
+        return next((event_id for event_id in promises if event_id not in fulfilled), None)
+
     # ---------- 내부 기록 ----------
 
     def _advance(self, cost_key: str) -> None:
@@ -1614,15 +1653,20 @@ class GameSession:
         *,
         summary: str | None = None,
         visibility: Mapping[str, Any] | None = None,
+        fulfilled_promise: str | None = None,
     ) -> dict[str, Any]:
         """공개 요약을 남기고 상태 버전을 올린다. 조사관 행동이면 같은 ID의 서버 이벤트도 남긴다.
 
         공개 요약(`text`)은 조사관 화면용이고, 서버 이벤트의 `summary`는 `visibility`의 주체가 보는 문장이다.
         """
         if action is not None:
+            payload: dict[str, Any] = {"action": dict(action)}
+            if fulfilled_promise is not None:
+                # 이 제시가 이행한 원 약속 이벤트(#17). 면담 상대만 보는 이벤트라 범위가 같다.
+                payload["fulfilledPromiseEventId"] = fulfilled_promise
             applied = self._emit(
                 "player_action_applied",
-                {"action": dict(action)},
+                payload,
                 request_id,
                 visibility=visibility or {"kind": "investigator"},
                 summary=summary or text,
