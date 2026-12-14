@@ -65,7 +65,7 @@ A 의견과 위 B 기록이 같은 방향이어서 다음과 같이 정리한다
 1. `case-01-npc.json`의 `approvedEvent`는 A의 `SharedInformationEvent` 픽스처로 유지한다. 서버 이벤트 전체 봉투의 기준은 A `host-protocol.json`과 B `npc-share.json`이다.
 2. `pending`·`not_applied`는 계약에 남기고 A 클라이언트가 처리한다. B 서버는 `found`·`unconfirmed`만 낸다(서버·계약 차이 2-3).
 3. `presentedEvidence`의 E04 본문은 형식 예시로만 쓴다. 실제 값은 B 사건 데이터와 게임 예시를 따른다.
-4. NPC `get_accessible_evidence`의 승인 뒤 범위는 #80 범위 밖으로 두고, 기존 서버·계약 차이 2-4와 #14·#16에서 다룬다. #80은 서버가 승인·공급한 발췌의 교차 호환까지 확인했다.
+4. NPC `get_accessible_evidence`의 승인 뒤 범위는 #80 범위 밖으로 두고, 기존 서버·계약 차이 2-4와 #14·#16에서 다룬다. #80은 서버가 승인·공급한 발췌의 교차 호환까지 확인했다. 12/14 [#14 A 답변](https://github.com/Agent-Project-2/agent-proj/issues/14#issuecomment-7678453482) 1번 안(제시받은 자료와 자기 보유 자료, E09는 발췌별 권한)을 서버 규칙으로 반영했다. 계약 형식은 같고, 게임 예시 `game-tools.json`의 NPC 조회 예시만 새 규칙의 거절 사례로 바꿨다.
 
 ## 남은 공동 항목
 

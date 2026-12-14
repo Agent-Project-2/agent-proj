@@ -1,4 +1,4 @@
-"""#14 공동 검증(TodoList 3-24~3-26)의 B 측 확인: 실제 MCP 호출 전후 상태·거부·중복.
+"""#14 공동 검증(TodoList 3-24~3-26)의 B 측 확인: 실제 MCP 호출 전후 상태·거부·중복·NPC 증거 조회 범위.
 
 A의 제품 조립(`agent.app.play.product_app`)을 그대로 띄우고 공식 MCP SDK로 게임 서버를 호출한다.
 CASE 01 원본과 실제 SQLite를 쓰며, 모델은 판단을 모두 보류하는 고정 함수로 둔다(외부 호출 0회).
@@ -345,6 +345,41 @@ async def scenario(root: Path) -> None:
                 outcome = await unchanged(label, coro)
                 assert error_code(outcome) == code, (label, outcome)
                 passed(f"{label}: {code}, 상태·사건 원본 불변")
+
+            # ---- #14 1번 안: NPC 증거 조회는 제시받은 자료와 자기 보유 자료만 ----
+            def evidence_ids(outcome):
+                return [row["id"] for row in outcome["value"]["evidence"]]
+
+            own = await unchanged("해원 증거 목록", call("get_accessible_evidence", "haewon"))
+            assert evidence_ids(own) == ["E08", "E15"], own
+            seonwoo_e09 = await call("get_accessible_evidence", "seonwoo", evidenceId="E09")
+            assert (
+                seonwoo_e09["value"]["evidence"][0]["detail"]
+                == game().case.evidence["E09"]["detail"]
+            )
+            assert "E01" in snapshot()["evidence"]
+            hidden = await unchanged(
+                "조사관만 확보한 E01을 주민이 조회",
+                call("get_accessible_evidence", "taeseok", evidenceId="E01"),
+            )
+            assert error_code(hidden) == "EVIDENCE_NOT_ACQUIRED", hidden
+            spot = game().npc_location("taeseok")
+            if game().location_id != spot:
+                moved = await act("b-ev-travel", {"type": "travel", "locationId": spot})
+                assert moved["status"] == "accepted", moved
+            shown = await act(
+                "b-ev-present",
+                {"type": "present_evidence", "npcId": "taeseok", "evidenceId": "E01"},
+            )
+            assert shown["status"] == "accepted", shown
+            await quiet()
+            assert "E01" in evidence_ids(await call("get_accessible_evidence", "taeseok"))
+            other = await call("get_accessible_evidence", "haewon", evidenceId="E01")
+            assert error_code(other) == "EVIDENCE_NOT_ACQUIRED", other
+            passed(
+                "NPC 증거 조회(#14 1번 안): 해원은 자기 자료 E08·E15만, 선우는 E09 두 발췌, 조사관만 가진"
+                " E01은 숨김. 태석에게 제시한 뒤 태석만 E01을 보고 해원은 EVIDENCE_NOT_ACQUIRED, 조회는 상태 불변"
+            )
 
             try:
                 await sdk.call_tool("set_case_truth", {"sessionId": session})

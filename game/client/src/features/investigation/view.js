@@ -263,9 +263,14 @@ export function interview(state, ui, records = null, notes = "", noteRefs = []) 
   const field = evidenceMode
     ? `<label for="evidence-select">확보한 증거</label><select id="evidence-select" name="evidence" required>${state.evidence.map((e) => `<option value="${esc(e.id)}" ${e.id === ui.selectedEvidenceId ? "selected" : ""}>${esc(e.id)} · ${esc(e.title)}</option>`).join("")}</select>${shown ? `<p class="evidence-hint" id="evidence-hint">출처 · ${esc(shown.source)} · 사건 시각 · ${esc(shown.eventTime)}</p>` : ""}`
     : `<label for="speech-input">${esc(motives[ui.intent])} 내용</label><input id="speech-input" name="text" maxlength="240" required autocomplete="off" value="${esc(ui.draft)}">`;
+  // 약속(#17): 이 주민에게 보여 주겠다고 약속할 증거를 고를 수 있다. 고르지 않으면 이행을 확인하지 않는다.
+  const promise =
+    ui.intent === "promise"
+      ? `<div class="promise-pick"><label for="promised-select">보여 주기로 약속할 증거 (선택)</label><select id="promised-select" name="promised"><option value="">고르지 않음</option>${state.evidence.map((e) => `<option value="${esc(e.id)}" ${e.id === ui.promisedEvidenceId ? "selected" : ""}>${esc(e.id)} · ${esc(e.title)}</option>`).join("")}</select><p class="evidence-hint">고른 증거를 나중에 이 주민에게 제시하면 약속을 지킨 것으로 기록됩니다.</p></div>`
+      : "";
   return `${dialogHead("주민 면담", current(state).name)}
     <div class="interview-profile">${person(npc, "large")}<div><small>${esc(npc.occupation)}</small><h3>${esc(npc.name)}</h3><p>${esc(npc.attitude)}</p></div></div>
     <section id="transcript" tabindex="0" aria-label="이전 대화">${turns.map((t) => interviewRecord(state, npc, t, records, true, noteRefs)).join("") || '<p class="empty">이 주민과의 첫 면담입니다.</p>'}</section>${notes}
-    <form id="interview-form"><div class="tabs">${tabs}</div><div class="compose">${field}<button class="gold" type="submit">${evidenceMode ? "제시" : "전송"}</button></div></form>
+    <form id="interview-form"><div class="tabs">${tabs}</div><div class="compose">${field}<button class="gold" type="submit">${evidenceMode ? "제시" : "전송"}</button>${promise}</div></form>
     <footer class="dialog-actions">${button("end", "면담 종료")}</footer>`;
 }

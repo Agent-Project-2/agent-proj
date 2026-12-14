@@ -49,6 +49,7 @@ const ui = {
   tab: "evidence",
   selected: null,
   selectedEvidenceId: null,
+  promisedEvidenceId: "",
   npcId: null,
   intent: "question",
   draft: "",
@@ -513,6 +514,7 @@ const handlers = {
         npcId: id,
         modal: "interview",
         selectedEvidenceId: null,
+        promisedEvidenceId: "",
         intent: "question",
         draft: "",
       });
@@ -565,6 +567,7 @@ sheet.addEventListener("cancel", (event) => {
 });
 sheet.addEventListener("input", (event) => {
   if (event.target.name === "text") ui.draft = event.target.value;
+  if (event.target.name === "promised") ui.promisedEvidenceId = event.target.value;
   if (event.target.name === "evidence") {
     ui.selectedEvidenceId = event.target.value;
     const e = state.evidence.find((item) => item.id === event.target.value);
@@ -639,8 +642,12 @@ sheet.addEventListener("submit", (event) => {
     return;
   }
   const data = isEvidence ? { evidenceId: form.get("evidence") } : { text: ui.draft.trim() };
+  // 약속에 증거를 고르면 그 증거를 이 주민에게 제시했을 때 서버가 약속 이행으로 기록한다(#17).
+  const promised = ui.intent === "promise" ? form.get("promised") : "";
+  if (promised) data.promisedEvidenceId = promised;
   send({ type: ui.intent, npcId: ui.npcId, ...data }, (r) => {
     ui.draft = "";
+    ui.promisedEvidenceId = "";
     ui.modal = "interview";
     if (r.evidenceId) showItem(r.evidenceId, "자발적으로 제공된 자료");
   });

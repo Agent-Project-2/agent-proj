@@ -9,7 +9,7 @@
           "type": "object",
           "properties": {
             "type": {
-              "enum": ["question", "persuade", "promise"]
+              "enum": ["question", "persuade"]
             },
             "npcId": {
               "type": "string",
@@ -20,6 +20,30 @@
               "minLength": 1,
               "maxLength": 240,
               "pattern": "\\S"
+            }
+          },
+          "required": ["type", "npcId", "text"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "promise"
+            },
+            "npcId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240,
+              "pattern": "\\S"
+            },
+            "promisedEvidenceId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
             }
           },
           "required": ["type", "npcId", "text"],
@@ -178,7 +202,7 @@
           "type": "object",
           "properties": {
             "type": {
-              "enum": ["question", "persuade", "promise"]
+              "enum": ["question", "persuade"]
             },
             "npcId": {
               "type": "string",
@@ -189,6 +213,30 @@
               "minLength": 1,
               "maxLength": 240,
               "pattern": "\\S"
+            }
+          },
+          "required": ["type", "npcId", "text"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "promise"
+            },
+            "npcId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240,
+              "pattern": "\\S"
+            },
+            "promisedEvidenceId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$"
             }
           },
           "required": ["type", "npcId", "text"],
@@ -789,6 +837,10 @@
                   "properties": {
                     "action": {
                       "$ref": "#/$defs/PlayerAction"
+                    },
+                    "fulfilledPromiseEventId": {
+                      "type": "string",
+                      "pattern": "^ev-[0-9a-f]{12}$"
                     }
                   },
                   "required": ["action"],

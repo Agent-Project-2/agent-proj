@@ -842,6 +842,15 @@ dialog::backdrop {
   font-size: 0.82rem;
   font-weight: bold;
 }
+.promise-pick {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 0.35rem;
+}
+.promise-pick label {
+  font-size: 0.82rem;
+  font-weight: bold;
+}
 .compose input,
 .compose select {
   min-width: 0;
