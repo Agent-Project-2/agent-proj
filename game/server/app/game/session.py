@@ -488,6 +488,68 @@ class GameSession:
             for item in self._state["evidence"].values()
         ]
 
+    def presented_evidence_ids(self, npc_id: str) -> set[str]:
+        """조사관이 이 NPC에게 제시한 증거 ID. 제시 이벤트는 면담 상대 NPC에게만 보인다."""
+        presented = set()
+        for event in self._state["serverEvents"]:
+            action = event.get("payload", {}).get("action", {})
+            if (
+                event["type"] == "player_action_applied"
+                and action.get("type") == "present_evidence"
+                and action.get("npcId") == npc_id
+                and self._can_view(event, npc_id)
+            ):
+                presented.add(action["evidenceId"])
+        return presented
+
+    def npc_evidence_views(self, npc_id: str) -> list[dict[str, str]]:
+        """NPC가 조회할 수 있는 증거의 계약 EvidenceView(#14 A 답변 1번 안, 서버·계약 차이 2-4).
+
+        - 조사관이 이 NPC에게 제시한 증거와, 사건 데이터에서 이 NPC가 `voluntaryHolders`인 자기 자료다.
+        - 다른 NPC에게 제시된 자료, 조사관만 확보한 자료, 다른 NPC에게 전달받은 발췌는 넣지 않는다.
+          전달받은 정보는 A의 NPC 기억이 관리한다.
+        - 발췌가 있는 증거(E09)는 발췌별 공개 권한(`shareFragments`)을 따른다. 그 NPC가 처음부터 아는
+          발췌(`knownBy`)와, 제시받았고 제시로 열리며(`openedByPresentation`) 조사관이 확보한 발췌만
+          본문에 담는다. 볼 수 있는 발췌가 없으면 그 증거는 빠진다.
+        - 사건 데이터 순서로 돌려준다. 상태를 바꾸지 않는다.
+        """
+        if self.case.resident(npc_id) is None:
+            return []
+        presented = self.presented_evidence_ids(npc_id)
+        views = []
+        for evidence_id, source in self.case.evidence.items():
+            own = npc_id in source.get("voluntaryHolders", ())
+            shown = evidence_id in presented
+            if not (own or shown):
+                continue
+            detail = source["detail"]
+            if "fragments" in source:
+                held = set(self._state["evidenceFragments"].get(evidence_id, ()))
+                rules = source.get("shareFragments", {})
+                visible = [
+                    fragment_id
+                    for fragment_id in source["fragments"]
+                    if npc_id in rules.get(fragment_id, {}).get("knownBy", ())
+                    or (
+                        shown
+                        and rules.get(fragment_id, {}).get("openedByPresentation", False)
+                        and fragment_id in held
+                    )
+                ]
+                if not visible:
+                    continue
+                detail = " ".join(source["fragments"][fid] for fid in visible)
+            views.append(
+                {
+                    "id": evidence_id,
+                    "title": source["title"],
+                    "source": source["source"],
+                    "eventTime": source["eventTime"],
+                    "detail": detail,
+                }
+            )
+        return views
+
     @property
     def verdict(self) -> dict[str, Any] | None:
         return copy.deepcopy(self._state["verdict"])
