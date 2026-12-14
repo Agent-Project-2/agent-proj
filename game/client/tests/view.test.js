@@ -100,6 +100,22 @@ test("수첩은 증거·면담·활동 기록 탭을 낸다", () => {
   assert.match(notebook(state, "statements"), /아직 면담 기록이 없습니다/);
 });
 
+test("면담 창은 약속 의도에서 약속할 증거를 고를 수 있다(#17)", () => {
+  const state = fresh();
+  const npc = state.residents.find((n) => n.locationId === state.locationId) ?? state.residents[0];
+  state.locationId = npc.locationId;
+  assert.doesNotMatch(interview(state, ui({ npcId: npc.id })), /id="promised-select"/);
+  const first = state.evidence[0];
+  const html = interview(
+    state,
+    ui({ npcId: npc.id, intent: "promise", promisedEvidenceId: first.id }),
+  );
+  assert.match(html, /id="speech-input"/);
+  assert.match(html, /id="promised-select"/);
+  assert.match(html, /<option value="">고르지 않음<\/option>/);
+  assert.ok(html.includes(`value="${first.id}" selected`));
+});
+
 test("면담 창은 증거 제시 의도에서 확보 증거 목록을 보인다", () => {
   const state = fresh();
   const npc = state.residents.find((n) => n.locationId === state.locationId) ?? state.residents[0];
