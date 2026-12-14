@@ -49,6 +49,28 @@ B(윤청우) 작성. 새 체크아웃에서 A가 작성한 실행 절차를 그�
 | 5-6 · §10-6    | 실제 MCP(공식 SDK)로 조회·NPC 행동 요청과 호출 전후 상태 변화를 확인했다. Skills 로딩·적용 로그는 A 범위                                                                                                                          | `check_mcp_joint_b.py`, [#14 B 확인 기록](mcp-joint-verification-b.md)                                   | A의 Skills 로딩·적용 실행 로그와 함께 시연                                                                       |
 | 5-7 · §10-7    | 면담 응답기 장애·시간 초과 시 `RESPONSE_UNAVAILABLE`(`not_sent`)로 상태를 바꾸지 않고 조사를 이어 갈 수 있다. 엔딩 반응 실패는 사건 데이터의 기본 대사로 끝난다. A의 README 절차를 새 체크아웃에서 따라 재현했다(위 1절)          | `test_contract_gaps.py`, `test_ending.py`, `test_mcp_interview.py`, 위 1절                               | A가 B의 절차를 재현(4-6 A 몫), 실제 LLM 한도·오류 실측(4-7)                                                      |
 
+## 4. 최신 main 재실행 (12/14, `2b3398e`)
+
+A의 #160·#165·#166·#167 병합 뒤 main `2b3398e`에서 위 검사를 다시 실행했다. 환경과 모델 키 처리는 위 "기준과 환경"과 같다(Node.js 22.23). 외부 모델 호출은 0회다.
+
+| 검사                                                                                                     | 결과                                                                                                 |
+| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 게임 서버 `pytest`, 화면 `npm --prefix game/client test`, 에이전트 `pytest agent/tests`                  | 489건·52건·517건 통과                                                                                |
+| `check_npc_product.py`, `check_npc_runtime_game.py`, `check_npc_restart.py`, `check_npc_tools_bridge.py` | 모두 통과                                                                                            |
+| `check_mcp_joint_b.py`                                                                                   | 18건 통과                                                                                            |
+| 브라우저 검사 `node scripts/check-play-flow-b.mjs`                                                       | 14건 통과(신뢰·압박 경로 True 엔딩, 기본 엔딩 3종, 비허용 요청 4건 거절, 새로고침 복원, 콘솔 오류 0) |
+| 저장소 공통 검사                                                                                         | `npm --prefix scripts run check`, `ruff check`, `ruff format --check` 통과                           |
+
+### 실제 AI 시연 준비 (TodoList 4-7·5-7의 B 측 확인)
+
+실제 Gemini 시연은 [#16 제품 실행](npc-product-runtime.md#gemini-검증-준비)의 `--live-gemini` 명령을 쓴다. 키 없이 할 수 있는 B 측 확인만 했다.
+
+- `GEMINI_API_KEY` 없이 `--live-gemini`로 실행하면 서버가 뜨지 않고 `GEMINI_API_KEY is required with --live-gemini`를 출력한다. 시연 전에 키를 빠뜨려도 조용히 고정 응답으로 바뀌지 않는다.
+- 유효하지 않은 키로 실행한 제품 서버에서 광장의 태석에게 질문하면 0.4초 안에 `지금은 답하기 어렵습니다. 확보한 자료는 수첩에서 다시 확인할 수 있습니다.`(`displayKind: notice`)가 표시되고 상태 버전은 바뀌지 않는다. 발표 중 공급자 오류가 나도 조사를 이어 갈 수 있다.
+- 실행 시 Google 공급자 클라이언트의 기본 5초 시간 제한 경고가 출력된다. 면담 제한도 5초라 시연에는 지장이 없다.
+
+시연 당일에는 발표 PC에서 무료 등급·잔여 한도를 확인한 뒤 키를 환경변수로만 넣는다. 실제 모델의 응답 품질·호출 수·지연은 A 항목(4-7)이다.
+
 ## 하지 않은 것
 
 - **실제 외부 LLM 실행**: 키와 무료 한도 확인 승인(README §5.3)이 필요해 실행하지 않았다. 실제 모델의 응답 품질·협력 확률·호출 수·지연·비용은 #16·#19 A 항목(4-7)이다.
