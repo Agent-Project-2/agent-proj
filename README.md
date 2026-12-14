@@ -605,6 +605,34 @@ FastAPI 서버가 브라우저 쿠키로 세션을 이어 주고, 세션 상태�
 
 ## 9. 프로젝트 디렉터리 구조
 
+```text
+agent-proj/
+├── agent/                  # AI 에이전트 (A)
+│   ├── app/
+│   │   ├── npc/            # NPC 상태 및 판단
+│   │   ├── mcp/            # MCP 도구 및 클라이언트
+│   │   └── skills/         # Agent Skills
+│   ├── runtime_validation/ # 기술 검증
+│   └── tests/              # 에이전트 테스트
+│
+├── game/                   # 게임 시스템 (B)
+│   ├── server/             # 게임 서버
+│   ├── client/             # 게임 화면
+│   └── art/                # 게임 아트
+│
+├── shared/                 # 공통 연동 (A·B)
+│   └── contracts/          # 데이터 및 통신 규격
+│
+├── scripts/                # 개발 및 검증 도구
+├── docs/                   # 설계·개발·협업 문서
+├── .github/                # CI 및 협업 설정
+├── PRD.md                  # 프로젝트 요구사항
+├── TodoList.md             # 작업 관리
+└── README.md
+```
+
+AI 에이전트와 게임 시스템은 독립적으로 구성하고, 공통 계약을 통해 연동한다.
+
 ---
 
 ## 10. 생성형 AI 활용 과정
@@ -729,6 +757,8 @@ FastAPI 서버가 브라우저 쿠키로 세션을 이어 주고, 세션 상태�
 
 ### 14.4. 상세 기여 기록
 
+팀원별 세부 수행 내용과 관련 이슈·PR, 공동 작업의 실제 수행 범위 및 의사결정 근거는 [상세 기여 기록](docs/contributions.md)에 정리하였다.
+
 ---
 
 ## 15. 프로젝트 성과, 한계 및 회고
@@ -751,10 +781,40 @@ FastAPI 서버가 브라우저 쿠키로 세션을 이어 주고, 세션 상태�
 
 ### 16.1. 프로젝트 문서
 
-| 분류 | 문서 | 설명 |
-| ---- | ---- | ---- |
-|      |      |      |
+| 분류              | 문서                                                                                                                                             | 설명                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| 프로젝트 관리     | [PRD](PRD.md) · [TodoList](TodoList.md)                                                                                                          | 프로젝트 요구사항, 작업 분담 및 진행 관리 |
+| 게임 설계         | [게임 설계 문서](docs/game-design/README.md)                                                                                                     | 사건, NPC, 게임 진행 및 수사 시스템 설계  |
+| 기술 설계         | [기술 요구사항](docs/technical-requirements.md) · [공통 계약](shared/contracts/)                                                                 | 기술적 요구사항 및 시스템 간 연동 규격    |
+| 개발 환경         | [개발 가이드](docs/development-guide.md)                                                                                                         | 개발 환경, 코드 및 협업 규칙              |
+| AI 구현 및 검증   | [AI 런타임 검증](agent/runtime_validation/README.md) · [Agent Skills](agent/app/skills/README.md) · [NPC 제품 연동](docs/npc-product-runtime.md) | AI 기술 검증, 판단 지침 및 실제 게임 연동 |
+| 게임 구현 및 검증 | [게임 구현·시연 근거](docs/game-implementation-b.md) · [플레이 검증](docs/play-flow-verification-b.md)                                           | 게임 시스템 구현 및 수사 경로 검증        |
+| 협업 및 의사결정  | [회의록](docs/meetings/) · [ADR](docs/decisions/)                                                                                                | 협의 내용, 기술적 의사결정 및 선택 근거   |
+| 개인별 기여       | [상세 기여 기록](docs/contributions.md)                                                                                                          | 팀원별 수행 내용 및 증빙 자료             |
 
 ### 16.2. 참고자료
+
+**기술 공식 문서**
+
+- [Google Gemini API](https://aistudio.google.com/docs)
+- [Groq Documentation](https://console.groq.com/docs/overview)
+- [Pydantic AI](https://pydantic.dev/docs/ai/overview/)
+- [Pydantic AI Harness — Skills](https://pydantic.dev/docs/ai/harness/skills/)
+- [Model Context Protocol](https://modelcontextprotocol.io/)
+- [Agent Skills Specification](https://agentskills.io/specification)
+- [FastAPI](https://fastapi.tiangolo.com/)
+- [SQLite](https://www.sqlite.org/docs.html)
+
+**관련 연구**
+
+- Park, J. S. et al. (2023). [Generative Agents: Interactive Simulacra of Human Behavior](https://arxiv.org/abs/2304.03442)
+
+**유사 게임 및 프로젝트**
+
+- [Shadows of Doubt](https://store.steampowered.com/app/986130/)
+- [Wanderfolk](https://wanderfolk.ai/)
+- [The Guest](https://github.com/PeppeLe21/The-Guest)
+- [Isla Verde](https://www.adambutterworth.com/projects/isla-verde)
+- [Detective Agentic Mysteries](https://github.com/suuus/detective-agentic-mysteries)
 
 ### 16.3. 외부 에셋 및 라이선스
