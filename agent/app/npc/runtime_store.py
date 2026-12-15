@@ -1,11 +1,14 @@
 """Private durable state for one agent host."""
 
 import json
+import logging
 import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
 
 from .contracts import ContractError, Record
+
+logger = logging.getLogger(__name__)
 
 
 class RuntimeStore:
@@ -18,6 +21,17 @@ class RuntimeStore:
                 """CREATE TABLE IF NOT EXISTS npc_checkpoint (
                     session TEXT PRIMARY KEY, payload TEXT NOT NULL, requests INTEGER DEFAULT 0
                 )"""
+            )
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS model_budget (
+                    id INTEGER PRIMARY KEY CHECK (id = 1), requests INTEGER NOT NULL
+                )"""
+            )
+            db.execute(
+                # Seed an existing database once from its recorded session attempts.
+                """INSERT INTO model_budget (id, requests)
+                   SELECT 1, (SELECT COALESCE(SUM(requests), 0) FROM npc_checkpoint)
+                   WHERE NOT EXISTS (SELECT 1 FROM model_budget WHERE id = 1)"""
             )
             db.execute(
                 """CREATE TABLE IF NOT EXISTS pending_write (
@@ -58,13 +72,39 @@ class RuntimeStore:
             if result.rowcount != 1:
                 raise ContractError("STALE_STATE", "NPC checkpoint changed during consumption")
 
-    def reserve_model_request(self, session: str, limit: int) -> bool:
+    def model_requests_used(self) -> int:
         with self._transaction() as db:
+            return db.execute("SELECT requests FROM model_budget WHERE id = 1").fetchone()[0]
+
+    def reserve_model_request(
+        self, session: str, session_limit: int, server_limit: int | None = None
+    ) -> str | None:
+        """Return the budget denial reason, or commit one attempt to both counters."""
+        with self._transaction() as db:
+            db.execute("BEGIN IMMEDIATE")
+            used = db.execute("SELECT requests FROM model_budget WHERE id = 1").fetchone()[0]
+            if server_limit is not None and used >= server_limit:
+                logger.info(
+                    "npc.model_budget reason=server_budget used=%d limit=%d remaining=0",
+                    used,
+                    server_limit,
+                )
+                return "server_budget"
             result = db.execute(
                 "UPDATE npc_checkpoint SET requests = requests + 1 WHERE session = ? AND requests < ?",
-                (session, limit),
+                (session, session_limit),
             )
-            return result.rowcount == 1
+            if result.rowcount != 1:
+                return "session_budget"
+            db.execute("UPDATE model_budget SET requests = requests + 1 WHERE id = 1")
+        if server_limit is not None:
+            logger.info(
+                "npc.model_budget used=%d limit=%d remaining=%d",
+                used + 1,
+                server_limit,
+                server_limit - used - 1,
+            )
+        return None
 
     def reserve_write(
         self,
