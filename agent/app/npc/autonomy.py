@@ -32,11 +32,16 @@ class Limits:
     npcs_per_event: int = 2
     skill_requests: int = REQUEST_LIMIT
     skill_timeout: float = 5
+    server_requests: int | None = None
 
     def __post_init__(self):
         for value in (self.session_requests, self.npcs_per_event, self.skill_requests):
             if type(value) is not int or value < 0:
                 raise ValueError("NPC runtime limits must be non-negative integers")
+        if self.server_requests is not None and (
+            type(self.server_requests) is not int or self.server_requests < 0
+        ):
+            raise ValueError("Server model request limit must be a non-negative integer")
         if self.skill_requests > REQUEST_LIMIT or not 0 < self.skill_timeout <= 5:
             raise ValueError("Skill settings must fit the two-request, five-second limits")
 
@@ -288,6 +293,13 @@ class NpcRuntime:
     def _skills(
         self, session: str, current: Callable[[], bool], *, remaining: float | None = None
     ) -> GameSkills:
+        def reserve_request() -> str | None:
+            if not current():
+                return "session_budget"
+            return self._store.reserve_model_request(
+                session, self._limits.session_requests, self._limits.server_requests
+            )
+
         return GameSkills(
             self._model,
             contracts=self._contracts,
@@ -295,10 +307,7 @@ class NpcRuntime:
             timeout_seconds=min(self._limits.skill_timeout, remaining)
             if remaining is not None
             else self._limits.skill_timeout,
-            reserve_request=lambda: (
-                current()
-                and self._store.reserve_model_request(session, self._limits.session_requests)
-            ),
+            reserve_request=reserve_request,
         )
 
     async def respond_interview(
