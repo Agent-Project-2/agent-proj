@@ -102,6 +102,16 @@ def project(game, principal, event, world):
 
 
 def effects(event):
+    if event["type"] == "player_action_applied":
+        payload = event["payload"]
+        action = payload["action"]
+        promise_id = payload.get("fulfilledPromiseEventId")
+        if action["type"] == "present_evidence" and promise_id is not None:
+            return [], (
+                VerifiedRelationshipSignal(
+                    action["npcId"], "investigator", RelationshipSignalKind.PROMISE_KEPT, promise_id
+                ),
+            )
     if event["type"] != "information_shared":
         return [], ()
     payload = event["payload"]
