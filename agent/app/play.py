@@ -19,6 +19,7 @@ from app.mcp.server import Grant
 from mcp import Client
 from pydantic_ai.models.function import FunctionModel
 
+from agent.app.access import AccessPassword
 from agent.app.game_runtime import game_execution, interview_inputs, presented_scope
 from agent.app.npc.autonomy import Limits
 from agent.app.npc.contracts import ContractError, NpcPrincipal, meeting_target
@@ -235,6 +236,9 @@ async def run(args):
     key = os.environ.get("GEMINI_API_KEY") if args.live_gemini else None
     if args.live_gemini and not key:
         raise SystemExit("GEMINI_API_KEY is required with --live-gemini")
+    password = os.environ.get("ACCESS_PASSWORD") if args.require_access_password else None
+    if args.require_access_password and not password:
+        raise SystemExit("ACCESS_PASSWORD is required with --require-access-password")
 
     def offline(*_):
         raise AssertionError("Offline execution must not request a model")
@@ -248,6 +252,8 @@ async def run(args):
             server_requests=args.server_requests,
         )
         async with product_app(args.game_db, args.npc_db, model, limits=limits) as (app, *_):
+            if password:
+                app = AccessPassword(app, password)
             await uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port)).serve()
 
 
@@ -264,6 +270,11 @@ def main():
         help="Maximum model request attempts across sessions in the NPC database (default: unlimited)",
     )
     parser.add_argument("--live-gemini", action="store_true")
+    parser.add_argument(
+        "--require-access-password",
+        action="store_true",
+        help="Require the ACCESS_PASSWORD environment variable as an HTTP Basic shared password",
+    )
     logging.basicConfig(level=logging.INFO)
     asyncio.run(run(parser.parse_args()))
 
