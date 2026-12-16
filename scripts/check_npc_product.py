@@ -17,6 +17,8 @@ from pydantic_ai.messages import ModelResponse, ToolCallPart, UserPromptPart  # 
 from pydantic_ai.models.function import FunctionModel  # noqa: E402
 
 from agent.app.game_runtime import presented_scope  # noqa: E402
+from agent.app.npc.autonomy import Limits  # noqa: E402
+from agent.app.npc.contracts import NpcPrincipal  # noqa: E402
 from agent.app.play import product_app  # noqa: E402
 
 
@@ -491,6 +493,140 @@ async def scenario(root):
     print("product HTTP / SDK / CASE 01 / SQLite integration passed")
 
 
+async def check_promise(root):
+    trust_in_skill = []
+
+    async def model(messages, info):
+        prompt = json.loads(
+            next(
+                part.content
+                for message in messages
+                for part in message.parts
+                if isinstance(part, UserPromptPart)
+            )
+        )
+        social = prompt["task"] == "npc_event_action"
+        if not any(entry.active for entry in info.model_request_parameters.deferred_capabilities):
+            skill = "social-decision" if social else "interview-judgment"
+            return ModelResponse(parts=[ToolCallPart("load_capability", {"id": skill})])
+        if social:
+            if (prompt["player_action"] or {}).get("type") == "present_evidence":
+                trust_in_skill.append(
+                    next(
+                        r["trust"]
+                        for r in prompt["relationships"]
+                        if r["toActorId"] == "investigator"
+                    )
+                )
+            args = {"candidate": None, "grounds": []}
+        else:
+            args = {"purpose": "answer", "grounds": []}
+        return ModelResponse(parts=[ToolCallPart("submit_judgment", args)])
+
+    paths = (root / "promise-game.db", root / "promise-npc.db")
+    async with product_app(*paths, FunctionModel(model), limits=Limits(server_requests=32)) as (
+        app,
+        _,
+        bridge,
+        _,
+    ):
+        async with (
+            app.router.lifespan_context(app),
+            httpx2.AsyncClient(
+                transport=httpx2.ASGITransport(app=app), base_url="http://game.test"
+            ) as http,
+        ):
+            session = (await http.get("/api/session")).json()["sessionId"]
+            principal = NpcPrincipal(session, "haewon")
+
+            async def act(request, action):
+                response = await http.post(
+                    "/api/actions",
+                    json={"sessionId": session, "requestId": request, "action": action},
+                )
+                return response.json()["result"]
+
+            def game():
+                return bridge._reader.load(bridge.case, session)
+
+            for location in ("clinic", "archive"):
+                assert (await act(location, {"type": "travel", "locationId": location}))[
+                    "status"
+                ] == "accepted"
+            assert (await act("call", {"type": "inspect", "objectId": "call"}))[
+                "status"
+            ] == "accepted"
+            assert (await act("cafe", {"type": "travel", "locationId": "cafe"}))[
+                "status"
+            ] == "accepted"
+            speech = {"type": "promise", "npcId": "haewon", "text": "증거를 보여 드리겠습니다."}
+            plain = await act("plain", speech)
+            promised = await act("promise", {**speech, "promisedEvidenceId": "E01"})
+            assert plain["status"] == promised["status"] == "accepted"
+            show = {"type": "present_evidence", "npcId": "haewon"}
+            denied = await act("unacquired", {**show, "evidenceId": "E99"})
+            assert denied["error"]["code"] == "EVIDENCE_NOT_ACQUIRED"
+            wrong = await act("unrelated", {**show, "evidenceId": "E04"})
+            matched = await act("match", {**show, "evidenceId": "E01"})
+            replay = await act("match", {**show, "evidenceId": "E01"})
+            repeated = await act("repeated", {**show, "evidenceId": "E01"})
+            assert wrong["status"] == matched["status"] == repeated["status"] == "accepted"
+            assert replay["replayed"] and replay["eventId"] == matched["eventId"]
+            async with asyncio.timeout(10):
+                while len(trust_in_skill) < 3:
+                    await asyncio.sleep(0.03)
+            assert trust_in_skill == [50, 58, 58]
+            events = {e["eventId"]: e for e in game().event_page("haewon", 0)["events"]}
+            assert (
+                events[matched["eventId"]]["payload"]["fulfilledPromiseEventId"]
+                == promised["eventId"]
+            )
+            for result in (wrong, repeated):
+                assert "fulfilledPromiseEventId" not in events[result["eventId"]]["payload"]
+            checkpoint = bridge._store.load(session)
+            used = bridge._store.model_requests_used()
+            assert 0 < used < 32
+            cookies = dict(http.cookies)
+
+    def unexpected(*_):
+        raise AssertionError("Restoring the checkpoint must not invoke the model")
+
+    async with product_app(
+        *paths, FunctionModel(unexpected), limits=Limits(server_requests=used)
+    ) as (app, _, bridge, _):
+        async with (
+            app.router.lifespan_context(app),
+            httpx2.AsyncClient(
+                transport=httpx2.ASGITransport(app=app),
+                base_url="http://game.test",
+                cookies=cookies,
+            ) as http,
+        ):
+            assert (await http.get("/api/session")).json()["sessionId"] == session
+            saved = bridge._store.load(session)
+            assert saved == checkpoint and bridge._store.model_requests_used() == used
+            state = bridge.runtime._restore(session, saved)
+            assert (
+                state.get_relationship(
+                    principal, session_id=session, npc_id="haewon", target_actor_id="investigator"
+                )["trust"]
+                == 58
+            )
+            response = await http.post(
+                "/api/actions",
+                json={
+                    "sessionId": session,
+                    "requestId": "after-cap",
+                    "action": {"type": "question", "npcId": "haewon", "text": "계속할까요?"},
+                },
+            )
+            assert response.json()["result"]["displayKind"] == "notice"
+            assert bridge._store.load(session) == checkpoint
+            assert bridge._store.model_requests_used() == used
+    print("product promise: approved fulfillment, trust 50 → 58 once, Skill and checkpoint passed")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
         asyncio.run(scenario(Path(directory)))
+        asyncio.run(check_promise(Path(directory)))
