@@ -1,0 +1,23 @@
+# Render Blueprint: 평가·시연용 무료 인스턴스. 자동 배포는 끄고 검증된 버전만 수동 배포한다(#182).
+services:
+  - type: web
+    name: muyeon-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: "off"
+    dockerfilePath: ./Dockerfile
+    # 헬스 체크는 비밀번호 없이 응답하는 경로를 쓴다.
+    healthCheckPath: /healthz
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SESSION_REQUESTS
+        value: "40"
+      # 공통 비밀번호. 평가자·교수님에게만 별도로 전달하고 저장소에는 적지 않는다.
+      - key: ACCESS_PASSWORD
+        sync: false
+      # 서버 전체 모델 호출 상한(필수). 수치는 #182에서 정한 뒤 Render 대시보드에서 입력한다.
+      - key: SERVER_REQUESTS
+        sync: false
