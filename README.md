@@ -694,6 +694,52 @@ NPC의 정보 전달로 다른 NPC의 기억과 관계가 갱신되면, 해당 �
 
 ### 8.6. MCP
 
+Model Context Protocol(MCP)을 활용하여 AI 에이전트와 게임 시스템 간의 정보 조회 및 행동 요청을 표준화하였다. 공식 MCP SDK를 기반으로 클라이언트와 서버를 구성하며, 인증된 주체에 따라 사용할 수 있는 도구와 정보의 범위를 제한한다.
+
+**주요 MCP 도구**
+
+| 구분   | 도구                        | 역할                  |
+| ------ | --------------------------- | --------------------- |
+| 공통   | `get_world_state`           | 게임 상태 조회        |
+| 공통   | `get_accessible_evidence`   | 접근 가능한 증거 조회 |
+| 공통   | `get_action_result`         | 행동 요청 결과 조회   |
+| 조사관 | `get_investigation_records` | 수사 기록 조회        |
+| 조사관 | `add_investigation_record`  | 수사 기록 추가        |
+| 조사관 | `present_evidence`          | NPC에게 증거 제시     |
+| NPC    | `get_npc_memory`            | NPC 기억 조회         |
+| NPC    | `get_relationship`          | 인간관계 조회         |
+| NPC    | `send_message`              | NPC 간 정보 전달      |
+| NPC    | `request_npc_action`        | 자율 행동 요청        |
+
+**MCP 연동 구조**
+
+```mermaid
+flowchart LR
+    A["AI 에이전트"] <--> B["MCP 클라이언트"]
+    B <--> C["MCP 서버"]
+    C <--> D["게임 시스템"]
+    C <--> E["NPC 상태 조회"]
+    D -->|"승인 이벤트"| A
+```
+
+**정보 전달 및 상태 반영**
+
+NPC가 다른 NPC에게 정보를 전달하면 게임 서버는 전달 권한, 위치, 정보의 공개 범위 등을 검증한다. 승인된 전달 이벤트는 수신 NPC의 기억과 관계에 반영되며, 이후의 판단에 활용된다.
+
+**권한 및 일관성 관리**
+
+| 관리 항목 | 구현 방식                                  |
+| --------- | ------------------------------------------ |
+| 주체 인증 | 세션 및 주체별 접근 권한 부여              |
+| 도구 접근 | 조사관과 NPC의 사용 가능 도구 구분         |
+| 정보 보호 | 기억·관계·증거의 열람 범위 검증            |
+| 행동 실행 | 서버 검증을 통과한 요청만 반영             |
+| 중복 방지 | 요청 ID 및 승인 이벤트 기반 중복 처리 방지 |
+
+MCP를 통해 AI의 판단과 게임 시스템의 실행을 연결하면서도, 사건의 객관적 사실과 상태 변경에 대한 통제권은 게임 서버에 유지한다.
+
+**관련 자료:** [MCP 클라이언트](agent/app/mcp/game_client.py) · [NPC 제품 연동](docs/npc-product-runtime.md) · [게임 MCP 서버 및 구현](docs/game-implementation-b.md) · [MCP 통합 검증](docs/mcp-joint-verification-b.md)
+
 ### 8.7. Agent Skills
 
 판단 지침을 하나의 프롬프트에 모두 포함하지 않고, 상황에 필요한 Skill을 선택적으로 로딩하는 구조를 적용하였다.
