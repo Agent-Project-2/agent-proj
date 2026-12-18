@@ -333,6 +333,7 @@ def test_approved_event_causality_judgment_and_replay(contracts, store, caplog):
     assert prompts[1]["received_sources"]
     assert not prompts[0]["received_sources"]
     assert "loaded=social-decision" in caplog.text
+    assert "skill=social-decision version=2.1" in caplog.text
     assert f"changed_npcs={(RECIPIENT,)}" in caplog.text
     assert FIXTURE["approvedEvent"]["payload"]["summary"] not in caplog.text
 
@@ -902,7 +903,7 @@ def test_statement_action_and_approval_are_separate(contracts, store, operation,
     asyncio.run(run())
 
 
-def test_interview_statement_stays_in_same_turn_without_mcp_write(contracts, store):
+def test_interview_statement_stays_in_same_turn_without_mcp_write(contracts, store, caplog):
     example = json.loads(
         (CONTRACTS / "examples/official-statements.json").read_text(encoding="utf-8")
     )
@@ -913,6 +914,7 @@ def test_interview_statement_stays_in_same_turn_without_mcp_write(contracts, sto
 
     model, _ = scripted(choose)
     host = runtime(contracts, store, model, lambda _: pytest.fail("interview wrote to MCP"))
+    caplog.set_level("INFO", logger=autonomy.__name__)
     principal = NpcPrincipal(SESSION, SPEAKER)
     proposal = asyncio.run(
         host.respond_interview(
@@ -923,3 +925,5 @@ def test_interview_statement_stays_in_same_turn_without_mcp_write(contracts, sto
     assert proposal.value["statementCandidateId"] == candidate["candidateId"]
     assert "utterance" not in proposal.value
     assert store.load(SESSION)["snapshot"]["entries"] == []
+    assert "skill=interview-judgment version=2.5" in caplog.text
+    assert "model_seconds=" in caplog.text and "output_seconds=" in caplog.text
