@@ -83,19 +83,32 @@ AI 응답 품질, 실제 Gemini 호출과 실패 대응(6-4)은 A 범위이므�
 
 - 서비스: `muyeon-demo`(Render 무료·Docker·싱가포르). 주소는 비밀번호와 함께 평가·시연 관계자에게만 따로 안내하며, 저장소에는 적지 않는다.
 - 배포: main `b9c0f1e`. 자동 배포 `no`이며, 서비스를 만들 때 1회 배포했다. 이후 배포는 Manual Deploy로만 한다.
-- 환경변수: `SERVER_REQUESTS=200`, `SESSION_REQUESTS=40`, `ACCESS_PASSWORD`(값은 저장소 밖에서 A에게 전달)를 설정했다. `GEMINI_API_KEY`는 A가 입력해야 하며 **아직 등록하지 않았다.** 그동안 NPC 답변은 대체 안내로 나간다.
+- 환경변수: `SERVER_REQUESTS=200`, `SESSION_REQUESTS=40`, `ACCESS_PASSWORD`(값은 저장소 밖에서 A에게 전달)를 설정했다. `GEMINI_API_KEY`는 아래 [모델 키 등록](#모델-키-등록-2026-12-18)에서 등록했다.
 - 시작 로그: `npc.model_budget used=0 limit=200 remaining=200`.
 - `check_deploy_b.py`: 전송 보호(HTTP→HTTPS 301) 2건, 접근 제한, 게임 기능을 검사해 모두 통과했다(실패 0건). 모델 키가 없어 `--interview`는 실행하지 않았다.
 - 재시작: API로 Restart한 뒤 `--after-restart`를 실행했다. 이전 쿠키로 접속하면 200이고, 이전 세션이 없어 광장에서 새 세션으로 시작하며 쿠키가 바뀐다. 이후 이동은 accepted였다(실패 0건). 로컬 재현과 같이 **재시작하면 세션이 초기화된다.**
 - 브라우저: Playwright Chromium에서 비밀번호를 넣고 접속해 "수사 시작"을 누르면 마을 지도·장소 5곳·주민 4명이 표시된다. 4xx·5xx 응답과 콘솔 오류는 0건이다.
-- 남은 일: A의 `GEMINI_API_KEY` 등록과 Manual Deploy 또는 Restart, 실제 AI 검증(6-4), 공동 최종 플레이 검증(6-6).
+- 남은 일: 실제 AI 검증(6-4, A)과 공동 최종 플레이 검증(6-6).
+
+### 모델 키 등록 (2026-12-18)
+
+- 분담: 6-3의 Render 키 등록은 A·B 협의에 따라 B가 맡았다. 키는 A가 발급해 저장소 밖으로 전달했고, B가 Render 대시보드 Environment에 직접 입력했다. 값은 저장소·이슈·PR·작업 기록에 남기지 않았다.
+- 적용: Render는 환경변수를 바꾼 뒤 Restart만 하면 이전 값으로 기동한다. 처음 Restart 후 면담 판단 로그는 `fallback=skill_budget requests=0`(키 없음)이었다. Manual Deploy(main `048d393`) 후 실제 모델 호출로 바뀌었다. 키를 바꿀 때는 반드시 다시 배포한다.
+- 확인: `check_deploy_b.py --interview`를 세 번 실행했다.
+  - 1회차(배포 직후): 면담 질문이 503 `RESPONSE_UNAVAILABLE`이었다. 모델 요청 2건은 200이었지만 응답기 제한 시간 5초(#16·#76)를 넘겼다(6.1초).
+  - 2회차: 면담 응답 4.0초, 실패 0건. 로그는 `interview-judgment` 2.1 선택·로딩, `source=model fallback=None requests=2`다.
+  - 3회차: 면담 응답 5.5초로 성공했지만 직후 면담 종료가 실패했다(1건).
+  - 서버 전체 호출 누계는 세 번 실행 후 `used=9 limit=200`이다.
+- 관찰(6-4로 넘김):
+  - 0.1 CPU 무료 인스턴스에서는 면담 응답 시간이 5초 제한에 가까워 간헐적으로 실패한다.
+  - 첫 일반 질문("어제 저녁에 어디 계셨나요?")에 강태석이 핵심 진실(이선우 보호를 위한 허위 자백)을 공식 진술로 말했고, 이 진술이 수첩에 기록됐다. 면담 판단·진술 후보 공개 조건의 의도인지 A·B가 함께 확인해야 한다.
 
 ## Render 설정·수동 배포 절차
 
 B가 Render 대시보드에서 진행한다. 값은 저장소·이슈·PR에 적지 않는다.
 
 1. Render에서 Blueprint(`render.yaml`)로 `muyeon-demo` 서비스를 만든다. 자동 배포가 꺼져 있는지(`Auto-Deploy: Off`) 확인한다.
-2. Environment에서 `SERVER_REQUESTS=200`, `ACCESS_PASSWORD`를 입력한다. `SESSION_REQUESTS`는 Blueprint 기본값 40을 유지한다. `GEMINI_API_KEY`는 A가 입력한다.
+2. Environment에서 `SERVER_REQUESTS=200`, `ACCESS_PASSWORD`를 입력한다. `SESSION_REQUESTS`는 Blueprint 기본값 40을 유지한다. `GEMINI_API_KEY`는 A에게 받아 B가 입력한다(12/18 협의). 값을 바꾼 뒤에는 Restart가 아니라 Manual Deploy로 반영한다.
 3. 비밀번호는 A에게 저장소 밖 경로로 따로 전달한다.
 4. Manual Deploy로 검증된 main 커밋을 배포하고, 시작 로그에서 `npc.model_budget used=0 limit=200 remaining=200`을 확인한다.
 5. 배포 주소에서 검증한다.
