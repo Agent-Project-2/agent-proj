@@ -11,6 +11,7 @@ from typing import Literal
 
 import httpx
 import httpx2
+import yaml
 from pydantic import ValidationError
 from pydantic_ai import Agent, ToolOutput
 from pydantic_ai.capabilities import AbstractCapability
@@ -80,6 +81,8 @@ class SkillTrace(AbstractCapability[None]):
     input_tokens: int = 0
     output_tokens: int = 0
     reserve_request: Callable[[], str | None] | None = None
+    model_seconds: float = 0
+    final_response_at: float | None = None
 
     async def wrap_model_request(self, ctx, *, request_context, handler):
         entries = request_context.model_request_parameters.deferred_capabilities
@@ -103,7 +106,13 @@ class SkillTrace(AbstractCapability[None]):
             if denial is not None:
                 raise RejectedJudgmentError(denial)
         self.requests += 1
-        response = await handler(request_context)
+        started = monotonic()
+        try:
+            response = await handler(request_context)
+        finally:
+            self.model_seconds += monotonic() - started
+        if self.loaded is not None:
+            self.final_response_at = monotonic()
         self.input_tokens += response.usage.input_tokens
         self.output_tokens += response.usage.output_tokens
         calls = [part for part in response.parts if isinstance(part, ToolCallPart)]
@@ -142,6 +151,9 @@ class Judgment:
     input_tokens: int = 0
     output_tokens: int = 0
     latency_seconds: float = 0
+    skill_version: str | None = None
+    model_seconds: float = 0
+    output_seconds: float = 0
 
     @property
     def model_withhold(self) -> bool:
@@ -228,6 +240,7 @@ class GameSkills:
         timeout_seconds: float = 15,
         request_limit: int = REQUEST_LIMIT,
         reserve_request: Callable[[], str | None] | None = None,
+        deadline: float | None = None,
     ):
         self.model = model
         self.contracts = contracts or Contracts()
@@ -237,6 +250,20 @@ class GameSkills:
             raise ValueError("Skill request limit must be between zero and two")
         self.request_limit = request_limit
         self.reserve_request = reserve_request
+        self.deadline = deadline
+
+    async def _skill_version(self, name: str) -> str | None:
+        # The Harness catalog exposes the instructions, but omits custom metadata.
+        try:
+            path = Path(await self.workspace.working_dir()) / name / "SKILL.md"
+            text = (await self.workspace.read_bytes(str(path))).decode("utf-8")
+            frontmatter, separator, _ = text.removeprefix("---\n").partition("\n---\n")
+            fields = yaml.safe_load(frontmatter) if separator and text.startswith("---\n") else None
+        except (OSError, UnicodeError, yaml.YAMLError):
+            return None
+        metadata = fields.get("metadata") if isinstance(fields, dict) else None
+        version = metadata.get("version") if isinstance(metadata, dict) else None
+        return version if isinstance(version, str) else None
 
     def _context(self, principal: NpcPrincipal, context: Record) -> DecisionContext:
         self.contracts.validate("agent", "NpcContext", context)
@@ -271,6 +298,7 @@ class GameSkills:
         if not self.request_limit:
             return Judgment(fallback, name, failure="skill_budget", result_source="host_fallback")
         started = monotonic()
+        skill_version = None
         trace = SkillTrace(name, reserve_request=self.reserve_request)
         agent = Agent(
             self.model,
@@ -295,7 +323,14 @@ class GameSkills:
         )
         accepted = None
         try:
-            async with asyncio.timeout(self.timeout_seconds):
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + self.timeout_seconds
+            if self.deadline is not None:
+                deadline = min(deadline, self.deadline)
+            if deadline <= loop.time():
+                raise TimeoutError
+            async with asyncio.timeout_at(deadline):
+                skill_version = await self._skill_version(name)
                 result = await agent.run(
                     json.dumps(prompt, ensure_ascii=False),
                     usage_limits=UsageLimits(request_limit=self.request_limit, tool_calls_limit=1),
@@ -319,10 +354,16 @@ class GameSkills:
             failure = "model_error"
         except (AgentRunError, ValidationError, ValueError, OSError):
             failure = "invalid_judgment"
+        finished = monotonic()
         metrics = {
             "input_tokens": trace.input_tokens,
             "output_tokens": trace.output_tokens,
-            "latency_seconds": monotonic() - started,
+            "latency_seconds": finished - started,
+            "skill_version": skill_version,
+            "model_seconds": trace.model_seconds,
+            "output_seconds": finished - trace.final_response_at
+            if trace.final_response_at is not None
+            else 0,
         }
         if accepted is None:
             return Judgment(

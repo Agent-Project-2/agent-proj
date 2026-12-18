@@ -291,7 +291,7 @@ class NpcRuntime:
             return results
 
     def _skills(
-        self, session: str, current: Callable[[], bool], *, remaining: float | None = None
+        self, session: str, current: Callable[[], bool], *, deadline: float | None = None
     ) -> GameSkills:
         def reserve_request() -> str | None:
             if not current():
@@ -304,10 +304,9 @@ class NpcRuntime:
             self._model,
             contracts=self._contracts,
             request_limit=self._limits.skill_requests,
-            timeout_seconds=min(self._limits.skill_timeout, remaining)
-            if remaining is not None
-            else self._limits.skill_timeout,
+            timeout_seconds=self._limits.skill_timeout,
             reserve_request=reserve_request,
+            deadline=deadline,
         )
 
     async def respond_interview(
@@ -316,12 +315,14 @@ class NpcRuntime:
         inputs: DecisionInputs,
         *,
         focus_refs: tuple[Record, ...] | None = None,
+        deadline: float | None = None,
     ) -> Judgment | None:
         """Prepare a pre-approval interview response for the trusted game host."""
         session = principal.session_id
         current = partial(self._current, session, self._generation)
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + INTERVIEW_DEADLINE_SECONDS
+        if deadline is None:
+            deadline = loop.time() + INTERVIEW_DEADLINE_SECONDS
         try:
             async with asyncio.timeout_at(deadline), self._lock:
                 if not current():
@@ -335,10 +336,10 @@ class NpcRuntime:
                     pressure=inputs.pressure,
                     disclosure_risk=inputs.disclosure_risk,
                 )
-                remaining = deadline - loop.time() - INTERVIEW_RETURN_MARGIN_SECONDS
-                if remaining <= 0:
+                skill_deadline = deadline - INTERVIEW_RETURN_MARGIN_SECONDS
+                if skill_deadline <= loop.time():
                     raise TimeoutError
-                judgment = await self._skills(session, current, remaining=remaining).interview(
+                judgment = await self._skills(session, current, deadline=skill_deadline).interview(
                     principal, context, focus_refs=focus_refs
                 )
                 if not current():
@@ -540,14 +541,16 @@ class NpcRuntime:
         judgment: Judgment,
     ) -> None:
         logger.info(
-            "npc.judgment session=%s event=%s interview_request=%s npc=%s skill=%s version=2.1 selected=%s loaded=%s "
+            "npc.judgment session=%s event=%s interview_request=%s npc=%s skill=%s version=%s selected=%s loaded=%s "
             "memories=%s relationships=%s actions=%s shares=%s judgment=%s source=%s fallback=%s "
-            "requests=%s input_tokens=%s output_tokens=%s elapsed_seconds=%.3f",
+            "requests=%s input_tokens=%s output_tokens=%s elapsed_seconds=%.3f "
+            "model_seconds=%.3f output_seconds=%.3f",
             principal.session_id,
             event["eventId"],
             event["requestId"],
             principal.npc_id,
             judgment.skill,
+            judgment.skill_version,
             judgment.selected,
             judgment.loaded,
             tuple(row["memoryId"] for row in context["memories"]),
@@ -564,4 +567,6 @@ class NpcRuntime:
             judgment.input_tokens,
             judgment.output_tokens,
             judgment.latency_seconds,
+            judgment.model_seconds,
+            judgment.output_seconds,
         )
