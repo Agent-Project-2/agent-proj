@@ -7,8 +7,11 @@ import {
   clock,
   esc,
   exteriorArt,
+  caseBrief,
+  detailParts,
   fieldView,
   interview,
+  investigationGoal,
   newlyOpened,
   notebook,
   person,
@@ -222,7 +225,26 @@ test("수사 목표는 서버 면담 기록의 제시 증거로 진행한다", (
       text: "그 시각은…",
     },
   ];
-  assert.match(fieldView(state, ui()), /수첩에서 대조하세요/);
+  assert.match(fieldView(state, ui()), /연결·모순 탭에서 대조해 기록하세요/);
+  // 자백서와 통화 기록을 함께 근거로 쓴 수첩 기록을 남기면 다음 목표로 넘어간다.
+  const contradiction = {
+    id: "rec-1",
+    kind: "contradiction",
+    summary: "자백 시각 뒤에도 살아 있었다",
+    basisRefs: [
+      { type: "evidence", id: "E01" },
+      { type: "evidence", id: "E04" },
+    ],
+    gameMinute: 910,
+  };
+  const next = fieldView(state, ui(), [contradiction]);
+  assert.match(next, /그날 밤의 진실/);
+  assert.doesNotMatch(next, /연결·모순 탭에서 대조해/);
+  assert.equal(investigationGoal(state, [contradiction]).title, "그날 밤의 진실");
+  assert.equal(
+    investigationGoal(state, [{ ...contradiction, basisRefs: [contradiction.basisRefs[0]] }]).title,
+    "자백의 시각",
+  );
   const npc = state.residents.find((n) => n.id === "taeseok");
   state.locationId = npc.locationId;
   assert.match(interview(state, ui({ npcId: "taeseok" })), /제시한 증거의 사건 시각 · 전날 19:00/);
@@ -262,4 +284,35 @@ test("현장·지도·면담 화면이 계약 예시의 주민 그림을 연결�
   const npc = state.residents[0];
   const sheet = interview(state, ui({ npcId: npc.id }));
   assert.match(sheet, new RegExp(`portraits/${npc.portrait}\\.png`, "u"));
+});
+
+test("사건 개요는 배경·수사 목적·현재 목표를 시작 화면과 수사 중 모두 보인다", () => {
+  const state = fresh();
+  const start = startView(state);
+  assert.match(start, /사건 배경/);
+  assert.match(start, /수사 목적/);
+  const brief = caseBrief(state, []);
+  assert.match(brief, /사건 배경/);
+  assert.match(brief, /지금 할 일 · 자백의 시각/);
+  assert.match(brief, /공식 진술 0개/);
+  assert.match(fieldView(state, ui()), /data-cmd="brief"/);
+});
+
+test("증거 본문은 확인된 사실과 이 자료만으로 알 수 없는 점으로 나뉜다", () => {
+  const caseData = JSON.parse(
+    readFileSync(
+      new globalThis.URL("../../server/app/game/data/case-01.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  for (const [id, evidence] of Object.entries(caseData.evidence)) {
+    const { facts, limits } = detailParts(evidence.detail);
+    assert.ok(facts.length > 0, `${id}: 확인된 사실이 있어야 한다`);
+    assert.equal([...facts, ...limits].join(" "), evidence.detail, `${id}: 문장을 잃지 않는다`);
+    // 조사 방향(해야 한다)은 증거 사실 문장에 섞지 않는다.
+    assert.doesNotMatch(evidence.detail, /해야 한다/, id);
+  }
+  assert.deepEqual(detailParts(caseData.evidence.E01.detail).limits, [
+    "적힌 시각과 경위가 실제와 맞는지는 자백서만으로 알 수 없다.",
+  ]);
 });

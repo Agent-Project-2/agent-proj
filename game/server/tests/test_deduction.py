@@ -6,6 +6,7 @@ A(김민경)의 `shared/contracts/npc/examples/deduction.json` 네 엔딩·미�
 
 import copy
 import json
+import re
 from itertools import count
 from pathlib import Path
 
@@ -381,6 +382,15 @@ def test_public_options_hide_answers_and_proofs(case):
     assert "E11" not in text
     types = [item["claimType"] for item in case.deduction.public_options()]
     assert types[:4] == ["culprit", "method", "motive", "victim"]
+
+
+def test_public_options_guide_basis_kinds_without_ids(case):
+    """입증 부족 안내(플레이 테스트 피드백)는 필요한 근거의 종류만 적고 증거·진술 ID는 넣지 않는다."""
+    options = {item["claimType"]: item for item in case.deduction.public_options()}
+    assert all(item["basisHint"] for item in options.values())
+    assert not re.search(r"E\d{2}|statement:", json.dumps(options, ensure_ascii=False))
+    assert options["motive"]["requiresProven"] == "culprit"
+    assert options["culprit"]["requiresProven"] is None
 
 
 @pytest.mark.parametrize(
