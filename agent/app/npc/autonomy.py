@@ -367,6 +367,9 @@ class NpcRuntime:
         verdict: Record,
         interview: Record,
         approved: Sequence[Record],
+        *,
+        deadline: float | None = None,
+        on_judgment: Callable[[Judgment], None] | None = None,
     ) -> Record:
         """Use the current NPC checkpoint and the same persisted model budget as interviews."""
         session = principal.session_id
@@ -403,14 +406,18 @@ class NpcRuntime:
                     f"약속 {counts['promise']}회, 증거 제시 {counts['present_evidence']}회."
                 ),
             }
+            skill_deadline = (
+                None if deadline is None else deadline - INTERVIEW_RETURN_MARGIN_SECONDS
+            )
             reaction = await ending_reaction(
-                self._skills(session, current),
+                self._skills(session, current, deadline=skill_deadline),
                 state,
                 principal,
                 ending,
                 verdict=verdict,
                 interview=interview,
                 approved_statements=approved,
+                on_judgment=on_judgment,
             )
             if not current():
                 raise ContractError("SESSION_MISMATCH", "The game session was replaced")
