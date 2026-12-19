@@ -802,9 +802,15 @@ class GameSession:
                     "gameMinute": item["acquired"]["gameMinute"],
                 }
             )
+        # 공식 진술이 된 면담 답변은 아래 공식 진술 기록이 같은 말을 담으므로 따로 두지 않는다.
+        official_turns = {
+            item["turnEventId"] for item in self._state["statements"] if item["turnEventId"]
+        }
         for npc_id, turns in self._state["interviews"].items():
             npc = self.case.resident(npc_id)
             for turn in turns:
+                if turn["eventId"] in official_turns:
+                    continue
                 basis = [{"type": "statement", "id": turn["eventId"]}]
                 if turn.get("presentedEvidenceId"):
                     basis.append({"type": "evidence", "id": turn["presentedEvidenceId"]})

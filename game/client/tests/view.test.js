@@ -223,6 +223,22 @@ test("수사 목표는 서버 면담 기록의 제시 증거로 진행한다", (
     },
   ];
   assert.match(fieldView(state, ui()), /수첩에서 대조하세요/);
+  // 자백서(E01)와 통화 기록(E04)의 모순을 수첩에 남기면 다음 목표로 넘어간다.
+  const contradiction = {
+    id: "contradiction.1",
+    kind: "contradiction",
+    summary: "18시 자백과 19시 통화가 맞지 않는다",
+    basisRefs: [
+      { type: "evidence", id: "E01" },
+      { type: "evidence", id: "E04" },
+    ],
+    gameMinute: 910,
+  };
+  const next = fieldView(state, ui(), [contradiction]);
+  assert.doesNotMatch(next, /수첩에서 대조하세요/);
+  assert.match(next, /자백의 이유/);
+  assert.match(fieldView(state, ui(), []), /수첩에서 대조하세요/);
+  assert.match(next, /사건 개요/);
   const npc = state.residents.find((n) => n.id === "taeseok");
   state.locationId = npc.locationId;
   assert.match(interview(state, ui({ npcId: "taeseok" })), /제시한 증거의 사건 시각 · 전날 19:00/);

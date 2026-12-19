@@ -531,6 +531,11 @@ def test_state_change_while_responding_is_not_applied(db_path):
             client, state, "r-1", {"type": "question", "npcId": "taeseok", "text": "질문"}
         )
         assert response.status_code == 503
+        # 그사이 반영된 변화가 있음을 안내하고, 이번 면담이 기록되지 않았음은 그대로 알린다.
+        failure = response.json()["result"]
+        assert failure["error"]["code"] == "RESPONSE_UNAVAILABLE"
+        assert "조사 상태가 바뀌어" in failure["error"]["message"]
+        assert failure["application"] == "not_sent"
         turns = response.json()["state"]["interviews"]["taeseok"]
         assert [turn["text"] for turn in turns] == ["응답 2"]
         # 같은 요청 ID로 다시 보내면 최신 문맥으로 다시 묻고 적용한다.
