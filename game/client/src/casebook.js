@@ -19,7 +19,13 @@ import {
   replyDisplayOf,
 } from "./features/investigation/requests.js";
 import { drawLayout } from "./features/investigation/layout.js";
-import { IDLE_WAKE_AFTER_MS, requestAwake, waitUntilAwake } from "./features/investigation/wake.js";
+import {
+  IDLE_WAKE_AFTER_MS,
+  SEND_TIMEOUT_MS,
+  SLOW_SEND_AFTER_MS,
+  requestAwake,
+  waitUntilAwake,
+} from "./features/investigation/wake.js";
 import {
   createLiveSync,
   createRecordsLoader,
@@ -104,11 +110,27 @@ function wakeServer() {
   });
   return waking;
 }
-/** 요청이 콜드 스타트로 실패하면 서버가 깨어난 뒤 같은 요청(같은 본문·요청 ID)을 한 번 다시 보낸다. */
+/** 조회가 콜드 스타트로 실패하면 서버가 깨어난 뒤 같은 조회를 한 번 다시 보낸다. */
 function fetchAwake(path, options = {}, timeout = 10000) {
   return requestAwake(() => fetch(path, { ...options, signal: AbortSignal.timeout(timeout) }), {
     wait: wakeServer,
   });
+}
+/**
+ * 행동·기록(POST)을 보낸다. 앞단이 원 요청을 붙잡고 기동을 기다리는 동안 끊지 않고, 시간 초과로는 다시 보내지
+ * 않는다. 원 요청과 겹쳐 면담 모델이 두 번 불리지 않게 하기 위해서다. 앱에 닿지 않은 실패만 깨어난 뒤 다시 보낸다.
+ */
+async function sendAwake(path, options) {
+  const slow = setTimeout(() => showWake(true), SLOW_SEND_AFTER_MS);
+  try {
+    return await requestAwake(
+      () => fetch(path, { ...options, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) }),
+      { wait: wakeServer, retryOnTimeout: false },
+    );
+  } finally {
+    clearTimeout(slow);
+    if (!waking) showWake(false);
+  }
 }
 function waiting(active, label = "확인 중…") {
   busy = active;
@@ -273,7 +295,7 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
   repeat = null;
   let body = null;
   try {
-    const response = await fetchAwake("/api/actions", {
+    const response = await sendAwake("/api/actions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sessionId: state.sessionId, requestId, action }),
@@ -381,15 +403,11 @@ async function loadReactions() {
   if (!target.verdict) return;
   target.reactions = { phase: "loading" };
   try {
-    const response = await fetchAwake(
-      "/api/deduction/reactions",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId: state.sessionId }),
-      },
-      30000,
-    );
+    const response = await sendAwake("/api/deduction/reactions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: state.sessionId }),
+    });
     if (!response.ok) throw new Error("reactions");
     const data = await response.json();
     if (data.verdictId !== target.verdict.verdictId) throw new Error("verdict");
@@ -409,7 +427,7 @@ async function saveRecord(draft) {
   repeat = null;
   let data = null;
   try {
-    const response = await fetchAwake("/api/notebook", {
+    const response = await sendAwake("/api/notebook", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
