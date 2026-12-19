@@ -1423,7 +1423,10 @@ def test_interview_can_withhold_and_cannot_invent_a_candidate(fixtures, statemen
     choice = conversation(purpose="defer", statement_utterance="PRIVATE_CANARY")
     baseline, _ = run(case, choice)
     case = replace(case, context={**case.context, "statementCandidates": [candidate]})
-    held, _ = run(case, choice)
+    held, observed = run(case, choice)
+    loaded_body = observed[-1]["loaded_body"]
+    assert "공식 기록으로 남길 이유" in loaded_body
+    assert "관련성이 부족하거나 공개 이유가 불분명하면 번호를 생략" in loaded_body
     assert held.value == baseline.value
     assert held.value["status"] == "proposed"
     assert "statementCandidateId" not in held.value and "PRIVATE_CANARY" not in str(held)

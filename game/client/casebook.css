@@ -864,6 +864,20 @@ dialog::backdrop {
 .failure {
   padding: 1rem;
 }
+/* 콜드 스타트 안내(#182). 대화창이 열려 있어도 보이도록 최상위 레이어(popover)에 띄운다. */
+.wake-banner {
+  position: fixed;
+  inset: auto 1rem 1rem auto;
+  max-width: min(26rem, calc(100vw - 2rem));
+  margin: 0;
+  padding: 0.8rem 1rem;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid #899b87;
+  border-radius: 2px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+  line-height: 1.5;
+}
 .sr-only {
   position: absolute;
   width: 1px;

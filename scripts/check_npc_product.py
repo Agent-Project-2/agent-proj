@@ -626,7 +626,60 @@ async def check_promise(root):
     print("product promise: approved fulfillment, trust 50 → 58 once, Skill and checkpoint passed")
 
 
+async def check_interview_deadline(root):
+    turns = []
+
+    async def model(_, info):
+        loaded = any(entry.active for entry in info.model_request_parameters.deferred_capabilities)
+        turns.append(loaded)
+        if loaded:
+            await asyncio.sleep(10)
+            raise AssertionError("Late judgment must be cancelled")
+        return ModelResponse(parts=[ToolCallPart("load_capability", {"id": "interview-judgment"})])
+
+    async with product_app(
+        root / "deadline-game.db", root / "deadline-npc.db", FunctionModel(model)
+    ) as (app, _, bridge, _):
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://game.test"
+        ) as http:
+            before = (await http.get("/api/session")).json()
+            session = before["sessionId"]
+            notebook = (await http.get("/api/notebook")).json()
+
+            async def act(request_id, action):
+                return await http.post(
+                    "/api/actions",
+                    json={"sessionId": session, "requestId": request_id, "action": action},
+                )
+
+            async with bridge._lock:
+                question = asyncio.create_task(
+                    act(
+                        "slow-question",
+                        {"type": "question", "npcId": "taeseok", "text": "어제 어디 계셨나요?"},
+                    )
+                )
+                await asyncio.sleep(0.25)
+            reply = await question
+            result = reply.json()["result"]
+            assert turns == [False, True]
+            assert reply.status_code == 200 and result.get("displayKind") == "notice", (
+                reply.status_code,
+                result.get("error", {}).get("code"),
+            )
+            assert reply.json()["state"] == before
+            assert (await http.get("/api/notebook")).json() == notebook
+            assert bridge._store.model_requests_used() == 2
+
+            end = await act("end-interview", {"type": "end_interview", "npcId": "taeseok"})
+            assert end.status_code == 200 and end.json()["result"]["status"] == "accepted"
+            assert turns == [False, True]
+    print("product interview deadline: notice, unchanged game state, and end without model passed")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
         asyncio.run(scenario(Path(directory)))
         asyncio.run(check_promise(Path(directory)))
+        asyncio.run(check_interview_deadline(Path(directory)))

@@ -1,6 +1,7 @@
 """A-side composition of the game HTTP/MCP entry points and the NPC runtime."""
 
 import asyncio
+import logging
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
@@ -35,6 +36,10 @@ from agent.app.npc.state import NpcSession
 type GameProjection = Callable[
     [GameSession, NpcPrincipal, Record, Record | None], DecisionInputs | None
 ]
+
+logger = logging.getLogger(__name__)
+# Give the outer HTTP/MCP responder time to receive a safe reply.
+RESPONDER_RETURN_MARGIN_SECONDS = 0.15
 
 
 class GameNpcBridge:
@@ -225,6 +230,9 @@ class GameNpcBridge:
         observations: Sequence[ObservedAction] = (),
     ) -> Record | None:
         """Structured responder for a trusted host outside its write transaction."""
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        deadline = started + INTERVIEW_DEADLINE_SECONDS - RESPONDER_RETURN_MARGIN_SECONDS
         self._contracts.validate("agent", "InterviewContext", inputs.interview)
         if (inputs.interview["sessionId"], inputs.interview["npcId"]) != (
             principal.session_id,
@@ -237,8 +245,12 @@ class GameNpcBridge:
             if signals.presented_evidence_id
             else None
         )
+        lock_started = loop.time()
+        lock_acquired = return_started = None
+        reply = None
         try:
-            async with asyncio.timeout(INTERVIEW_DEADLINE_SECONDS), self._lock:
+            async with asyncio.timeout_at(deadline), self._lock:
+                lock_acquired = loop.time()
                 self._activate(principal.session_id)
                 game = self._reader.load(self.case, principal.session_id)
                 if game is None:
@@ -262,7 +274,10 @@ class GameNpcBridge:
                 inputs = replace(
                     inputs, interview={**inputs.interview, "presentedEvidence": scoped}
                 )
-                judgment = await self.runtime.respond_interview(principal, inputs, focus_refs=focus)
+                judgment = await self.runtime.respond_interview(
+                    principal, inputs, focus_refs=focus, deadline=deadline
+                )
+                return_started = loop.time()
                 game = self._reader.load(self.case, principal.session_id)
                 if game is None:
                     return None
@@ -270,22 +285,34 @@ class GameNpcBridge:
                     raise ContractError("STALE_STATE", "면담 중 공개 상태가 변경됐습니다.")
                 if judgment is not None:
                     self._contracts.validate("agent", "InterviewResponse", judgment.value)
-                    return judgment.value
+                    if loop.time() < deadline:
+                        reply = judgment.value
         except TimeoutError:
             pass
-        if not self._active(principal.session_id):
-            return None
-        fallback = {
-            "sessionId": principal.session_id,
-            "npcId": principal.npc_id,
-            "requestId": inputs.interview["requestId"],
-            "status": "fallback",
-            "utterance": SAFE_UTTERANCE,
-            "basisRefs": [],
-            "decision": {"decision": "withhold", "reason": "unavailable"},
-        }
-        self._contracts.validate("agent", "InterviewResponse", fallback)
-        return fallback
+        if return_started is None:
+            return_started = loop.time()
+        if reply is None and self._active(principal.session_id):
+            reply = {
+                "sessionId": principal.session_id,
+                "npcId": principal.npc_id,
+                "requestId": inputs.interview["requestId"],
+                "status": "fallback",
+                "utterance": SAFE_UTTERANCE,
+                "basisRefs": [],
+                "decision": {"decision": "withhold", "reason": "unavailable"},
+            }
+            self._contracts.validate("agent", "InterviewResponse", reply)
+        finished = loop.time()
+        logger.info(
+            "npc.interview_response interview_request=%s status=%s lock_wait_seconds=%.3f "
+            "return_seconds=%.3f elapsed_seconds=%.3f",
+            inputs.interview["requestId"],
+            reply["status"] if reply else "unavailable",
+            (lock_acquired if lock_acquired is not None else return_started) - lock_started,
+            finished - return_started,
+            finished - started,
+        )
+        return reply
 
     async def ending(self, request: Record) -> Record:
         """Settle a server-owned verdict on the same loop as interviews and event consumption."""
