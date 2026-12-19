@@ -19,6 +19,7 @@ import {
   replyDisplayOf,
 } from "./features/investigation/requests.js";
 import { drawLayout } from "./features/investigation/layout.js";
+import { IDLE_WAKE_AFTER_MS, requestAwake, waitUntilAwake } from "./features/investigation/wake.js";
 import {
   createLiveSync,
   createRecordsLoader,
@@ -77,6 +78,37 @@ let detachPan;
 
 function say(text) {
   document.querySelector("#announce").textContent = text;
+}
+// 콜드 스타트 대응(#182, wake.js). 동시에 실패한 요청들은 같은 기다림 하나를 함께 쓴다.
+// restarted는 이번 기다림 중 서버가 다시 기동했을 수 있음을 뜻한다. 기동하면 임시 디스크의 세션이 초기화된다.
+const wakeBanner = document.querySelector("#wake");
+let waking = null;
+let restarted = false;
+function showWake(active) {
+  if (active) {
+    restarted = true;
+    wakeBanner.hidden = false;
+    // 최상위 레이어의 마지막 요소가 맨 위에 그려지므로, 열린 대화창 위로 다시 띄운다.
+    if (wakeBanner.matches?.(":popover-open")) wakeBanner.hidePopover();
+    wakeBanner.showPopover?.();
+    say(wakeBanner.textContent);
+  } else {
+    if (wakeBanner.matches?.(":popover-open")) wakeBanner.hidePopover();
+    wakeBanner.hidden = true;
+  }
+}
+function wakeServer() {
+  waking ??= waitUntilAwake({ onSlow: () => showWake(true) }).finally(() => {
+    waking = null;
+    showWake(false);
+  });
+  return waking;
+}
+/** 요청이 콜드 스타트로 실패하면 서버가 깨어난 뒤 같은 요청(같은 본문·요청 ID)을 한 번 다시 보낸다. */
+function fetchAwake(path, options = {}, timeout = 10000) {
+  return requestAwake(() => fetch(path, { ...options, signal: AbortSignal.timeout(timeout) }), {
+    wait: wakeServer,
+  });
 }
 function waiting(active, label = "확인 중…") {
   busy = active;
@@ -195,12 +227,10 @@ async function start(fresh = false, page = "map") {
     const options = fresh
       ? { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }
       : {};
-    const response = await fetch("/api/session", {
-      ...options,
-      signal: AbortSignal.timeout(10000),
-    });
+    const response = await fetchAwake("/api/session", options);
     if (!response.ok) throw new Error("load");
     state = await response.json();
+    restarted = false;
     records = null;
     relations = null;
     report = emptyReport();
@@ -220,7 +250,7 @@ async function start(fresh = false, page = "map") {
       render();
     } else
       workspace.innerHTML =
-        '<section class="panel failure"><p>조사 서버에 연결할 수 없습니다.</p>' +
+        '<section class="panel failure"><p>조사 서버에 연결할 수 없습니다. 쉬고 있던 서버가 깨어나는 데 1분 정도 걸릴 수 있으니 잠시 뒤 다시 연결해 주세요.</p>' +
         button("reload", "다시 연결", "", "gold") +
         "</section>";
   } finally {
@@ -243,11 +273,10 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
   repeat = null;
   let body = null;
   try {
-    const response = await fetch("/api/actions", {
+    const response = await fetchAwake("/api/actions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sessionId: state.sessionId, requestId, action }),
-      signal: AbortSignal.timeout(10000),
     });
     // 응답기 장애(503)도 {result, state}를 돌려준다. 본문이 없으면 적용 여부를 모른다.
     body = await response.json().catch(() => null);
@@ -287,7 +316,11 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
       const speaker = state.residents.find((npc) => npc.id === ui.npcId);
       if (expired || (speaker && speaker.locationId !== state.locationId)) ui.npcId = null;
       if (expired) repeat = () => start();
-      notice(expired ? "세션을 다시 연결해 주세요" : "요청이 거절되었습니다", result.error.message);
+      const text =
+        expired && restarted
+          ? "서버가 쉬었다가 다시 시작되어 이전 진행 기록이 초기화되었습니다. 다시 시도하면 광장에서 새로 시작합니다."
+          : result.error.message;
+      notice(expired ? "세션을 다시 연결해 주세요" : "요청이 거절되었습니다", text);
     }
   } finally {
     waiting(false);
@@ -296,8 +329,10 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
     if (ui.modal === "detail" && repeat) sheet.querySelector('[data-cmd="retry"]')?.focus();
   }
 }
-async function getJson(path) {
-  const response = await fetch(path, { signal: AbortSignal.timeout(10000) });
+async function getJson(path, { wake = true } = {}) {
+  const response = wake
+    ? await fetchAwake(path)
+    : await fetch(path, { signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw new Error(path);
   return response.json();
 }
@@ -346,12 +381,15 @@ async function loadReactions() {
   if (!target.verdict) return;
   target.reactions = { phase: "loading" };
   try {
-    const response = await fetch("/api/deduction/reactions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: state.sessionId }),
-      signal: AbortSignal.timeout(30000),
-    });
+    const response = await fetchAwake(
+      "/api/deduction/reactions",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: state.sessionId }),
+      },
+      30000,
+    );
     if (!response.ok) throw new Error("reactions");
     const data = await response.json();
     if (data.verdictId !== target.verdict.verdictId) throw new Error("verdict");
@@ -371,11 +409,10 @@ async function saveRecord(draft) {
   repeat = null;
   let data = null;
   try {
-    const response = await fetch("/api/notebook", {
+    const response = await fetchAwake("/api/notebook", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(10000),
     });
     data = await response.json().catch(() => null);
   } catch {
@@ -654,7 +691,8 @@ sheet.addEventListener("submit", (event) => {
 });
 // 주민 행동(#82)은 조사관 요청 없이 서버에 반영되므로, 쉬는 동안 공개 상태를 다시 읽어 지도·기록에 보인다.
 const liveSync = createLiveSync({
-  readState: () => getJson("/api/session"),
+  // 폴링은 조용히 실패하고 다음 차례에 다시 읽는다. 서버 깨우기 안내는 조사관의 요청과 탭 복귀에만 띄운다.
+  readState: () => getJson("/api/session", { wake: false }),
   canRead: () => Boolean(state) && !busy && document.visibilityState === "visible",
   apply(incoming) {
     if (!shouldApply(state, incoming, { busy, modal: ui.modal })) return;
@@ -669,4 +707,15 @@ const liveSync = createLiveSync({
   },
 });
 liveSync.start();
+// 탭을 오래 숨겨 두면 폴링이 멈춰 서버가 잠든다. 돌아왔을 때 먼저 깨워 첫 행동이 기다리지 않게 한다.
+let hiddenAt = null;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    hiddenAt = Date.now();
+    return;
+  }
+  const idle = hiddenAt !== null && Date.now() - hiddenAt > IDLE_WAKE_AFTER_MS;
+  hiddenAt = null;
+  if (idle) wakeServer().then(() => liveSync.tick());
+});
 start(false, "start");
