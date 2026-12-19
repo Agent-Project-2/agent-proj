@@ -1,4 +1,4 @@
-import { officialForTurn } from "./statements.js";
+import { officialForTurn, officialStatements } from "./statements.js";
 
 export const esc = (value) =>
   String(value ?? "").replace(
@@ -75,14 +75,96 @@ export function newlyOpened(beforeIds, state) {
     .map((o) => o.label);
 }
 
+// 사건 배경과 수사 목적(플레이 테스트 피드백). 시작 화면과 수사 중 "사건 개요" 창이 같은 문구를 쓴다.
+// 도착 시점에 조사관이 아는 내용만 적는다(사건 01 시나리오 '도입과 세계관').
+const CASE_BACKGROUND = [
+  "스무 해 전 무연리에서 여섯 살 한지우가 실종됐고, 마지막으로 아이와 함께 있던 강문식이 살해를 자백해 유죄 판결을 받았다.",
+  "며칠 전 한지우라고 주장하는 남자가 마을에 돌아왔고, 어제 저녁 구 마을 사무소에서 숨진 채 발견됐다. 신원은 아직 추정이다.",
+  "오늘 아침 강문식의 아들 강태석이 전날 18시경 자신이 그를 숨지게 했다는 자백서를 냈다.",
+];
+const CASE_PURPOSE = [
+  "자백이 사실과 맞는지 확인하고, 그날 밤 실제로 무슨 일이 있었는지 밝힌다.",
+  "범인·범행 방법·동기·피해자 신원을 증거와 공식 진술로 입증해 최종 보고서로 제출한다.",
+  "20년 전 실종의 진실, 지금의 한지우, 태석이 자백한 이유는 추가로 밝힐 수 있는 진실이다.",
+];
+const CASE_METHOD = [
+  "마을 지도에서 장소를 골라 이동하고, 현장 조사로 자료를 확보한다.",
+  "주민을 면담해 질문·설득·약속하거나 확보한 증거를 제시한다. 서버가 승인한 공식 진술만 최종 판정의 진술 근거가 된다.",
+  "수첩의 연결·모순 탭에서 근거끼리 맞춰 보고, 근거가 모이면 수첩의 최종 보고로 제출한다. 제출은 한 번만 할 수 있다.",
+];
+const list = (items) => `<ul>${items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`;
+
 export function startView(state) {
   // 새 세션은 도착 기록 하나와 상태 버전 1로 시작한다. 수첩 기록·최종 판정은 공개 이벤트를 남기지 않고
   // 상태 버전만 올리므로, 판정만 제출한 세션도 이어서 볼 수 있게 버전까지 본다.
   const resumed = state.events.length > 1 || state.stateVersion > 1;
   return `<section class="arrival"><div class="arrival-document"><p class="eyeline">파견 기록 · 사건 01</p><h1>${esc(state.caseTitle)}</h1><p class="brief">스무 해 전 실종된 아이의 이름으로 한 남자가 돌아왔다. 그가 숨진 다음 날, 무연리에 도착한 조사관에게 자백서 한 장이 건네졌다.</p>
-    <dl class="specs"><div><dt>파견지</dt><dd>무연리</dd></div><div><dt>첫 수사 목표</dt><dd>자백 시각 대조</dd></div></dl>
+    <div class="case-brief"><h2>사건 배경</h2>${list(CASE_BACKGROUND)}<h2>수사 목적</h2>${list(CASE_PURPOSE)}</div>
+    <dl class="specs"><div><dt>파견지</dt><dd>무연리</dd></div><div><dt>첫 수사 목표</dt><dd>자백서의 시각을 다른 기록과 대조</dd></div></dl>
     <div class="actions">${button("map", resumed ? "조사 이어가기" : "수사 시작", "", "gold")}${resumed ? button("restart", "새 조사") : ""}</div></div>
-    <div class="arrival-slip"><span class="eyeline">인계 자료</span>${art("E01", "exhibit")}<h2>${esc(state.evidence.find((e) => e.id === "E01")?.title)}</h2><p>기록관에 보관된 통화 내역과 대조한다.</p></div></section>`;
+    <div class="arrival-slip"><span class="eyeline">인계 자료</span>${art("E01", "exhibit")}<h2>${esc(state.evidence.find((e) => e.id === "E01")?.title)}</h2><p>자백서의 시각을 기록관에 보관된 통화 기록과 대조한다.</p></div></section>`;
+}
+
+/** 수사 중 다시 여는 사건 개요 창의 본문. 현재 수사 목표와 확보 현황을 함께 보인다. */
+export function caseBrief(state, records = null) {
+  const goal = investigationGoal(state, records);
+  const official = officialStatements(records).length;
+  return `${dialogHead("사건 개요", "무연리 · 사건 01")}<div class="detail-body case-brief">
+    <section><h3>사건 배경</h3>${list(CASE_BACKGROUND)}</section>
+    <section><h3>수사 목적</h3>${list(CASE_PURPOSE)}</section>
+    <section><h3>지금 할 일 · ${esc(goal.title)}</h3><p>${esc(goal.text)}</p><p class="meta">확보한 증거 ${state.evidence.length}개${records === null ? "" : ` · 공식 진술 ${official}개`}</p></section>
+    <section><h3>수사 방법</h3>${list(CASE_METHOD)}</section></div>
+    <div class="dialog-actions">${button("close", "돌아가기")}</div>`;
+}
+
+// 플레이어 기록(연결·모순·추론) 중 두 증거를 함께 근거로 쓴 것이 있는지.
+function linked(records, a, b) {
+  return (records ?? []).some(
+    (r) =>
+      ["link", "contradiction", "inference"].includes(r.kind) &&
+      r.basisRefs.some((ref) => ref.type === "evidence" && ref.id === a) &&
+      r.basisRefs.some((ref) => ref.type === "evidence" && ref.id === b),
+  );
+}
+
+/**
+ * 현재 수사 목표. 서버 면담 기록(제시 증거)과 수첩 기록(records, 불러오기 전이면 null)으로 정한다.
+ * 자백서(E01)와 통화 기록(E04)의 대조를 수첩에 남기면 다음 목표로 넘어간다(플레이 테스트 피드백).
+ */
+export function investigationGoal(state, records = null) {
+  const hasCall = state.evidence.some((e) => e.id === "E04");
+  const presented = state.interviews.taeseok?.some((t) => t.presentedEvidenceId === "E04");
+  if (hasCall && linked(records, "E01", "E04")) {
+    return {
+      title: "그날 밤의 진실",
+      text: "자백서의 시각이 통화 기록과 맞지 않습니다. 태석이 왜 자백했는지, 그날 밤 구 마을 사무소에서 실제로 무슨 일이 있었는지 현장과 주민을 조사하세요. 근거가 모이면 수첩에서 최종 보고서를 제출합니다.",
+    };
+  }
+  if (presented) {
+    return {
+      title: "자백의 시각",
+      text: "자백서와 통화 기록의 시각을 수첩의 연결·모순 탭에서 대조해 기록하세요.",
+    };
+  }
+  return {
+    title: "자백의 시각",
+    text: hasCall
+      ? "강태석에게 통화 기록을 제시하세요."
+      : "기록관에서 전날의 통화 자료를 확인하세요.",
+  };
+}
+
+// 증거 본문을 확인된 사실과 이 자료만으로 알 수 없는 점으로 나눈다(플레이 테스트 피드백).
+// 사건 데이터의 증거 본문은 한계를 "~알 수 없다/확정할 수 없다/적혀 있지 않다." 문장으로 끝에 적는다.
+const LIMIT_SENTENCE = /(알 수 없다|확정할 수 없다|적혀 있지 않다)\.$/u;
+export function detailParts(detail) {
+  const sentences = String(detail ?? "")
+    .split(/(?<=다\.)\s+/u)
+    .filter(Boolean);
+  return {
+    facts: sentences.filter((s) => !LIMIT_SENTENCE.test(s)),
+    limits: sentences.filter((s) => LIMIT_SENTENCE.test(s)),
+  };
 }
 
 function pin(place, state, selected) {
@@ -157,7 +239,7 @@ function fieldPanel(state, ui) {
     <div class="map-foot">${footer}</div></section>`;
 }
 
-export function fieldView(state, ui) {
+export function fieldView(state, ui, records = null) {
   const latest = state.events.at(-1);
   const residents = state.residents
     .map((n) => {
@@ -165,17 +247,10 @@ export function fieldView(state, ui) {
       return `<button class="resident" data-cmd="interview" data-id="${esc(n.id)}">${person(n)}<span><strong>${esc(n.name)}</strong><small>${esc(place.short)} · ${esc(n.occupation)}</small><small>${esc(n.activity)}</small></span><span aria-hidden="true">›</span></button>`;
     })
     .join("");
-  // 서버 면담 기록(InterviewTurn)의 제시 증거로 진행을 판단한다.
-  const presented = state.interviews.taeseok?.some((t) => t.presentedEvidenceId === "E04");
-  const hasCall = state.evidence.some((e) => e.id === "E04");
-  const goal = presented
-    ? "자백서와 통화 기록의 시각을 수첩에서 대조하세요."
-    : hasCall
-      ? "강태석에게 통화 기록을 제시하세요."
-      : "기록관에서 전날의 통화 자료를 확인하세요.";
+  const goal = investigationGoal(state, records);
   return `<div class="field-grid"><div>${fieldPanel(state, ui)}
     <section class="recent"><strong>최근 활동</strong><time>${clock(latest.gameMinute)}</time><span>${esc(latest.text)}</span>${button("log", "기록 보기", "", "text-btn")}</section></div>
-    <aside><section class="goal"><p class="eyeline">수사 목표</p><h2>자백의 시각</h2><p>${goal}</p></section><section class="panel"><header class="panel-head"><h2>마을 주민</h2><span class="meta">${state.residents.length}명</span></header>${residents}</section></aside></div>`;
+    <aside><section class="goal"><p class="eyeline">수사 목표</p><h2>${esc(goal.title)}</h2><p>${esc(goal.text)}</p>${button("brief", "사건 개요 다시 보기", "", "text-btn")}</section><section class="panel"><header class="panel-head"><h2>마을 주민</h2><span class="meta">${state.residents.length}명</span></header>${residents}</section></aside></div>`;
 }
 
 // records: 수첩 기록(공식 진술 표시, #76). pick: 진술을 다음 수첩 기록의 근거로 고르는 버튼(#8 2-14).
@@ -185,8 +260,10 @@ function interviewRecord(state, npc, turn, records = null, pick = false, selecte
   const prompt = evidence ? evidence.title : turn.question;
   // 서버가 승인한 공식 진술이면 기준 문구를 함께 보인다(#76 합의). 일반 답변과 구분된다.
   const statement = officialForTurn(records, turn.eventId);
+  // 답변이 기준 문구와 같으면 한 번만 보이고 공식 진술 표시만 붙인다(플레이 테스트: 중복 표시).
+  const same = statement && statement.text.trim() === String(turn.text ?? "").trim();
   const official = statement
-    ? `<p class="official"><strong>공식 진술로 기록됨</strong> ${esc(statement.text)}</p>`
+    ? `<p class="official"><strong>공식 진술로 기록됨</strong>${same ? "" : ` ${esc(statement.text)}`}</p>`
     : "";
   const finding = evidence
     ? `<p class="finding">제시한 증거의 사건 시각 · ${esc(evidence.eventTime)}</p>`
@@ -202,7 +279,7 @@ function interviewRecord(state, npc, turn, records = null, pick = false, selecte
 }
 
 // extraTabs: 화면 조립부가 넘기는 추가 탭 [id, 제목, 개수, 본문 HTML]. 수첩 기록·타임라인(#13)이 쓴다.
-export function notebook(state, selectedTab, extraTabs = []) {
+export function notebook(state, selectedTab, extraTabs = [], records = null) {
   const turns = Object.values(state.interviews)
     .flat()
     .sort((a, b) => b.gameMinute - a.gameMinute);
@@ -231,6 +308,7 @@ export function notebook(state, selectedTab, extraTabs = []) {
             state,
             state.residents.find((n) => n.id === t.sourceId),
             t,
+            records,
           ),
         )
         .join("") || '<p class="empty">아직 면담 기록이 없습니다.</p>';
@@ -243,7 +321,7 @@ export function notebook(state, selectedTab, extraTabs = []) {
       )
       .join("");
   }
-  return `<section class="panel notebook"><header class="panel-head"><div><p class="eyeline">무연리 · 사건 01</p><h1>수사 수첩</h1></div><div class="head-actions">${button("report", "최종 보고", "", "gold")}${button("restart", "새 조사")}</div></header>
+  return `<section class="panel notebook"><header class="panel-head"><div><p class="eyeline">무연리 · 사건 01</p><h1>수사 수첩</h1></div><div class="head-actions">${button("brief", "사건 개요")}${button("report", "최종 보고", "", "gold")}${button("restart", "새 조사")}</div></header>
     <nav class="tabs" aria-label="수첩 분류">${tabs.map(([id, title, count]) => `<button data-cmd="tab" data-id="${id}" aria-pressed="${id === selectedTab}">${title}${count === null ? "" : " " + count}</button>`).join("")}</nav><div class="notes-body">${rows}</div></section>`;
 }
 

@@ -1081,6 +1081,99 @@ dialog::backdrop {
 .claim-results small {
   color: var(--quiet);
 }
+/* 주장별 근거와 판정 안내(플레이 테스트 피드백)는 결과 줄 아래 전체 폭에 둔다. */
+.claim-results .refs,
+.claim-results .verdict-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.85rem;
+}
+.claim-results .verdict-note {
+  color: #5a4a2a;
+  padding-left: 1.1rem;
+}
+p.verdict-note {
+  padding-left: 0;
+}
+.claim-results li li {
+  display: list-item;
+  padding: 0.1rem 0;
+  border: 0;
+}
+.claim-hint {
+  margin: 0;
+  color: #63491f;
+  font-size: 0.84rem;
+}
+.report-summary {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.report-summary li {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: 0.25rem 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+.report-summary .refs,
+.report-summary .warn {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.85rem;
+}
+.report-summary .warn,
+.report-summary .summary-skip span {
+  color: #8a3b2a;
+}
+.case-brief h2,
+.case-brief h3 {
+  font-size: 0.95rem;
+  margin: 0.6rem 0 0.2rem;
+}
+.case-brief ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+}
+.case-brief section p {
+  margin: 0.2rem 0;
+}
+.evidence-limits {
+  border-left: 3px solid #b07a2a;
+  padding-left: 0.6rem;
+}
+.evidence-limits strong,
+.evidence-facts strong {
+  display: block;
+  font-size: 0.8rem;
+  color: #63491f;
+}
+.evidence-facts p,
+.evidence-limits p {
+  margin: 0.2rem 0 0;
+}
+/* 면담 창(플레이 테스트: 이중 스크롤). 창 전체는 스크롤하지 않고, 대화 기록만 남은 높이를 채워 스크롤한다.
+   종료 버튼과 입력란은 항상 창 아래에 보인다. */
+dialog[data-kind="interview"][open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+dialog[data-kind="interview"] > * {
+  flex: none;
+}
+dialog[data-kind="interview"] #transcript {
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 5rem;
+}
+dialog[data-kind="interview"] .interview-notes[open] {
+  max-height: min(20dvh, 9rem);
+}
 .claim-proven span {
   color: #2f6a3e;
   font-weight: bold;

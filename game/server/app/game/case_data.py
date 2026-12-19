@@ -59,6 +59,8 @@ class ClaimRule:
     answer: str
     proofs: tuple[frozenset[str], ...]
     requires_proven: str | None
+    # 필요한 근거의 종류만 적은 안내(플레이 테스트 피드백). 정답·증거 ID는 담지 않는다.
+    basis_hint: str = ""
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,8 @@ class DeductionRules:
                 "question": rule.question,
                 "current": rule.claim_type in self.current_claims,
                 "options": [dict(option) for option in rule.options],
+                "basisHint": rule.basis_hint,
+                "requiresProven": rule.requires_proven,
             }
             for rule in self.claims.values()
         ]
@@ -320,6 +324,7 @@ def _parse_deduction(
             answer=item["answer"],
             proofs=tuple(frozenset(proof) for proof in item["proofs"]),
             requires_proven=item.get("requiresProven"),
+            basis_hint=item.get("basisHint", ""),
         )
     if set(claims) != set(CLAIM_TYPES):
         raise CaseDataError("판정: 모든 주장 종류의 규칙이 필요합니다.")

@@ -1,7 +1,9 @@
 import {
   art,
   button,
+  caseBrief,
   clock,
+  detailParts,
   dialogHead,
   esc,
   fieldView,
@@ -37,11 +39,13 @@ import {
 } from "./features/npc/live-sync.js";
 import {
   RECORD_KINDS,
+  basisSummary,
   deductionClaims,
   interviewNotes,
   parseRef,
   recordsTab,
   relationsTab,
+  reportSummary,
   reportView,
   timelineTab,
 } from "./features/investigation/report.js";
@@ -162,8 +166,12 @@ function waiting(active, label = "확인 중…") {
   if (active) say(label);
 }
 function render() {
-  // 면담 기록의 공식 진술 표시와 최종 보고의 근거 선택에는 수첩 기록(공식 진술)이 필요하다.
-  if (records === null && state && (ui.modal === "interview" || ui.page === "report"))
+  // 면담 기록의 공식 진술 표시, 최종 보고의 근거 선택, 수사 목표(수첩의 대조 기록)에는 수첩 기록이 필요하다.
+  if (
+    records === null &&
+    state &&
+    (ui.modal === "interview" || ["report", "map", "scene"].includes(ui.page))
+  )
     loadRecords();
   if (!state) return;
   document.querySelector("#clock").textContent = clock(state.gameMinute);
@@ -182,18 +190,23 @@ function render() {
   document.querySelector(".main-nav").hidden = ui.page === "start";
   if (ui.page === "start") workspace.innerHTML = startView(state);
   else if (ui.page === "notes")
-    workspace.innerHTML = notebook(state, ui.tab, [
+    workspace.innerHTML = notebook(
+      state,
+      ui.tab,
       [
-        "records",
-        "연결·모순",
-        records && records.filter((r) => r.kind in RECORD_KINDS).length,
-        recordsTab(state, records, recordDraft),
+        [
+          "records",
+          "연결·모순",
+          records && records.filter((r) => r.kind in RECORD_KINDS).length,
+          recordsTab(state, records, recordDraft),
+        ],
+        ["timeline", "타임라인", null, timelineTab(state, records)],
+        ["relations", "인물 관계", null, relationsTab(state, relations, records)],
       ],
-      ["timeline", "타임라인", null, timelineTab(state, records)],
-      ["relations", "인물 관계", null, relationsTab(state, relations, records)],
-    ]);
+      records,
+    );
   else if (ui.page === "report") workspace.innerHTML = reportView(state, report, records);
-  else workspace.innerHTML = fieldView(state, ui);
+  else workspace.innerHTML = fieldView(state, ui, records);
   drawLayout(workspace.querySelector(".layout"), state);
   const stage = workspace.querySelector(".pan");
   if (stage) {
@@ -204,6 +217,8 @@ function render() {
     if (sheet.open) sheet.close();
     return;
   }
+  // 면담 창은 대화 기록만 스크롤하도록 CSS가 창 종류를 본다.
+  sheet.dataset.kind = ui.modal;
   if (ui.modal === "interview") {
     sheet.innerHTML = interview(
       state,
@@ -212,11 +227,13 @@ function render() {
       interviewNotes(state, records, ui.npcId, recordDraft.refs),
       recordDraft.refs,
     );
+  } else if (ui.modal === "brief") {
+    sheet.innerHTML = caseBrief(state, records);
   } else if (ui.modal === "confirm-report") {
     const count = deductionClaims(report.options, report.draft).length;
     sheet.innerHTML =
       dialogHead("최종 보고서를 제출할까요?") +
-      `<div class="detail-body"><p>주장 ${count}개를 제출합니다. 제출한 뒤에는 수정하거나 다시 제출할 수 없습니다.</p></div><div class="dialog-actions">` +
+      `<div class="detail-body"><p>주장 ${count}개를 제출합니다. 제출한 뒤에는 수정하거나 다시 제출할 수 없습니다.</p>${reportSummary(state, report, records)}</div><div class="dialog-actions">` +
       button("close", "더 검토하기") +
       button("confirm-report", "제출", "", "gold") +
       "</div>";
@@ -232,9 +249,7 @@ function render() {
       dialogHead(message.title, message.kicker) +
       '<div class="detail-body">' +
       (message.image ? art(message.image, "exhibit") : "") +
-      "<p>" +
-      esc(message.text) +
-      "</p>" +
+      detailText(message) +
       (message.unlocked?.length
         ? '<p class="unlocked">새로 살펴볼 대상 · ' + message.unlocked.map(esc).join(", ") + "</p>"
         : "") +
@@ -255,6 +270,21 @@ function render() {
   if (!sheet.open) sheet.showModal();
   const log = sheet.querySelector("#transcript");
   if (log) log.scrollTop = log.scrollHeight;
+}
+// 증거 본문은 확인된 사실과 이 자료만으로 알 수 없는 점을 나눠 보인다(플레이 테스트 피드백).
+function detailText(entry) {
+  if (!entry.evidence) return "<p>" + esc(entry.text) + "</p>";
+  const { facts, limits } = detailParts(entry.text);
+  return (
+    '<div class="evidence-facts"><strong>확인된 사실</strong><p>' +
+    esc(facts.join(" ")) +
+    "</p></div>" +
+    (limits.length
+      ? '<div class="evidence-limits"><strong>이 자료만으로 알 수 없는 점</strong><p>' +
+        esc(limits.join(" ")) +
+        "</p></div>"
+      : "")
+  );
 }
 function notice(title, text, options = {}) {
   message = { title, text, ...options };
@@ -310,6 +340,7 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
   if (busy) return;
   waiting(true);
   repeat = null;
+  const before = state;
   let body = null;
   try {
     const response = await sendAwake("/api/actions", {
@@ -333,22 +364,34 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
     pendingActions.settle(action, requestId);
     const { state: updated, result } = body;
     if (updated) state = updated;
+    // 응답을 기다리는 사이 서버에 먼저 반영된 주민 행동(자료 제공 등). 면담이 실패해도 이 행동은 반영되어
+    // 있으므로 실패 안내와 함께 알린다(플레이 테스트: 실패 안내 뒤 편지가 수첩에 기록됨).
+    const meanwhile = newResidentActions(before, state);
+    if (meanwhile.length) {
+      records = null;
+      relations = null;
+    }
+    const alsoText = meanwhile.length
+      ? ` 다만 그사이 다음 일이 먼저 반영되어 수첩에 기록되었습니다: ${meanwhile.join(" / ")}`
+      : "";
     if (result.status === "accepted" && replyDisplayOf(result) === "notice") {
       // 장애 안내는 면담 기록이 아니다. 상태가 바뀌지 않았으므로 성공 처리를 하지 않는다.
-      notice("주민이 대답하지 못했습니다", result.message);
+      notice("주민이 대답하지 못했습니다", result.message + alsoText);
     } else if (result.status === "accepted") {
       onSuccess(result);
       // 승인된 공식 진술은 기준 문구와 함께 알리고, 수첩 기록(공식 진술)을 다시 불러온다.
       if (replyDisplayOf(result) === "testimony") {
         say(`${result.message} 공식 진술로 기록됨: ${result.title ?? ""}`);
         loadRecords();
-      } else say(result.message);
+      } else say([result.message, ...meanwhile].join(" "));
     } else if (outcome === "not_applied") {
-      // 적용 전 실패라 상태는 그대로다. 같은 요청 ID로 다시 보낼 수 있다.
+      // 적용 전 실패라 이 요청은 반영되지 않았다. 같은 요청 ID로 다시 보낼 수 있다.
       repeat = () => send(action, onSuccess, requestId);
       notice(
-        "주민이 대답하지 못했습니다",
-        `${result.error.message} 이 요청은 반영되지 않았습니다.`,
+        meanwhile.length ? "면담 답변을 받지 못했습니다" : "주민이 대답하지 못했습니다",
+        meanwhile.length
+          ? `면담하는 사이 마을 상황이 바뀌어 이번 ${action.type === "present_evidence" ? "증거 제시" : "말"}에 대한 답변은 반영되지 않았습니다. 다시 시도할 수 있습니다.${alsoText}`
+          : `${result.error.message} 이 요청은 반영되지 않았습니다.`,
       );
     } else {
       const expired = result.error.code === "SESSION_MISMATCH";
@@ -484,6 +527,7 @@ function showItem(evidenceId, kicker, unlocked = []) {
   const acquisition = at.name + " · " + when(e.acquired.gameMinute) + " · " + method;
 
   notice(e.title, e.detail, {
+    evidence: true,
     kicker,
     source: e.source,
     eventTime: e.eventTime,
@@ -611,6 +655,10 @@ const handlers = {
     render();
     sheet.querySelector("input, select")?.focus();
   },
+  brief: () => {
+    ui.modal = "brief";
+    render();
+  },
   close: closeSheet,
   end: endInterview,
   retry: () => {
@@ -669,7 +717,7 @@ workspace.addEventListener("input", (event) => {
       refs: readChecked(form, "basis-" + claim),
     };
     const summary = event.target.closest("fieldset").querySelector("summary");
-    if (summary) summary.textContent = `근거 ${report.draft[claim].refs.length}개 선택`;
+    if (summary) summary.textContent = basisSummary(report.draft[claim].refs.length);
   }
 });
 workspace.addEventListener("submit", (event) => {
