@@ -4,8 +4,8 @@ import { test } from "node:test";
 import {
   HEALTH_PATH,
   isGatewayFailure,
-  isTimeout,
   requestAwake,
+  sendOnce,
   waitUntilAwake,
 } from "../src/features/investigation/wake.js";
 
@@ -185,51 +185,49 @@ test("깨어나지 않으면 다시 보내지 않고 처음 실패를 넘긴다"
   assert.equal(sent, 2);
 });
 
-test("행동·기록은 시간 초과로 다시 보내지 않는다: 원 요청과 겹쳐 면담 모델이 두 번 불리지 않게", async () => {
-  let sent = 0;
-  let waited = 0;
+test("행동·기록은 어떤 실패에도 다시 보내지 않고, 서버가 깨어나기를 기다린 뒤 실패를 넘긴다", async () => {
   const timeout = new DOMException("timeout", "TimeoutError");
-  await assert.rejects(
-    requestAwake(
+  for (const first of [reply(502, "text/html"), new TypeError("refused"), timeout]) {
+    let sent = 0;
+    let waited = 0;
+    const run = sendOnce(
       async () => {
         sent++;
-        throw timeout;
+        if (first instanceof Error) throw first;
+        return first;
       },
       {
-        retryOnTimeout: false,
         wait: async () => {
           waited++;
           return true;
         },
       },
-    ),
-    (error) => error === timeout,
-  );
-  assert.equal(sent, 1);
-  assert.equal(waited, 0);
-
-  // 앱에 닿지 않은 것이 분명한 실패(앞단 502, 연결 거부)는 깨어난 뒤 같은 요청 ID로 한 번 다시 보낸다.
-  for (const first of [reply(502, "text/html"), new TypeError("refused")]) {
-    const bodies = [];
-    const response = await requestAwake(
-      async () => {
-        bodies.push("request-1");
-        if (bodies.length === 1) {
-          if (first instanceof Error) throw first;
-          return first;
-        }
-        return reply(200);
-      },
-      { retryOnTimeout: false, wait: async () => true },
     );
-    assert.equal(response.status, 200);
-    assert.deepEqual(bodies, ["request-1", "request-1"]);
+    if (first instanceof Error) await assert.rejects(run, (error) => error === first);
+    else assert.equal((await run).status, 502);
+    assert.equal(sent, 1);
+    assert.equal(waited, 1);
   }
 });
 
-test("제한 시간 초과와 중단만 시간 초과로 본다", () => {
-  assert.equal(isTimeout(new DOMException("t", "TimeoutError")), true);
-  assert.equal(isTimeout(new DOMException("a", "AbortError")), true);
-  assert.equal(isTimeout(new TypeError("Failed to fetch")), false);
-  assert.equal(isTimeout(undefined), false);
+test("서버와 한동안 연락이 없었으면 행동을 보내기 전에 기동을 확인한다", async () => {
+  const order = [];
+  const request = async () => {
+    order.push("send");
+    return reply(200);
+  };
+  const wait = async () => {
+    order.push("wait");
+    return true;
+  };
+  assert.equal((await sendOnce(request, { wait, stale: () => true })).status, 200);
+  assert.deepEqual(order, ["wait", "send"]);
+
+  order.length = 0;
+  await sendOnce(request, { wait, stale: () => false });
+  // 최근에 응답한 서버에는 확인 요청을 더하지 않는다. 앱의 503 JSON도 앞단 실패로 보지 않는다.
+  assert.deepEqual(order, ["send"]);
+  order.length = 0;
+  assert.equal((await sendOnce(async () => reply(503), { wait })).status, 503);
+  assert.deepEqual(order, []);
 });

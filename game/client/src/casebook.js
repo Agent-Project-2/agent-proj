@@ -20,10 +20,13 @@ import {
 } from "./features/investigation/requests.js";
 import { drawLayout } from "./features/investigation/layout.js";
 import {
+  CONFIRM_AWAKE_AFTER_MS,
   IDLE_WAKE_AFTER_MS,
   SEND_TIMEOUT_MS,
   SLOW_SEND_AFTER_MS,
+  isGatewayFailure,
   requestAwake,
+  sendOnce,
   waitUntilAwake,
 } from "./features/investigation/wake.js";
 import {
@@ -103,29 +106,43 @@ function showWake(active) {
     wakeBanner.hidden = true;
   }
 }
+// 서버가 마지막으로 응답한 시각. 오래됐으면 행동·기록을 보내기 전에 기동을 확인한다.
+let lastContact = 0;
+function contacted(response) {
+  if (!isGatewayFailure(response)) lastContact = Date.now();
+  return response;
+}
 function wakeServer() {
-  waking ??= waitUntilAwake({ onSlow: () => showWake(true) }).finally(() => {
-    waking = null;
-    showWake(false);
-  });
+  waking ??= waitUntilAwake({ onSlow: () => showWake(true) })
+    .then((awake) => {
+      if (awake) lastContact = Date.now();
+      return awake;
+    })
+    .finally(() => {
+      waking = null;
+      showWake(false);
+    });
   return waking;
 }
 /** 조회가 콜드 스타트로 실패하면 서버가 깨어난 뒤 같은 조회를 한 번 다시 보낸다. */
 function fetchAwake(path, options = {}, timeout = 10000) {
-  return requestAwake(() => fetch(path, { ...options, signal: AbortSignal.timeout(timeout) }), {
-    wait: wakeServer,
-  });
+  return requestAwake(
+    () => fetch(path, { ...options, signal: AbortSignal.timeout(timeout) }).then(contacted),
+    { wait: wakeServer },
+  );
 }
 /**
- * 행동·기록(POST)을 보낸다. 앞단이 원 요청을 붙잡고 기동을 기다리는 동안 끊지 않고, 시간 초과로는 다시 보내지
- * 않는다. 원 요청과 겹쳐 면담 모델이 두 번 불리지 않게 하기 위해서다. 앱에 닿지 않은 실패만 깨어난 뒤 다시 보낸다.
+ * 행동·기록(POST)을 한 번만 보낸다(#205 A 리뷰). 서버와 한동안 연락이 없었으면 먼저 기동을 확인하고, 앞단이
+ * 잠든 서버의 기동을 기다리는 동안 원 요청을 끊지 않는다. 실패해도 자동으로 다시 보내지 않는다. 처리 여부가
+ * 불분명하면 호출한 쪽이 "적용 여부를 확인하지 못했다"고 알리고, 사용자가 같은 요청 ID로 다시 시도한다.
  */
 async function sendAwake(path, options) {
   const slow = setTimeout(() => showWake(true), SLOW_SEND_AFTER_MS);
   try {
-    return await requestAwake(
-      () => fetch(path, { ...options, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) }),
-      { wait: wakeServer, retryOnTimeout: false },
+    return await sendOnce(
+      () =>
+        fetch(path, { ...options, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) }).then(contacted),
+      { wait: wakeServer, stale: () => Date.now() - lastContact > CONFIRM_AWAKE_AFTER_MS },
     );
   } finally {
     clearTimeout(slow);
@@ -354,7 +371,7 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
 async function getJson(path, { wake = true } = {}) {
   const response = wake
     ? await fetchAwake(path)
-    : await fetch(path, { signal: AbortSignal.timeout(10000) });
+    : await fetch(path, { signal: AbortSignal.timeout(10000) }).then(contacted);
   if (!response.ok) throw new Error(path);
   return response.json();
 }
