@@ -316,6 +316,7 @@ class NpcRuntime:
         *,
         focus_refs: tuple[Record, ...] | None = None,
         deadline: float | None = None,
+        public_statements: Sequence[Record] = (),
     ) -> Judgment | None:
         """Prepare a pre-approval interview response for the trusted game host."""
         session = principal.session_id
@@ -340,7 +341,7 @@ class NpcRuntime:
                 if skill_deadline <= loop.time():
                     raise TimeoutError
                 judgment = await self._skills(session, current, deadline=skill_deadline).interview(
-                    principal, context, focus_refs=focus_refs
+                    principal, context, focus_refs=focus_refs, public_statements=public_statements
                 )
                 if not current():
                     return None

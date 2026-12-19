@@ -360,6 +360,16 @@ async def scenario(root):
                 assert game().public_state() == public_state
 
             await interview_seonwoo("question")
+            question_prompt = next(
+                prompt
+                for prompt in reversed(prompts)
+                if (prompt.get("player_action") or {}).get("text") == "ENDING_PRIVATE_INPUT"
+            )
+            assert {
+                row["origin"]["id"]
+                for row in question_prompt["sources"]
+                if row["kind"] == "visible_statement"
+            } == set(game().latest_statement_candidates())
             verdict = await submit_report()
             public_state = game().public_state()
             pending = asyncio.create_task(reactions())

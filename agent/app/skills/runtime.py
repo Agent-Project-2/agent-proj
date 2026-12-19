@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -191,6 +191,22 @@ def _presented_source(evidence: Record) -> Source:
         public_ref=ref,
         public_label=title if len(title) <= 120 else None,
         public_text=evidence["detail"],
+    )
+
+
+def _statement_source(statement: Record) -> Source:
+    ref = {"type": "statement", "id": statement["statementId"]}
+    public = statement["visibility"]["kind"] == "public"
+    return Source(
+        "visible_statement",
+        statement["text"],
+        ref,
+        origin=ref,
+        source_actor=statement["speakerNpcId"],
+        game_minute=statement["gameMinute"],
+        public_ref=ref if public else None,
+        public_label=PROFILES.get(statement["speakerNpcId"], {}).get("name") if public else None,
+        public_text=statement["text"] if public else None,
     )
 
 
@@ -409,6 +425,7 @@ class GameSkills:
         context: Record,
         *,
         focus_refs: tuple[Record, ...] | None = None,
+        public_statements: Sequence[Record] = (),
     ) -> Judgment:
         context, focus_refs = deepcopy((context, focus_refs))
         view = self._context(principal, context)
@@ -421,6 +438,11 @@ class GameSkills:
         if evidence is not None:
             view.sources.append(_presented_source(evidence))
         view.add_memories(context["memories"], context["beliefs"])
+        if interview["action"]["type"] == "question":
+            for statement in public_statements:
+                self.contracts.validate("game", "StatementRecord", statement)
+                if statement["visibility"]["kind"] == "public":
+                    view.sources.append(_statement_source(statement))
         statements = list(scoped_statements(principal.npc_id, interview, context).values())
         materials = expression_materials(view, {interview["action"]["type"]})
         prompt = {
@@ -766,24 +788,7 @@ class GameSkills:
             context["beliefs"],
         )
         view.sources = [replace(source, public_text=None) for source in view.sources]
-        for statement in ending["visibleStatements"][-4:]:
-            ref = {"type": "statement", "id": statement["statementId"]}
-            public = statement["visibility"]["kind"] == "public"
-            view.sources.append(
-                Source(
-                    "visible_statement",
-                    statement["text"],
-                    ref,
-                    origin=ref,
-                    source_actor=statement["speakerNpcId"],
-                    game_minute=statement["gameMinute"],
-                    public_ref=ref if public else None,
-                    public_label=PROFILES.get(statement["speakerNpcId"], {}).get("name")
-                    if public
-                    else None,
-                    public_text=statement["text"] if public else None,
-                )
-            )
+        view.sources.extend(_statement_source(row) for row in ending["visibleStatements"][-4:])
 
         def response(status, text, refs):
             value = {

@@ -274,8 +274,20 @@ class GameNpcBridge:
                 inputs = replace(
                     inputs, interview={**inputs.interview, "presentedEvidence": scoped}
                 )
+                public_statements = ()
+                if inputs.interview["action"]["type"] == "question":
+                    latest = game.latest_statement_candidates()
+                    public_statements = tuple(
+                        row
+                        for row in game.official_statements()
+                        if row["visibility"]["kind"] == "public" and row["statementId"] in latest
+                    )[-4:]
                 judgment = await self.runtime.respond_interview(
-                    principal, inputs, focus_refs=focus, deadline=deadline
+                    principal,
+                    inputs,
+                    focus_refs=focus,
+                    deadline=deadline,
+                    public_statements=public_statements,
                 )
                 return_started = loop.time()
                 game = self._reader.load(self.case, principal.session_id)
