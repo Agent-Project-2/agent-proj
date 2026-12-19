@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import TestCase
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "game/server")]
@@ -360,6 +361,16 @@ async def scenario(root):
                 assert game().public_state() == public_state
 
             await interview_seonwoo("question")
+            question_prompt = next(
+                prompt
+                for prompt in reversed(prompts)
+                if (prompt.get("player_action") or {}).get("text") == "ENDING_PRIVATE_INPUT"
+            )
+            assert {
+                row["origin"]["id"]
+                for row in question_prompt["sources"]
+                if row["kind"] == "visible_statement"
+            } == set(game().latest_statement_candidates())
             verdict = await submit_report()
             public_state = game().public_state()
             pending = asyncio.create_task(reactions())
@@ -449,12 +460,28 @@ async def scenario(root):
                 )
                 assert approved["visibility"] == {"kind": "npc", "npcIds": [npc]}
 
-            for ending_failure in ("error", "invalid", "timeout"):
+            for ending_failure, expected_stage, expected_reason, responses in (
+                ("error", "judgment_submission", "model_error", 1),
+                ("invalid", "output_validation", "invalid_judgment", 2),
+                ("timeout", "judgment_submission", "timeout", 1),
+            ):
                 session = (await http.post("/api/session")).json()["sessionId"]
                 await interview_seonwoo("question")
                 verdict = await submit_report()
                 public_state = game().public_state()
-                result = await asyncio.wait_for(reactions(), 6)
+                await wait_for(quiet)
+                used_before = bridge._store.model_requests_used()
+                with TestCase().assertLogs("agent.app.game_runtime", level="INFO") as logs:
+                    result = await asyncio.wait_for(reactions(), 6)
+                [diagnostic] = [line for line in logs.output if "npc.ending_response" in line]
+                assert (
+                    f"status=fallback stage={expected_stage} reason={expected_reason}" in diagnostic
+                )
+                assert f"requests=2 responses={responses}" in diagnostic
+                assert "loaded=interview-judgment" in diagnostic
+                assert "fixed model failure" not in diagnostic
+                assert float(diagnostic.rsplit("elapsed_seconds=", 1)[1]) < 5
+                assert bridge._store.model_requests_used() == used_before + 2
                 assert result["reactions"] == [
                     {
                         "npcId": "seonwoo",
