@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -83,10 +83,17 @@ class SkillTrace(AbstractCapability[None]):
     reserve_request: Callable[[], str | None] | None = None
     model_seconds: float = 0
     final_response_at: float | None = None
+    stage: str = "skill_setup"
+    responses: int = 0
+    selection_seconds: float = 0
+    submission_seconds: float = 0
+    deadline: float | None = None
 
     async def wrap_model_request(self, ctx, *, request_context, handler):
+        selecting = self.requests == 0
+        self.stage = "skill_selection" if selecting else "judgment_submission"
         entries = request_context.model_request_parameters.deferred_capabilities
-        if self.requests == 0:
+        if selecting:
             self.catalog = tuple(sorted(entry.id for entry in entries if entry.description))
             if self.expected not in self.catalog:
                 raise RejectedJudgmentError("skill_unavailable")
@@ -101,6 +108,8 @@ class SkillTrace(AbstractCapability[None]):
                 raise RejectedJudgmentError("skill_not_loaded")
             self.loaded = self.expected
 
+        if self.deadline is not None and asyncio.get_running_loop().time() >= self.deadline:
+            raise TimeoutError
         if self.reserve_request is not None:
             denial = self.reserve_request()
             if denial is not None:
@@ -109,10 +118,21 @@ class SkillTrace(AbstractCapability[None]):
         started = monotonic()
         try:
             response = await handler(request_context)
+        except TimeoutError:
+            raise
+        except OSError as exc:
+            raise RejectedJudgmentError("model_error") from exc
         finally:
-            self.model_seconds += monotonic() - started
+            elapsed = monotonic() - started
+            self.model_seconds += elapsed
+            if selecting:
+                self.selection_seconds += elapsed
+            else:
+                self.submission_seconds += elapsed
+        self.responses += 1
         if self.loaded is not None:
             self.final_response_at = monotonic()
+            self.stage = "output_validation"
         self.input_tokens += response.usage.input_tokens
         self.output_tokens += response.usage.output_tokens
         calls = [part for part in response.parts if isinstance(part, ToolCallPart)]
@@ -154,6 +174,10 @@ class Judgment:
     skill_version: str | None = None
     model_seconds: float = 0
     output_seconds: float = 0
+    stage: str | None = None
+    responses: int = 0
+    selection_seconds: float = 0
+    submission_seconds: float = 0
 
     @property
     def model_withhold(self) -> bool:
@@ -191,6 +215,22 @@ def _presented_source(evidence: Record) -> Source:
         public_ref=ref,
         public_label=title if len(title) <= 120 else None,
         public_text=evidence["detail"],
+    )
+
+
+def _statement_source(statement: Record) -> Source:
+    ref = {"type": "statement", "id": statement["statementId"]}
+    public = statement["visibility"]["kind"] == "public"
+    return Source(
+        "visible_statement",
+        statement["text"],
+        ref,
+        origin=ref,
+        source_actor=statement["speakerNpcId"],
+        game_minute=statement["gameMinute"],
+        public_ref=ref if public else None,
+        public_label=PROFILES.get(statement["speakerNpcId"], {}).get("name") if public else None,
+        public_text=statement["text"] if public else None,
     )
 
 
@@ -296,7 +336,13 @@ class GameSkills:
 
     async def _run(self, name, prompt, schema, interpret, fallback) -> Judgment:
         if not self.request_limit:
-            return Judgment(fallback, name, failure="skill_budget", result_source="host_fallback")
+            return Judgment(
+                fallback,
+                name,
+                failure="skill_budget",
+                stage="skill_setup",
+                result_source="host_fallback",
+            )
         started = monotonic()
         skill_version = None
         trace = SkillTrace(name, reserve_request=self.reserve_request)
@@ -329,15 +375,19 @@ class GameSkills:
                 deadline = min(deadline, self.deadline)
             if deadline <= loop.time():
                 raise TimeoutError
+            trace.deadline = deadline
             async with asyncio.timeout_at(deadline):
                 skill_version = await self._skill_version(name)
                 result = await agent.run(
                     json.dumps(prompt, ensure_ascii=False),
                     usage_limits=UsageLimits(request_limit=self.request_limit, tool_calls_limit=1),
                 )
-            if trace.loaded != name:
-                raise RejectedJudgmentError("skill_not_loaded")
-            accepted = interpret(result.output)
+                if trace.loaded != name:
+                    raise RejectedJudgmentError("skill_not_loaded")
+                proposal = interpret(result.output)
+                if loop.time() >= deadline:
+                    raise TimeoutError
+                accepted = proposal
             failure = None
         except RejectedJudgmentError as exc:
             failure = exc.args[0]
@@ -361,6 +411,10 @@ class GameSkills:
             "latency_seconds": finished - started,
             "skill_version": skill_version,
             "model_seconds": trace.model_seconds,
+            "stage": trace.stage,
+            "responses": trace.responses,
+            "selection_seconds": trace.selection_seconds,
+            "submission_seconds": trace.submission_seconds,
             "output_seconds": finished - trace.final_response_at
             if trace.final_response_at is not None
             else 0,
@@ -409,6 +463,7 @@ class GameSkills:
         context: Record,
         *,
         focus_refs: tuple[Record, ...] | None = None,
+        public_statements: Sequence[Record] = (),
     ) -> Judgment:
         context, focus_refs = deepcopy((context, focus_refs))
         view = self._context(principal, context)
@@ -421,6 +476,11 @@ class GameSkills:
         if evidence is not None:
             view.sources.append(_presented_source(evidence))
         view.add_memories(context["memories"], context["beliefs"])
+        if interview["action"]["type"] == "question":
+            for statement in public_statements:
+                self.contracts.validate("game", "StatementRecord", statement)
+                if statement["visibility"]["kind"] == "public":
+                    view.sources.append(_statement_source(statement))
         statements = list(scoped_statements(principal.npc_id, interview, context).values())
         materials = expression_materials(view, {interview["action"]["type"]})
         prompt = {
@@ -766,24 +826,7 @@ class GameSkills:
             context["beliefs"],
         )
         view.sources = [replace(source, public_text=None) for source in view.sources]
-        for statement in ending["visibleStatements"][-4:]:
-            ref = {"type": "statement", "id": statement["statementId"]}
-            public = statement["visibility"]["kind"] == "public"
-            view.sources.append(
-                Source(
-                    "visible_statement",
-                    statement["text"],
-                    ref,
-                    origin=ref,
-                    source_actor=statement["speakerNpcId"],
-                    game_minute=statement["gameMinute"],
-                    public_ref=ref if public else None,
-                    public_label=PROFILES.get(statement["speakerNpcId"], {}).get("name")
-                    if public
-                    else None,
-                    public_text=statement["text"] if public else None,
-                )
-            )
+        view.sources.extend(_statement_source(row) for row in ending["visibleStatements"][-4:])
 
         def response(status, text, refs):
             value = {

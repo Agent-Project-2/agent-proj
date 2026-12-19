@@ -403,6 +403,8 @@ def render_conversation(
 ) -> str:
     # Only host-authorized text or labels are copied. Model output contains selectors.
     label = next_check.public_label if next_check else None
+    if label and next_check.kind == "visible_statement":
+        label = f"{label} 씨의 공식 진술"
     lines = {
         "answer": "제가 확인한 범위에서 답하겠습니다.",
         "clarify": "어떤 기록을 말씀하시는지 조금 더 알려 주시겠어요?",
