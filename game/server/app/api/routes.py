@@ -64,6 +64,10 @@ STATUS_BY_ERROR = {
     "RESPONSE_UNAVAILABLE": 503,
 }
 NO_VERDICT = "최종 보고서를 제출한 뒤에 주민들의 마지막 대사를 들을 수 있습니다."
+STATE_CHANGED_MESSAGE = (
+    "응답을 기다리는 사이 조사 상태가 바뀌어 이번 면담은 기록하지 않았습니다. "
+    "그사이 확보한 자료는 수첩에 반영되었으니 확인한 뒤 다시 시도해 주세요."
+)
 INITIALIZATION_FAILED = (
     "주민 상태를 준비하지 못했습니다. 기존 조사를 유지합니다. 다시 시도해 주세요."
 )
@@ -358,6 +362,10 @@ def create_router(
                 result = session.act(body, answer_for(asked, reply))
                 if result["status"] != "failed":
                     store.save(session)
+                elif session.state_version != asked["stateVersion"]:
+                    # 기다리는 사이 다른 변화(주민의 자료 제공 등)가 이미 반영됐다. 이 면담은 반영하지 않았지만
+                    # 변화는 남아 있으므로 실패 안내가 그 사실을 알려 준다.
+                    result["error"] = error("RESPONSE_UNAVAILABLE", STATE_CHANGED_MESSAGE)
                 state = session.public_state()
         if result["status"] == "accepted":
             status = 200

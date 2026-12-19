@@ -157,7 +157,12 @@ function fieldPanel(state, ui) {
     <div class="map-foot">${footer}</div></section>`;
 }
 
-export function fieldView(state, ui) {
+// 수사 중에도 다시 볼 수 있는 사건 개요. 시작 화면의 도입과 같은 사실만 담는다.
+export function caseBrief() {
+  return `<details class="case-brief"><summary>사건 개요</summary><p>스무 해 전 실종된 아이의 이름으로 한 남자가 돌아왔다. 그가 숨진 다음 날, 조사관은 무연리에서 강태석의 자백서 한 장을 받았다.</p><p>수사 목적: 자백의 내용이 확보한 증거와 맞는지 대조하고, 사건의 범인·방법·동기·피해자를 근거와 함께 최종 보고서로 제출한다.</p></details>`;
+}
+
+export function fieldView(state, ui, records = null) {
   const latest = state.events.at(-1);
   const residents = state.residents
     .map((n) => {
@@ -165,17 +170,33 @@ export function fieldView(state, ui) {
       return `<button class="resident" data-cmd="interview" data-id="${esc(n.id)}">${person(n)}<span><strong>${esc(n.name)}</strong><small>${esc(place.short)} · ${esc(n.occupation)}</small><small>${esc(n.activity)}</small></span><span aria-hidden="true">›</span></button>`;
     })
     .join("");
-  // 서버 면담 기록(InterviewTurn)의 제시 증거로 진행을 판단한다.
+  // 서버 면담 기록(InterviewTurn)의 제시 증거와 수첩의 모순 기록으로 진행을 판단한다.
   const presented = state.interviews.taeseok?.some((t) => t.presentedEvidenceId === "E04");
   const hasCall = state.evidence.some((e) => e.id === "E04");
-  const goal = presented
-    ? "자백서와 통화 기록의 시각을 수첩에서 대조하세요."
-    : hasCall
-      ? "강태석에게 통화 기록을 제시하세요."
-      : "기록관에서 전날의 통화 자료를 확인하세요.";
+  // E01(자백서)과 E04(통화 기록)를 함께 근거로 남긴 모순 기록이 있으면 첫 목표는 끝난 것이다.
+  const contrasted = (records ?? []).some(
+    (r) =>
+      r.kind === "contradiction" &&
+      ["E01", "E04"].every((id) =>
+        r.basisRefs.some((ref) => ref.type === "evidence" && ref.id === id),
+      ),
+  );
+  const goal = contrasted
+    ? {
+        title: "자백의 이유",
+        text: "시각 모순을 수첩에 기록했습니다. 자백한 이유를 밝힐 단서를 사무소·기록관·진료소에서 찾고 주민 면담에서 확인하세요.",
+      }
+    : {
+        title: "자백의 시각",
+        text: presented
+          ? "자백서와 통화 기록의 시각을 수첩에서 대조하세요."
+          : hasCall
+            ? "강태석에게 통화 기록을 제시하세요."
+            : "기록관에서 전날의 통화 자료를 확인하세요.",
+      };
   return `<div class="field-grid"><div>${fieldPanel(state, ui)}
     <section class="recent"><strong>최근 활동</strong><time>${clock(latest.gameMinute)}</time><span>${esc(latest.text)}</span>${button("log", "기록 보기", "", "text-btn")}</section></div>
-    <aside><section class="goal"><p class="eyeline">수사 목표</p><h2>자백의 시각</h2><p>${goal}</p></section><section class="panel"><header class="panel-head"><h2>마을 주민</h2><span class="meta">${state.residents.length}명</span></header>${residents}</section></aside></div>`;
+    <aside><section class="goal"><p class="eyeline">수사 목표</p><h2>${goal.title}</h2><p>${goal.text}</p></section>${caseBrief()}<section class="panel"><header class="panel-head"><h2>마을 주민</h2><span class="meta">${state.residents.length}명</span></header>${residents}</section></aside></div>`;
 }
 
 // records: 수첩 기록(공식 진술 표시, #76). pick: 진술을 다음 수첩 기록의 근거로 고르는 버튼(#8 2-14).
@@ -185,13 +206,16 @@ function interviewRecord(state, npc, turn, records = null, pick = false, selecte
   const prompt = evidence ? evidence.title : turn.question;
   // 서버가 승인한 공식 진술이면 기준 문구를 함께 보인다(#76 합의). 일반 답변과 구분된다.
   const statement = officialForTurn(records, turn.eventId);
+  // 답변이 공식 진술 기준 문구와 같으면 같은 말을 두 번 보이지 않고 표시만 붙인다.
+  const sameText = statement && statement.text === turn.text;
   const official = statement
-    ? `<p class="official"><strong>공식 진술로 기록됨</strong> ${esc(statement.text)}</p>`
+    ? `<p class="official"><strong>공식 진술로 기록됨</strong>${sameText ? "" : ` ${esc(statement.text)}`}</p>`
     : "";
   const finding = evidence
     ? `<p class="finding">제시한 증거의 사건 시각 · ${esc(evidence.eventTime)}</p>`
     : "";
-  const key = `statement:${turn.eventId}`;
+  // 공식 진술이 된 답변은 공식 진술을 근거로 고른다. 같은 말이 별개의 근거로 두 번 나오지 않는다.
+  const key = `statement:${statement ? statement.statementId : turn.eventId}`;
   const chosen = selected.includes(key);
   const action =
     pick && turn.text && turn.eventId

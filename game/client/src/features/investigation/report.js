@@ -15,6 +15,11 @@ const KIND_LABELS = {
 };
 const ENDING_LABELS = { true: "True", normal: "Normal", bad: "Bad", incomplete: "Incomplete" };
 const STATUS_LABELS = { proven: "입증", unproven: "입증 부족", missing: "미제출" };
+const CLAIM_NOTES = {
+  proven: "고른 답이 제출한 근거로 확인됐습니다.",
+  unproven:
+    "제출한 근거만으로는 이 주장을 확인하지 못했습니다. 고른 답이 맞더라도 그 답을 직접 뒷받침하는 증거·공식 진술이 더 필요할 수 있습니다. 확보한 자료를 수첩에서 다시 대조해 보세요.",
+};
 
 export const refKey = (ref) => `${ref.type}:${ref.id}`;
 export function parseRef(key) {
@@ -29,8 +34,11 @@ export function basisItems(state, records = null) {
     key: refKey({ type: "evidence", id: e.id }),
     label: `${e.id} · ${e.title}`,
   }));
+  // 승인된 공식 진술이 된 면담 답변은 같은 말이므로 공식 진술 항목만 남긴다.
+  const officialTurns = new Set(officialStatements(records).map((s) => s.turnEventId));
   const statements = Object.values(state.interviews)
     .flat()
+    .filter((turn) => !officialTurns.has(turn.eventId))
     .map((turn) => {
       const npc = state.residents.find((n) => n.id === turn.sourceId);
       const text = turn.text.length > 40 ? turn.text.slice(0, 40) + "…" : turn.text;
@@ -48,7 +56,11 @@ export function basisItems(state, records = null) {
 
 function refLabel(state, ref, records = null) {
   const item = basisItems(state, records).find((entry) => entry.key === refKey(ref));
-  return item ? item.label : ref.id;
+  if (item) return item.label;
+  // 공식 진술과 합쳐 목록에서 뺀 면담 답변도 이전 기록의 근거로 남을 수 있어 공식 진술 이름으로 읽는다.
+  const official = officialStatements(records).find((s) => s.turnEventId === ref.id);
+  if (official) return refLabel(state, { type: "statement", id: official.statementId }, records);
+  return ref.id;
 }
 
 function checkboxes(name, items, selected) {
@@ -80,7 +92,7 @@ export function recordsTab(state, records, draft) {
     .join("");
   const need = RECORD_KINDS[draft.kind].min;
   return `<form id="record-form" class="note-form"><fieldset class="kinds"><legend>기록 종류</legend>${kinds}</fieldset>
-    <fieldset><legend>근거 선택 · 최소 ${need}개</legend>${checkboxes("basis", basisItems(state, records), draft.refs)}</fieldset>
+    <fieldset><legend>근거 추가 · 최소 ${need}개</legend>${checkboxes("basis", basisItems(state, records), draft.refs)}</fieldset>
     <label for="record-summary">메모</label><textarea id="record-summary" name="summary" maxlength="240" rows="2" required>${esc(draft.summary)}</textarea>
     <div class="form-actions"><button class="gold" type="submit">수첩에 기록</button></div></form>${list}`;
 }
@@ -151,7 +163,7 @@ export function relationsTab(state, relations, records = null) {
                 `<li><strong>${esc(fact.title)}</strong><p>${esc(fact.text)}</p><ul class="refs">${fact.basisRefs.map((ref) => `<li>${esc(refLabel(state, ref, records))}</li>`).join("")}</ul></li>`,
             )
             .join("")}</ul>`
-        : '<p class="empty">조사로 확인한 사실이 아직 없습니다.</p>';
+        : '<p class="empty">조사로 확인한 사실이 아직 없습니다. 관련 증거나 공식 진술을 더 확보하면 이곳에 추가됩니다.</p>';
       return `<article class="record relation" data-relation="${esc(relation.id)}"><header><span class="relation-pair">${person(a)}${person(b)}<strong>${esc(a.name)} · ${esc(b.name)}</strong></span><span class="relation-label">${esc(relation.label)}</span></header>${facts}</article>`;
     })
     .join("");
@@ -178,13 +190,29 @@ export function reportView(state, report, records = null) {
         <legend>${esc(claim.label)}${claim.current ? "" : " <small>추가 진실</small>"}</legend>
         <label for="value-${esc(claim.claimType)}">${esc(claim.question)}</label>
         <select id="value-${esc(claim.claimType)}" name="value-${esc(claim.claimType)}"><option value="">선택하지 않음</option>${options}</select>
-        <details ${draft.refs.length ? "open" : ""}><summary>근거 ${draft.refs.length}개 선택</summary>${checkboxes("basis-" + claim.claimType, items, draft.refs)}</details>
+        <details ${draft.refs.length ? "open" : ""}><summary>근거 추가 · ${draft.refs.length}개 선택됨</summary>${checkboxes("basis-" + claim.claimType, items, draft.refs)}</details>
       </fieldset>`;
     })
     .join("");
   return `<section class="panel report"><header class="panel-head"><div><p class="eyeline">무연리 · 사건 01</p><h1>최종 보고서</h1></div>${button("notes", "수첩으로", "", "text-btn")}</header>
     <div class="report-body"><p class="brief">현재 사건의 범인·방법·동기·피해자를 근거와 함께 적어 주세요. 추가 진실은 선택 사항입니다. 확보한 증거와 공개된 진술만 근거로 쓸 수 있고, 제출하면 수정할 수 없습니다.</p>
     <form id="report-form">${claims}<div class="form-actions"><button class="gold" type="submit">보고서 제출</button></div></form></div></section>`;
+}
+
+// 제출 확인창: 제출할 주장마다 고른 답과 선택한 근거를 함께 보인다.
+export function submissionSummary(state, options, draft, records = null) {
+  const items = options
+    .filter((claim) => draft[claim.claimType]?.valueId)
+    .map((claim) => {
+      const { valueId, refs } = draft[claim.claimType];
+      const answer = claim.options.find((o) => o.id === valueId)?.label ?? valueId;
+      const basis = refs.length
+        ? `<ul class="refs">${refs.map((key) => `<li>${esc(refLabel(state, parseRef(key), records))}</li>`).join("")}</ul>`
+        : '<p class="empty">선택한 근거가 없습니다.</p>';
+      return `<li><strong>${esc(claim.label)}</strong><p>${esc(answer)}</p>${basis}</li>`;
+    })
+    .join("");
+  return `<ol class="submit-summary">${items}</ol>`;
 }
 
 // 보고서 양식 초안을 계약 Deduction.claims로 바꾼다. 값을 고르지 않은 주장은 뺀다.
@@ -202,12 +230,17 @@ export function deductionClaims(options, draft) {
 export function verdictView(state, report, records = null) {
   const { verdict, ending } = report;
   const labels = Object.fromEntries(report.options.map((c) => [c.claimType, c.label]));
+  const answers = Object.fromEntries(
+    report.options.map((c) => [c.claimType, new Map(c.options.map((o) => [o.id, o.label]))]),
+  );
+  // 정답과 근거 조합은 알리지 않는다. 제출한 답과 근거, 판정 결과에 따른 안내만 보인다.
   const claims =
     verdict.claims
-      .map(
-        (c) =>
-          `<li class="claim-${esc(c.status)}"><strong>${esc(labels[c.claimType] ?? c.claimType)}</strong><span>${esc(STATUS_LABELS[c.status])}</span><small>${c.basisRefs.map((ref) => esc(refLabel(state, ref, records))).join(" / ") || "근거 없음"}</small></li>`,
-      )
+      .map((c) => {
+        const answer = answers[c.claimType]?.get(report.draft?.[c.claimType]?.valueId) ?? null;
+        const note = CLAIM_NOTES[c.status];
+        return `<li class="claim-${esc(c.status)}"><strong>${esc(labels[c.claimType] ?? c.claimType)}</strong><span>${esc(STATUS_LABELS[c.status])}</span>${answer ? `<small>제출한 답 · ${esc(answer)}</small>` : ""}<small>${c.basisRefs.map((ref) => esc(refLabel(state, ref, records))).join(" / ") || "근거 없음"}</small>${note ? `<small class="claim-note">${esc(note)}</small>` : ""}</li>`;
+      })
       .join("") || '<li class="empty">제출한 주장이 없습니다.</li>';
   return `<section class="panel report verdict ending-${esc(verdict.ending)}"><header class="panel-head"><div><p class="eyeline">판정 · ${esc(ENDING_LABELS[verdict.ending])} 엔딩</p><h1>${esc(ending.title)}</h1></div><span class="meta">${verdict.caseSolved ? "사건 해결" : "사건 미해결"}</span></header>
     <div class="report-body"><p class="brief">${esc(ending.text)}</p><h2>주장별 판정</h2><ul class="claim-results">${claims}</ul>

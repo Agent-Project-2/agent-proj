@@ -1173,3 +1173,54 @@ dialog::backdrop {
   font-size: 0.88rem;
   padding-bottom: 0.25rem;
 }
+
+/* 면담창 이중 스크롤 방지: 창 전체는 스크롤하지 않고 대화 내용만 스크롤해 제목·입력·면담 종료 버튼이 항상 보인다. */
+dialog[open]:has(#interview-form) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+dialog:has(#interview-form) > * {
+  flex: 0 0 auto;
+}
+dialog:has(#interview-form) #transcript {
+  flex: 1 1 auto;
+  min-height: 4rem;
+  max-height: none;
+}
+dialog:has(#interview-form) .interview-notes {
+  max-height: 7rem;
+}
+
+/* 수사 중 다시 보는 사건 개요 */
+.case-brief {
+  border: 1px solid var(--line);
+  padding: 0.6rem 1rem;
+  background: var(--paper);
+}
+.case-brief summary {
+  cursor: pointer;
+  min-height: 24px;
+  font-weight: 700;
+}
+.case-brief p {
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+}
+
+/* 최종 제출 확인창의 문항별 답변·근거 */
+.submit-summary {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding-left: 1.2rem;
+  max-height: 40dvh;
+  overflow: auto;
+}
+.submit-summary p {
+  margin: 0.15rem 0;
+}
+.claim-note {
+  display: block;
+  margin-top: 0.2rem;
+}

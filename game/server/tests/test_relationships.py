@@ -158,3 +158,15 @@ def test_invalid_relationship_data_is_rejected(mutate):
     mutate(raw["relationships"])
     with pytest.raises(CaseDataError):
         parse_case(raw)
+
+
+def test_official_statement_is_not_listed_twice_in_notebook(play):
+    """공식 진술이 된 면담 답변은 수첩에 같은 말이 별개의 근거로 두 번 나오지 않는다."""
+    confess(play)
+    official = play.session.official_statements()[0]
+    records = play.session.notebook_records()
+    ids = [record["id"] for record in records if record["kind"] == "statement"]
+    assert ids == [f"official.{official['statementId']}"]
+    # 공식 진술 기록이 면담 답변의 이벤트 ID를 근거로 이어 두어 이전 근거 참조도 유효하다.
+    turn_id = play.session.to_snapshot()["state"]["statements"][0]["turnEventId"]
+    assert {"type": "statement", "id": turn_id} in records[-1]["basisRefs"]

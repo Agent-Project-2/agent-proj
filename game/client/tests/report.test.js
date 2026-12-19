@@ -12,6 +12,7 @@ import {
   refKey,
   relationsTab,
   reportView,
+  submissionSummary,
   timelineTab,
   verdictView,
 } from "../src/features/investigation/report.js";
@@ -305,9 +306,9 @@ test("근거 목록은 수첩의 승인된 공식 진술을 진술 ID로 더한�
   const items = basisItems(withStatement(fresh()), [OFFICIAL]);
   assert.deepEqual(
     items.map((item) => item.key),
-    ["evidence:E01", "statement:ev-3", "statement:st-taeseok-protection-motive"],
+    ["evidence:E01", "statement:st-taeseok-protection-motive"],
   );
-  assert.match(items[2].label, /^공식 진술 · .*강태석은 이선우를/);
+  assert.match(items[1].label, /^공식 진술 · .*강태석은 이선우를/);
 });
 
 test("공식 진술은 면담 답변과 이어지고 수첩 기록이 없으면 비어 있다", () => {
@@ -379,11 +380,16 @@ test("면담 기록은 공식 진술 표시와 수첩 근거 고르기·수첩 �
     state,
     ui,
     records,
-    interviewNotes(state, records, "taeseok", ["statement:ev-3"]),
-    ["statement:ev-3"],
+    interviewNotes(state, records, "taeseok", ["statement:st-taeseok-protection-motive"]),
+    ["statement:st-taeseok-protection-motive"],
   );
   assert.match(html, /공식 진술로 기록됨<\/strong> 강태석은 이선우를/);
-  assert.match(html, /data-cmd="note-ref" data-id="statement:ev-3" aria-pressed="true"/);
+  // 공식 진술이 된 답변은 공식 진술을 근거로 고른다.
+  assert.match(
+    html,
+    /data-cmd="note-ref" data-id="statement:st-taeseok-protection-motive" aria-pressed="true"/,
+  );
+  assert.doesNotMatch(html, /data-id="statement:ev-3"/);
   assert.match(html, /<details class="interview-notes" open>/);
 });
 
@@ -420,4 +426,36 @@ test("수첩에 인물 관계 탭을 추가 탭으로 붙일 수 있다", () => 
   const html = notebook(fresh(), "relations", [["relations", "인물 관계", null, "<p>관계</p>"]]);
   assert.match(html, /data-id="relations" aria-pressed="true">인물 관계</);
   assert.match(html, /<p>관계<\/p>/);
+});
+
+test("답변이 공식 진술 기준 문구와 같으면 같은 말을 두 번 보이지 않는다", () => {
+  const state = withStatement(fresh());
+  state.interviews.taeseok[0].text = OFFICIAL.summary;
+  const html = interview(state, { npcId: "taeseok", intent: "question", draft: "" }, [OFFICIAL]);
+  assert.equal(html.split(OFFICIAL.summary).length - 1, 1);
+  assert.match(html, /공식 진술로 기록됨<\/strong><\/p>/);
+});
+
+test("제출 확인창은 문항별 답변과 선택한 근거를 함께 보인다", () => {
+  const state = withStatement(fresh());
+  const options = [
+    {
+      claimType: "motive",
+      label: "동기",
+      options: [{ id: "protect", label: "선우를 보호하려 했다" }],
+    },
+    { claimType: "method", label: "방법", options: [{ id: "x", label: "미정" }] },
+  ];
+  const draft = {
+    motive: {
+      valueId: "protect",
+      refs: ["evidence:E01", "statement:st-taeseok-protection-motive"],
+    },
+    method: { valueId: "", refs: [] },
+  };
+  const html = submissionSummary(state, options, draft, [OFFICIAL]);
+  assert.match(html, /동기<\/strong><p>선우를 보호하려 했다/);
+  assert.match(html, /E01 · /);
+  assert.match(html, /공식 진술 · /);
+  assert.doesNotMatch(html, /방법/);
 });

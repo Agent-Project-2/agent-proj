@@ -43,6 +43,7 @@ import {
   recordsTab,
   relationsTab,
   reportView,
+  submissionSummary,
   timelineTab,
 } from "./features/investigation/report.js";
 
@@ -163,8 +164,8 @@ function waiting(active, label = "확인 중…") {
 }
 function render() {
   // 면담 기록의 공식 진술 표시와 최종 보고의 근거 선택에는 수첩 기록(공식 진술)이 필요하다.
-  if (records === null && state && (ui.modal === "interview" || ui.page === "report"))
-    loadRecords();
+  // 현장 화면의 수사 목표도 수첩의 모순 기록을 보므로 현장 화면에서도 기록을 읽는다.
+  if (records === null && state && (ui.modal === "interview" || ui.page !== "start")) loadRecords();
   if (!state) return;
   document.querySelector("#clock").textContent = clock(state.gameMinute);
   document.querySelector("#day").textContent =
@@ -193,7 +194,7 @@ function render() {
       ["relations", "인물 관계", null, relationsTab(state, relations, records)],
     ]);
   else if (ui.page === "report") workspace.innerHTML = reportView(state, report, records);
-  else workspace.innerHTML = fieldView(state, ui);
+  else workspace.innerHTML = fieldView(state, ui, records);
   drawLayout(workspace.querySelector(".layout"), state);
   const stage = workspace.querySelector(".pan");
   if (stage) {
@@ -216,7 +217,9 @@ function render() {
     const count = deductionClaims(report.options, report.draft).length;
     sheet.innerHTML =
       dialogHead("최종 보고서를 제출할까요?") +
-      `<div class="detail-body"><p>주장 ${count}개를 제출합니다. 제출한 뒤에는 수정하거나 다시 제출할 수 없습니다.</p></div><div class="dialog-actions">` +
+      `<div class="detail-body"><p>주장 ${count}개를 제출합니다. 제출한 뒤에는 수정하거나 다시 제출할 수 없습니다.</p>` +
+      submissionSummary(state, report.options, report.draft, records) +
+      '</div><div class="dialog-actions">' +
       button("close", "더 검토하기") +
       button("confirm-report", "제출", "", "gold") +
       "</div>";
@@ -344,7 +347,10 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
         loadRecords();
       } else say(result.message);
     } else if (outcome === "not_applied") {
-      // 적용 전 실패라 상태는 그대로다. 같은 요청 ID로 다시 보낼 수 있다.
+      // 적용 전 실패라 이 요청은 반영되지 않았다. 같은 요청 ID로 다시 보낼 수 있다.
+      // 응답을 기다리는 사이 주민이 자료를 건네는 등 다른 변화가 반영됐을 수 있어 수첩을 다시 읽는다.
+      records = null;
+      relations = null;
       repeat = () => send(action, onSuccess, requestId);
       notice(
         "주민이 대답하지 못했습니다",
