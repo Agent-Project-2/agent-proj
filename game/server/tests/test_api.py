@@ -193,9 +193,13 @@ def test_client_mock_is_served_without_shadowing_api(db_path, tmp_path):
 
 def test_real_client_directory_is_served(db_path):
     with TestClient(create_app(db_path)) as client:
+        # 기본 화면은 v7 연리마을 화면이고, 이전 수첩 화면은 /casebook.html로 남는다.
         page = client.get("/")
         assert page.status_code == 200
-        assert '<script type="module" src="/src/casebook.js">' in page.text
+        assert '<script type="module" src="/src/yeonri/live.js">' in page.text
+        assert client.get("/yeonri/plates/still-14.png").status_code == 200
+        casebook = client.get("/casebook.html")
+        assert '<script type="module" src="/src/casebook.js">' in casebook.text
 
 
 def test_mock_responder_is_labelled_and_records_interview(db_path):

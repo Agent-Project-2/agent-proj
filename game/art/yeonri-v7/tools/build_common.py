@@ -5,7 +5,9 @@ import re
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
-MARKER = re.compile(r"data:image/png;base64,STILL(\d+)|DETAILS|NIGHTPLATES|HALOPLATES|@@positions@@")
+MARKER = re.compile(
+    r"data:image/png;base64,STILL(\d+)|DETAILS|NIGHTPLATES|HALOPLATES|@@positions@@"
+)
 
 
 def _image(path: Path) -> str:

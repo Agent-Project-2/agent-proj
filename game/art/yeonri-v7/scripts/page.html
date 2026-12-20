@@ -132,7 +132,8 @@ main,#art,.transport,.group,header{min-width:0}
 @@report.css@@
 @@sound.css@@
 @@atlas.css@@
-@@game.css@@</style></head>
+@@game.css@@
+@@live.css@@</style></head>
 <body><main>
 <div hidden inert><header>
 <div class="brand">
@@ -175,6 +176,7 @@ main,#art,.transport,.group,header{min-width:0}
 @@interview.html@@
 @@report.html@@
 @@atlas.html@@
+@@live.html@@
 <script>
 const $=id=>document.getElementById(id),screenGL=$('screenGL'),glyphs=new Image
 const roomButtons=[...document.querySelectorAll('.group button')],modes=[...document.querySelectorAll('.modes button')],steps=[...document.querySelectorAll('nav button')]
@@ -206,7 +208,9 @@ function fallback(){
  modes.forEach((el,i)=>el.onclick=()=>{l=i;display()})
  $('save').onclick=()=>saveFile($('poster').src,r,zoom.id<0?l:1)
  display()
+ sceneReady=true;syncScene()
 }
+@@bridge.js@@
 @@info.js@@
 @@extras.js@@
 @@book.js@@
@@ -224,5 +228,6 @@ shops.src='@@cafe/shops.png@@'
 cafe.src='@@cafe/cafe.png@@'
 
 glyphs.src='@@clinic.png@@'
-</script><!-- @@Galmuri.txt@@ -->
+</script>
+<script type="module" src="/src/yeonri/live.js"></script><!-- @@Galmuri.txt@@ -->
 </body></html>

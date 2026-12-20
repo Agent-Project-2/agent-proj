@@ -1,0 +1,79 @@
+/* 실제 데이터 연결로 생긴 요소. 기존 v7 수첩·면담·보고서·조사 패널의 색과 글꼴을 그대로 따른다. */
+#liveNote{inset:auto auto 4vh 50%;transform:translateX(-50%);margin:0;width:min(92vw,560px);padding:1em 1.3em;border:1px solid #635847;background:#060606;color:#f5ebd9;font:clamp(13px,1.1vw,17px)/1.6 Galmuri,sans-serif;box-shadow:0 8px 30px #000c;word-break:keep-all}
+#liveNote small{display:block;color:#d5c5ae;font-size:.8em;border-bottom:1px solid #635847;padding-bottom:.35em}
+#liveNote strong{display:block;color:#f3ca8e;font-size:1.15em;margin:.5em 0 .25em}
+#liveNote p{margin:0}
+#liveNote .noteActions{display:flex;justify-content:flex-end;gap:.4em;margin-top:.7em}
+#liveNote button{border-radius:0;min-height:0;padding:.35em .9em;background:#28231d;color:#f5ebd9;font:inherit}
+#liveNote button:hover{background:#644f36;color:#fff}
+#liveNote #noteRetry{background:#7a5a2c;color:#fff1d6}
+#reading p.found{min-height:0;margin-top:.7em;color:#f3ca8e}
+#reading p.found.detail{color:#e7dccb;margin-top:.3em}
+#mLog .scene{width:100%;text-align:center;color:#6d5640;font-size:.9em}
+#mLog .scene.official{color:#923e2c;font-weight:bold;text-align:left;width:88%}
+#mLog .waiting span{letter-spacing:.2em;color:#7a6146}
+#mSubmit:disabled{opacity:.55;cursor:wait}
+#book .polaroid img,.lastWords .polaroid img{display:block;width:100%;height:auto;image-rendering:pixelated;margin-bottom:7%}
+#book .photo span{background-size:cover;background-position:center 18%;image-rendering:pixelated}
+.casefile{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:clamp(10px,2vh,22px)}
+#book .casefile button{justify-content:center;text-align:center;padding:.55em .4em;font:clamp(13px,1vw,17px) Galmuri;color:#d0bfa8;border:1px solid #4a3b2c;background:#1d1812}
+#book .casefile button:hover{background:#392e22}
+#book .casefile button:last-child{color:#d58a72;border-color:#6b3b2c}
+.sheet .facts b,.sheet .limits b{display:block;color:#ead2a7;font-weight:normal;margin-bottom:.2em}
+.sheet .limits{border-left:2px solid #92523d;padding-left:.8em}
+.sheet .specs{display:grid;grid-template-columns:auto 1fr;gap:.3em 1.2em;margin:14px 0 0;padding-top:12px;border-top:1px solid #584633;font-size:clamp(13px,.95vw,17px)}
+.sheet .specs dt{color:var(--dull)}
+.sheet .specs dd{margin:0;color:#d7c8b3}
+.sheet .brief h3{color:#ead2a7;font-weight:normal;font-size:clamp(15px,1.1vw,19px);margin:16px 0 4px}
+.sheet .brief ul{margin:0;padding-left:1.2em;color:#d7c8b3;font-size:clamp(14px,1vw,18px);line-height:1.65}
+.sheet .brief .meta{color:var(--dull)}
+.sheetActions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+#book .paperBtn{background:var(--stock);color:var(--ink);padding:8px 20px;font:clamp(14px,1.05vw,18px) Galmuri;box-shadow:1px 3px 5px #0008;transform:rotate(-1deg);text-align:center}
+#book .paperBtn:hover{filter:brightness(1.12);color:var(--ink)}
+#book .paperBtn.seal{background:#812d1c;color:#f6e3c4}
+#book .paperBtn.seal:hover{color:#fff}
+.noteForm{display:grid;gap:12px;margin-bottom:22px;padding:16px 18px;border:1px solid #524331;background:var(--grain),#1a1611}
+.noteForm .transcriptTabs{display:flex;gap:.45em}
+#book .noteForm .transcriptTabs button{font:14px Galmuri;color:#e3ceb0;padding:.43em .9em;background:#372c20;border:1px solid #675339}
+#book .noteForm .transcriptTabs button[aria-pressed=true]{color:#231b10;background:#e3c18c}
+.noteForm fieldset{border:1px solid #4a3b2c;margin:0;padding:8px 12px;max-height:30vh;overflow:auto;scrollbar-width:thin;scrollbar-color:#756044 #191511}
+.noteForm legend{color:#ead2a7;font-size:14px;padding:0 6px}
+.noteForm fieldset label,#report .basis label{display:flex;gap:.6em;align-items:flex-start;padding:3px 0;font-size:clamp(13px,.95vw,16px);color:#d7c8b3;cursor:pointer}
+.noteForm input[type=checkbox],#report .basis input{accent-color:#a24d33;margin-top:.3em;flex:none}
+.noteForm .summary{display:grid;gap:4px;color:#ead2a7;font-size:14px}
+.noteForm textarea{font:15px/1.5 Galmuri;color:#f0e2c8;background:#0f0c09;border:1px solid #665640;padding:8px;resize:vertical}
+.noteForm .paperBtn{justify-self:end}
+.log small{display:block;margin-top:4px;color:var(--dull);font-size:13px}
+.note .refs{display:block;margin-top:2px;font-size:.82em;color:#5b3b25}
+#report .basis{width:100%;margin-top:6px;border:1px dashed #7b5938;padding:4px 10px;background:#fffbdd2e}
+#report .basis summary{cursor:pointer;color:var(--red);font-size:14px;list-style:none}
+#report .basis summary::-webkit-details-marker{display:none}
+#report .basis .hint{margin:4px 0;font-size:13px;color:#6a4a2a}
+#report .basis label{color:var(--ink);margin:0}
+#report.sent .basis{border-style:solid;background:none}
+#report .confirmBar{display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:var(--gap);padding:10px 12px;border:1px solid var(--red);background:#fff3d24d}
+#report .confirmBar p{margin:0 auto 0 0;color:var(--red);font-size:15px}
+#report .confirmBar button,#verdict button{border:1px solid var(--sepia);padding:8px 18px;font:15px Galmuri;color:var(--ink);background:#fffbdd57}
+#report .confirmBar [data-act=send],#verdict [data-act=restart]{background:var(--red);color:#fff1d6;border-color:var(--red)}
+#report .confirmBar button:hover,#verdict button:hover{filter:brightness(1.15)}
+#verdict{margin-top:calc(var(--gap)*1.6);padding-top:var(--gap);border-top:3px double var(--sepia)}
+#verdict .verdictHead small{font:14px Galmuri;letter-spacing:.05em;color:var(--red)}
+#verdict h2{font:700 clamp(22px,2.2vw,32px)/1.35 "Noto Serif CJK KR",Batang,serif;margin:4px 0 8px}
+#verdict h3{display:inline-block;background:#241d14;color:#f9e7c6;font:normal 16px/1.4 Galmuri;padding:3px 11px;margin:var(--gap) 0 8px}
+#verdict .endingText{margin:0;font-size:clamp(15px,1.2vw,18px)}
+.claimResults{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.claimResults li{border:1px solid #543919;padding:8px 12px}
+.claimResults strong{margin-right:.6em}
+.claimResults span{font-weight:bold;color:var(--red)}
+.claimResults .claim-proven span{color:#2f5a33}
+.claimResults small{display:block;font-size:13px;color:#5b3b25;margin-top:3px}
+.claimResults p{margin:4px 0 0;font-size:14px}
+.lastWords{display:grid;gap:10px}
+.lastWords article{display:flex;gap:14px;align-items:center;border:1px solid #543919;padding:8px 12px}
+.lastWords .polaroid{width:min(86px,16%);transform:rotate(-2deg);font-size:11px;padding:4px 4px 6px}
+.lastWords p{margin:2px 0 0}
+#verdict .verdictActions{display:flex;justify-content:flex-end;gap:10px;margin-top:var(--gap)}
+@media(max-width:800px){.claimResults{grid-template-columns:1fr}#report .confirmBar{flex-wrap:wrap}}
+@media(max-width:760px),(max-height:530px){.casefile{grid-template-columns:1fr 1fr;margin-top:4px}#book .casefile button{font-size:12px;padding:4px}}
+#report .lastWords .polaroid{background:#f8edd5;color:#261b13;box-shadow:1px 3px 5px #0007;text-align:center}
+#book .casefile{margin-bottom:22px}

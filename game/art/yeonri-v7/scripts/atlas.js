@@ -180,8 +180,7 @@ compass.onclick=()=>{
  compass.setAttribute('aria-label','나침반 · '+compass.title)
  compass.querySelector('b').textContent=night?'낮으로':'밤으로'
  compass.querySelector('div').textContent=night?'☾':'✦'
- const time=document.querySelector('#hud time')
- time.textContent='19XX년 X월 X일　'+(night?'21:30':'16:30')
+ hudClock()
 
  redrawTime()
 }
@@ -206,7 +205,7 @@ map.onkeydown=e=>{
 window.addEventListener('resize',()=>{if(map.open)redraw()})
 const ranks=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5]
 async function visit(code){
- if(busy)return
+ if(busy||live.busy)return
  busy=true;veil.showModal();sounds.walk()
  fade.width=Math.ceil(innerWidth/4);fade.height=Math.ceil(innerHeight/4)
  const c=fade.getContext('2d'),tile=document.createElement('canvas')
@@ -226,6 +225,8 @@ async function visit(code){
  try{
   await sweep(false)
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  // 다른 장소면 서버 이동이 승인된 뒤에만 장면을 바꾼다. 거절되면 지금 장면을 유지하고 알림을 띄운다.
+  if(live.state&&PLACE_OF_SCENE[code]!==live.state.locationId&&!(await live.travel(PLACE_OF_SCENE[code]))){map.close();await sweep(true);return}
   roomButtons[code].click()
   if(!document.body.classList.contains('static'))steps[4].click()
   else await $('poster').decode().catch(()=>{})

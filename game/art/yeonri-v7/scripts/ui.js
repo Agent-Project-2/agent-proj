@@ -134,3 +134,4 @@ function moveFocus(now){
 mark(room,level)
 reset()
 paint();$('poster').hidden=true;requestAnimationFrame(tick)
+sceneReady=true;syncScene()

@@ -25,15 +25,33 @@ function displayInspection(id){
  panelInfo.classList.toggle('visible',id>=0)
  panelInfo.inert=id<0
  if(id<0)return
- const group=evidence.map((_,j)=>j).filter(j=>evidence[j][0]===evidence[id][0]),k=group.indexOf(id)
+ const group=evidence.map((_,j)=>j).filter(j=>evidence[j][0]===evidence[id][0]&&pinOpen(j)),k=Math.max(0,group.indexOf(id))
  panelInfo.querySelector('span').textContent='현장 조사　'+(k+1)+' / '+group.length
  panelInfo.querySelectorAll('button').forEach((b,j)=>{
-  b.hidden=group.length===1
+  b.hidden=group.length<2
   b.onclick=()=>focusOn(group[(k+group.length+(j?1:-1))%group.length])
  })
+ panelInfo.querySelectorAll('.found').forEach(n=>n.remove())
+ const text=panelInfo.querySelector('p')
  const time=typeLine(panelInfo.querySelector('strong'),evidence[id][1],120)
- typeLine(panelInfo.querySelector('p'),inspectFacts[id],time+60)
+ text.typing=null;text.textContent='살펴보는 중…'
  panelInfo.scrollTop=0
+ // 확대한 대상은 서버에 조사를 요청한다. 이미 조사한 대상은 시간을 쓰지 않고 같은 결과를 다시 받는다.
+ live.inspect(PIN_OBJECTS[id]).then(found=>{
+  if(inspectionId!==id)return
+  if(!found){text.textContent='조사 결과를 받지 못했습니다.';return}
+  const end=typeLine(text,found.message,time+60)
+  const notes=[]
+  if(found.evidence){
+   const e=found.evidence
+   notes.push(['found',(found.isNew?'증거 확보 · ':'수첩 보관 · ')+e.id+'　'+e.title])
+   notes.push(['found detail',e.detail])
+  }
+  if(found.unlocked?.length)notes.push(['found','새로 살펴볼 대상 · '+found.unlocked.join(', ')])
+  for(const [cls,txt] of notes){
+   const p=document.createElement('p');p.className=cls;panelInfo.append(p);typeLine(p,txt,end+120)
+  }
+ })
 }
 panelInfo.inert=true
 $('art').addEventListener('click',e=>{

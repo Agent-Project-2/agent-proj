@@ -1,128 +1,189 @@
 ;(()=>{
+ // 주민 면담. 주민별로 서버에 저장된 하나의 대화를 보이고, 위 탭은 다음 말의 방식(질문·설득·약속·증거 제시)만 고른다.
  const panel=$('interview'), log=$('mLog'), message=$('mMessage'), proof=$('mProof')
  const topics=['질문','설득','약속','증거 제시']
  const prompts=['질문을 입력하세요','설득할 내용을 입력하세요','약속할 내용을 입력하세요']
- const follow=['시계를 보진 못했지만, 단골손님이 막 저녁 신문을 접던 참이었어요.','접수대 옆 벽시계가 일곱 번 울렸던 건 기억합니다.','라디오를 건네고 나서야 가게 불을 껐지요.','문을 잠그기 전에 방문 대장을 한 번 더 확인했어요.']
- const extra=['수화기 너머로 누가 급하게 문을 닫는 소리도 들렸어요.','사실 당직 일지에 시간을 적은 건 다음 날 아침이었어요.','그날은 평소보다 일찍 셔터를 내렸어요. 비가 왔거든요.','뒷문 열쇠를 빌려 간 사람이 한 명 더 있었어요.']
- const records=people.map((_,i)=>topics.map((_,j)=>({
-  draft:'',id:'',rows:j?[]:[['그날 저녁, 무슨 일이 있었나요?'],[speech[i].slice(1,-1),true],['정확히 몇 시쯤이었는지 기억나세요?'],[follow[i],true]]
- })))
- let person=0, mode=0
- const current=()=>records[person][mode]
+ const drafts=RESIDENT_ORDER.map(()=>topics.map(()=>({draft:'',id:''})))
+ const talked=new Set()
+ let person=0, mode=0, pending=null
+ const current=()=>drafts[person][mode]
+ const npcOf=i=>residentAt(i)
+ const nameOf=i=>npcOf(i)?.name??'주민'
  function tabs(group,labels,change){
+  group.replaceChildren()
   labels.forEach((label,i)=>{
    const b=document.createElement('button')
-   b.textContent=label
-   b.onclick=()=>{change(i);render()}
+   b.type='button';b.textContent=label
+   b.onclick=()=>{if(change(i)!==false)render()}
    group.append(b)
   })
  }
- tabs($('mTopics'),topics,i=>mode=i)
- tabs($('mPeople'),people.map((_,i)=>'주민 '+letters[i]),i=>person=i)
- proof.add(new Option('확보 증거 선택',''))
- evidence.forEach((item,i)=>{if(item[2]!=="E14")proof.add(new Option(item[1],i))})
+ tabs($('mTopics'),topics,i=>{mode=i})
+ function people(){
+  tabs($('mPeople'),RESIDENT_ORDER.map((_,i)=>nameOf(i)),i=>{if(pending)return false;finish(person);person=i})
+ }
+ people()
+ function fillProof(){
+  const keep=proof.value
+  proof.replaceChildren(new Option(mode===2?'약속할 증거 (선택)':'확보 증거 선택',''))
+  for(const e of live.state?.evidence??[])proof.add(new Option(e.id+'　'+e.title,e.id))
+  proof.value=[...proof.options].some(o=>o.value===keep)?keep:''
+ }
  proof.onchange=()=>current().id=proof.value
  message.oninput=()=>{current().draft=message.value;message.setCustomValidity('')}
- const journals=records.map(entry=>[0,2].map(j=>[0,entry[0].rows[j][0],entry[0].rows[j+1][0],null]))
+ const evidenceTitle=id=>live.state?.evidence.find(e=>e.id===id)?.title??id
+ const turnsOf=i=>live.state?.interviews?.[RESIDENT_ORDER[i]]??[]
+ // 수첩의 면담 기록 상세. 면담 기록 유형(전체·질문·설득·약속·증거 제시)으로 거른다.
  fillTranscript=(sheet,i)=>{
   const layout=document.createElement('div'),entries=document.createElement('div')
   layout.className='transcript';entries.className='chronicle';entries.tabIndex=0
-  sheet.querySelector('p').remove()
+  sheet.querySelector('p')?.remove()
   const frame=sheet.querySelector('.polaroid'),canvas=document.createElement('canvas')
-  canvas.width=canvas.height=96;photo(i,canvas);frame.replaceChildren(canvas,letters[i])
+  canvas.width=canvas.height=96;drawPortrait(i,canvas);frame.replaceChildren(canvas,nameOf(i))
   const transcript=document.createElement('div'),filters=document.createElement('div')
   transcript.className='transcriptBody';filters.className='transcriptTabs'
   filters.setAttribute('role','group');filters.setAttribute('aria-label','면담 기록 유형')
-  entries.setAttribute('aria-label','주민 '+letters[i]+' 면담 기록')
-  const empty=document.createElement('p');empty.textContent='아직 이 유형의 면담 기록이 없습니다.';empty.hidden=true
+  entries.setAttribute('aria-label',nameOf(i)+' 면담 기록')
+  const turns=turnsOf(i)
+  const empty=document.createElement('p');empty.textContent='아직 이 유형의 면담 기록이 없습니다.';empty.hidden=turns.length>0
   tabs(filters,['전체',...topics],n=>{
    Array.from(filters.children).forEach((btn,j)=>active(btn,n===j))
    const rows=Array.from(entries.children)
-   rows.forEach((row,j)=>row.hidden=!!n&&journals[i][j][0]!==n-1)
+   rows.forEach((row,j)=>row.hidden=!!n&&turns[j].intent!==INTENTS[n-1])
    empty.hidden=rows.some(row=>!row.hidden)
    entries.scrollTop=entries.scrollHeight
+   return false
   })
   active(filters.firstChild,true)
   transcript.append(filters,entries,empty)
   layout.append(frame,transcript);sheet.append(layout)
-  journals[i].forEach(([type,txt,reply,id],j)=>{
+  turns.forEach((turn,j)=>{
    const section=document.createElement('article'),heading=document.createElement('b')
-   heading.textContent=String(j+1).padStart(2,'0')+'　'+topics[type]
+   heading.textContent=String(j+1).padStart(2,'0')+'　'+topics[INTENTS.indexOf(turn.intent)]+'　'+stamp(turn.gameMinute)
    section.append(heading)
-   if(id!=null){
-    const img=new Image;img.width=1600;img.height=640;img.src=caseImages[id];img.alt=evidence[id][1];section.append(img)
+   const id=turn.presentedEvidenceId
+   if(id){
+    const img=new Image;img.width=1600;img.height=640;img.src=plateOf(id);img.alt=evidenceTitle(id);section.append(img)
    }
-   for(const value of ['수사관　'+(id==null?'':'「'+evidence[id][1]+'」 ')+txt,'주민 '+letters[i]+'　'+reply]){
+   for(const value of ['수사관　'+(id?'「'+evidenceTitle(id)+'」 제시':turn.question??''),nameOf(i)+'　'+(turn.text??'')]){
     const p=document.createElement('p');p.textContent=value;section.append(p)
+   }
+   const official=live.official(turn.eventId)
+   if(official){
+    const p=document.createElement('p');p.className='official'
+    p.textContent='공식 진술로 기록됨'+(official.text.trim()===String(turn.text??'').trim()?'':'　'+official.text)
+    section.append(p)
    }
    entries.append(section)
   })
   requestAnimationFrame(()=>{entries.scrollTop=entries.scrollHeight})
  }
- function line([txt,npc,id],animate=false,delay=0){
+ function line([txt,npc,id,tag],animate=false,delay=0){
   const row=document.createElement('div'), label=document.createElement('b')
-  row.className=npc?'reply':'ask'
-  label.textContent=npc?'주민 '+letters[person]:'수사관'
-  row.append(label)
-  if(id!=null){
+  row.className=npc===null?'scene':npc?'reply':'ask'
+  label.textContent=npc===null?'':npc?nameOf(person):'수사관'+(tag?'　·　'+tag:'')
+  if(npc!==null)row.append(label)
+  if(id){
    const card=document.createElement('div'), img=new Image
-   card.className='mCard';img.src=caseImages[id];img.alt=evidence[id][1]
+   card.className='mCard';img.src=plateOf(id);img.alt=evidenceTitle(id)
    card.append(img,document.createTextNode(img.alt));row.append(card)
   }
   const body=document.createElement('span')
   row.append(body);log.append(row)
   if(animate===true)return typeLine(body,txt,delay,log)
   body.textContent=txt
+  return row
  }
  function history(animate=false){
   log.replaceChildren()
-  if(mode)line([['','제가 아는 건 이미 다 말씀드렸는데요.','어떤 자료를 보여 주실 수 있나요?','확인할 게 있다면 보여 주세요.'][mode],true])
-  const rows=current().rows
-  rows.slice(0,animate?-2:rows.length).forEach(r=>line(r))
-  if(animate){
-   const delay=line(rows.at(-2),true)
-   line(rows.at(-1),true,delay+190)
+  const npc=npcOf(person),turns=turnsOf(person)
+  if(npc?.opening)line([npc.opening,null])
+  turns.forEach((turn,j)=>{
+   const last=animate&&j===turns.length-1
+   const tag=turn.intent==='question'?'':topics[INTENTS.indexOf(turn.intent)]
+   line([turn.presentedEvidenceId?'「'+evidenceTitle(turn.presentedEvidenceId)+'」를 제시했다.':turn.question??'',false,turn.presentedEvidenceId,tag])
+   const reply=turn.text??''
+   if(last)line([reply,true],true)
+   else line([reply,true])
+   const official=live.official(turn.eventId)
+   if(official){
+    const row=line(['공식 진술로 기록됨'+(official.text.trim()===reply.trim()?'':'　'+official.text),null])
+    row.classList.add('official')
+   }
+  })
+  if(pending&&pending.person===person){
+   line([pending.text,false,pending.id,pending.tag])
+   line(['…',true]).classList.add('waiting')
   }
   log.scrollTop=log.scrollHeight
+ }
+ function where(npc){
+  if(!npc||!live.state)return ''
+  return npc.locationId===live.state.locationId?'':'　·　'+(PLACE_LABELS[npc.locationId]??npc.locationId)
  }
  function render(){
   for(const [group,index] of [[$('mTopics'),mode],[$('mPeople'),person]])
    Array.from(group.children).forEach((b,i)=>active(b,i===index))
+  Array.from($('mPeople').children).forEach((b,i)=>b.textContent=nameOf(i))
   message.hidden=message.disabled=mode===3
   proof.hidden=proof.disabled=mode<2
+  proof.required=mode===3
+  fillProof()
   message.value=current().draft;message.setCustomValidity('')
   message.placeholder=prompts[mode]||'';message.setAttribute('aria-label',topics[mode]+' 내용')
+  message.maxLength=240
   proof.value=current().id
   $('mSubmit').textContent=mode===3?'제시':'전송'
-  $('mCaption').textContent='주민 '+letters[person]+'  ·  '+people[person]
-  $('mQuote').textContent=speech[person]
-  photo(person);history()
+  $('mSubmit').disabled=!!pending
+  const npc=npcOf(person)
+  $('mCaption').textContent=(npc?npc.name+'  ·  '+npc.occupation:'')+where(npc)
+  const turns=turnsOf(person),last=turns.findLast(t=>t.text)
+  $('mQuote').textContent=last?'“'+last.text+'”':npc?.attitude??''
+  drawPortrait(person,$('mPhoto'));history()
  }
- $('mSend').onsubmit=e=>{
+ // 면담을 마친 주민에게만 면담 종료를 알린다(이전 화면과 같은 규칙).
+ function finish(i){
+  const id=RESIDENT_ORDER[i]
+  if(talked.delete(id))live.endInterview(id)
+ }
+ $('mSend').onsubmit=async e=>{
   e.preventDefault()
-  const rec=current(),id=mode>=2?proof.value:null,txt=mode===3?'':message.value.trim()
+  if(pending||live.busy)return
+  const rec=current(),id=mode>=2?proof.value:'',txt=mode===3?'':message.value.trim()
   if(!txt&&mode!==3){message.setCustomValidity('내용을 입력하세요.');message.reportValidity();return}
-  const name=evidence[id]?.[1]
-  const reply=[
-   /시간|몇 시|언제/.test(txt)?follow[person]:[extra[person],speech[person].slice(1,-1),follow[person]][(rec.rows.length/2+1)%3],
-   '그렇게 말씀하시니… '+extra[person],
-   '그럼 다음에 「'+name+'」도 꼭 보여 주세요. 저도 그날 일을 더 떠올려 볼게요.',
-   '「'+name+'」… 이걸 보니 생각나는 게 있네요. '+extra[person]
-  ][mode]
-  rec.rows.push([txt,false,id],[reply,true])
-  rec.draft=message.value='';rec.id=proof.value=''
-  journals[person].push([mode,txt,reply,id])
-  history(true);(mode===3?proof:message).focus()
+  if(mode===3&&!id){proof.reportValidity();return}
+  const data=mode===3?{evidenceId:id}:{text:txt}
+  if(mode===2&&id)data.promisedEvidenceId=id
+  const who=person,npcId=RESIDENT_ORDER[who]
+  pending={person:who,text:mode===3?'「'+evidenceTitle(id)+'」를 제시했다.':txt,id:mode===3?id:'',tag:mode?topics[mode]:''}
+  render()
+  const ok=await live.talk(npcId,INTENTS[mode],data)
+  pending=null
+  if(ok){
+   talked.add(npcId)
+   rec.draft='';rec.id=''
+  }
+  if(!panel.open)return
+  render()
+  if(ok&&who===person)history(true)
+  ;(mode===3?proof:message).focus()
  }
+ document.addEventListener('live:state',()=>{if(panel.open&&!pending)render()})
+ document.addEventListener('live:records',()=>{if(panel.open&&!pending)history()})
  $('mLeft').onwheel=e=>{
   if(!log.contains(e.target)&&e.target!==proof){e.preventDefault();log.scrollTop+=e.deltaY*(e.deltaMode?16:1)}
  }
  panel.onkeydown=e=>e.stopPropagation()
- $('mClose').onclick=()=>panel.close()
- panel.onclick=e=>{if(e.target===panel)panel.close()}
+ panel.onclose=()=>finish(person)
+ panel.oncancel=e=>{if(pending)e.preventDefault()}
+ $('mClose').onclick=()=>{if(!pending)panel.close()}
+ panel.onclick=e=>{if(e.target===panel&&!pending)panel.close()}
  $('meet').onclick=()=>{
+  if(!live.state)return
   surfaces();panel.style.setProperty('--grain',book.style.getPropertyValue('--grain'))
-  panel.showModal();render()
+  // 지금 장소에 있는 주민을 먼저 보인다.
+  const here=RESIDENT_ORDER.findIndex(id=>live.state.residents.find(n=>n.id===id)?.locationId===live.state.locationId)
+  if(here>=0)person=here
+  people();panel.showModal();render();live.loadRecords()
  }
- @@resident.js@@
 })()

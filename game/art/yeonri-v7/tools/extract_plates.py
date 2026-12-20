@@ -9,7 +9,6 @@ v7 렌더링을 다시 하지 않고 원본 픽셀을 그대로 쓰기 위한 �
 
 import base64
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -53,17 +52,25 @@ def main(built_path: str, original_scripts: str, out_dir: str) -> None:
             if n // SCENES == USED_LEVEL and n not in plates["still"]:
                 plates["still"][n] = save(f"still-{n:02}.png", value)
         elif text == "DETAILS" and not plates["details"]:
-            plates["details"] = [save(f"detail-{i:02}.png", u) for i, u in enumerate(json.loads(value))]
+            plates["details"] = [
+                save(f"detail-{i:02}.png", u) for i, u in enumerate(json.loads(value))
+            ]
         elif text == "NIGHTPLATES" and not plates["night"]:
             items = json.loads(value)
-            used = set(range(USED_LEVEL * SCENES, USED_LEVEL * SCENES + SCENES)) | set(range(4 * SCENES, len(items)))
-            plates["night"] = [save(f"night-{i:02}.png", u) if i in used else "" for i, u in enumerate(items)]
+            used = set(range(USED_LEVEL * SCENES, USED_LEVEL * SCENES + SCENES)) | set(
+                range(4 * SCENES, len(items))
+            )
+            plates["night"] = [
+                save(f"night-{i:02}.png", u) if i in used else "" for i, u in enumerate(items)
+            ]
         elif text == "HALOPLATES" and not plates["halo"]:
             items = json.loads(value)
             used = {USED_LEVEL * SCENES + r for r in range(SCENES)} | {
                 4 * SCENES + USED_LEVEL * SCENES + r for r in range(SCENES)
             }
-            plates["halo"] = [save(f"halo-{i:02}.png", u) if i in used else "" for i, u in enumerate(items)]
+            plates["halo"] = [
+                save(f"halo-{i:02}.png", u) if i in used else "" for i, u in enumerate(items)
+            ]
         elif text == "@@positions@@" and plates["positions"] is None:
             plates["positions"] = json.loads(value)
     plates["still"] = {str(k): v for k, v in sorted(plates["still"].items())}

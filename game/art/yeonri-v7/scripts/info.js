@@ -104,7 +104,7 @@ function locate(){
  const edgeL=Math.max(maxLabel+pad,center-spread)
  for(let k=0;k<captions.length;k++){
   const {node,i,button,marker,lines,bracket}=captions[k],p=points[i]
-  const off=!p||p.some(t=>t<0||t>1)
+  const off=!p||p.some(t=>t<0||t>1)||!pinOpen(i)
   node.style.visibility=off?'hidden':'visible'
   if(off)continue
   node.classList.toggle('veiled',!staticView&&!!occluded[i])
@@ -175,7 +175,7 @@ function hit(e){
  const rect=(document.body.classList.contains('static')?$('poster'):document.querySelector('canvas:not([hidden])')).getBoundingClientRect()
  let x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height,found=-1,best=Infinity
  for(let [id,p] of Object.entries(points)){
-  if(!p)continue
+  if(!p||!pinOpen(+id))continue
   let poly=bounds[id],within=false
   for(let j=0,k=poly.length-1;j<poly.length;k=j++){
    let [a,b]=poly[j],[c,d]=poly[k]
@@ -274,5 +274,5 @@ $('art').addEventListener('lostpointercapture',()=>viewDrag=null)
 window.addEventListener('keydown',e=>{
  if(e.altKey||e.metaKey||e.ctrlKey||document.querySelector('dialog[open]')||zoom.id>=0)return
  const step=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0
- if(step&&shown>=0)roomButtons[(shown+step+roomButtons.length)%roomButtons.length].click()
+ if(step&&shown>=0&&!live.busy)goScene((shown+step+roomButtons.length)%roomButtons.length)
 })
