@@ -36,12 +36,14 @@ from agent.app.skills.judgment import (
     ConversationChoice,
     DecisionContext,
     ExpressionMaterial,
+    FreeQuestionChoice,
     InterviewChoice,
     RejectedJudgmentError,
     SocialChoice,
     Source,
     expression_materials,
     public_refs,
+    question_reply,
     render_conversation,
     render_expression,
 )
@@ -234,15 +236,31 @@ def _statement_source(statement: Record) -> Source:
     )
 
 
-def _conversation_proposal(view, choice, response, status, *, materials=None, final_reaction=False):
+def _conversation_proposal(
+    view, choice, response, status, *, materials=None, final_reaction=False, question_turns=None
+):
     grounds, claim, next_check, expression_issue = view.resolve_conversation(choice)
     public_grounds = grounds
-    rendered = render_expression(choice, view, materials or {}, final_reaction=final_reaction)
+    line = None
+    if question_turns is not None:
+        original = choice
+        choice, next_check, line = question_reply(choice, view, grounds, next_check, question_turns)
+        if choice.purpose != original.purpose:
+            expression_issue = expression_issue or "question_reply_adjusted"
+        if choice is not original and next_check is not None and choice.purpose == "cross_check":
+            public_grounds = [*grounds, next_check]
+    if line is not None and choice.purpose == "defer":
+        public_grounds = []
+    rendered = (
+        render_expression(choice, view, materials or {}, final_reaction=final_reaction)
+        if line is None
+        else None
+    )
     if rendered is not None:
         line, source = rendered
         if source is not None:
             public_grounds = [*grounds, source]
-    else:
+    elif line is None:
         if choice.expression_plan is not None or expression_issue == "invalid_expression_plan":
             expression_issue = "invalid_expression_plan"
             choice = choice.model_copy(update={"public_excerpt": None})
@@ -525,7 +543,14 @@ class GameSkills:
         def interpret(choice):
             if choice.statement_candidate is None:
                 return _conversation_proposal(
-                    view, choice, response, "proposed", materials=materials
+                    view,
+                    choice,
+                    response,
+                    "proposed",
+                    materials=materials,
+                    question_turns=prompt["recent_turns"]
+                    if interview["action"]["type"] == "question"
+                    else None,
                 )
             if choice.statement_candidate > len(statements):
                 raise RejectedJudgmentError("invalid_statement_candidate")
@@ -547,7 +572,7 @@ class GameSkills:
         return await self._run(
             INTERVIEW_SKILL,
             prompt,
-            InterviewChoice,
+            FreeQuestionChoice if interview["action"]["type"] == "question" else InterviewChoice,
             interpret,
             response("fallback", FALLBACK_LINE, []),
         )
