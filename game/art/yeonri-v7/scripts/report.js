@@ -1,5 +1,6 @@
 ;(()=>{
  // 최종 수사 보고서. 주장·선택지는 서버(/api/deduction)에서 받고, 주장마다 근거를 골라 한 번만 제출한다.
+ // 고르지 않은 주장은 제출하지 않으며(선택적 제출), 제출 전에 주장별 답과 근거를 한 번 더 보여 준다.
  // 제출 뒤에는 서버 판정(입증·입증 부족)과 엔딩, 주민들의 마지막 한마디를 같은 보고서 아래에 붙인다.
  const report=$('report'), form=$('reportForm'), fields=$('reportFields')
  const groups=[['범인',['culprit']],['범행 방법',['method']],['동기',['motive']],['피해자 신원과 20년 전 실종 사건',['victim','pastIncident']],['실제 한지우',['actualIdentity']],['태석의 자백',['protectionMotive']]]
@@ -8,9 +9,9 @@
  form.append(verdictBox)
  const confirmBar=document.createElement('div')
  confirmBar.className='confirmBar';confirmBar.hidden=true
- confirmBar.innerHTML='<p role="alert">제출한 뒤에는 수정하거나 다시 제출할 수 없습니다. 이대로 제출할까요?</p><button type="button" data-act="review">더 검토하기</button><button type="button" data-act="send">제출 확정</button>'
+ confirmBar.innerHTML='<div class="confirmText"><p role="alert"></p><div class="summary"></div></div><div class="confirmActions"><button type="button" data-act="review">더 검토하기</button><button type="button" data-act="send">제출 확정</button></div>'
  form.querySelector('.signoff').after(confirmBar)
- let choices=[],claims=[],built=false,check=false
+ let choices=[],claims=[],built=false
  const draft={}
  function build(){
   const options=live.report?.options
@@ -28,9 +29,8 @@
    for(const claim of list){
     const label=document.createElement('label'),select=document.createElement('select')
     label.textContent=claim.question
-    select.required=true
     select.name='value-'+claim.claimType
-    select.add(new Option('선택하세요',''))
+    select.add(new Option('선택하지 않음',''))
     claim.options.forEach(o=>select.add(new Option(o.label,o.id)))
     select.value=draft[claim.claimType]?.valueId??''
     choices.push(select);claims.push(claim)
@@ -53,14 +53,11 @@
  }
  function sync(){
   const sent=!!live.report?.verdict,total=choices.length,n=choices.filter(s=>s.value).length
-  choices.forEach(s=>{
-   s.disabled=sent
-   s.setAttribute('aria-invalid',String(check&&!s.value))
-  })
+  choices.forEach(s=>{s.disabled=sent})
   form.querySelectorAll('.basis input').forEach(x=>x.disabled=sent)
   report.classList.toggle('sent',sent)
   $('ticks').innerHTML=choices.map(s=>s.value?'<i class="filled"></i>':'<i></i>').join('')
-  $('progressLabel').textContent=!live.report?.options?'보고서 양식을 불러오는 중…':sent?'보고서 제출 완료':check&&n<total?'미선택 문항 '+(total-n)+'개를 확인하세요.':'작성 현황　'+n+' / '+total
+  $('progressLabel').textContent=!live.report?.options?'보고서 양식을 불러오는 중…':sent?'보고서 제출 완료':'작성 현황　'+n+' / '+total+(n<total?'　· 고르지 않은 주장은 제출하지 않습니다':'')
   $('fileReport').hidden=sent
   $('fileReport').disabled=!total||live.busy
   $('amend').hidden=true
@@ -91,14 +88,14 @@
    '<h3>주장별 판정</h3><ul class="claimResults">'+rows+'</ul><h3>주민들의 마지막 한마디</h3><div class="lastWords">'+lines+'</div>'+
    '<div class="verdictActions"><button type="button" data-act="notes">수첩 다시 보기</button><button type="button" data-act="restart">새 조사</button></div>'
  }
- form.onchange=()=>{read();sync()}
+ form.onchange=()=>{read();sync();confirmBar.hidden=true}
  form.onsubmit=e=>{
   e.preventDefault()
   if(live.report?.verdict||live.busy)return
-  read()
-  const first=choices.find(s=>!s.value)
-  check=true;sync()
-  if(first){first.focus();first.scrollIntoView({block:'center'});return}
+  read();sync()
+  const count=live.deductionClaims(draft).length
+  confirmBar.querySelector('p').textContent='주장 '+count+'개를 제출합니다. 제출한 뒤에는 수정하거나 다시 제출할 수 없습니다. 이대로 제출할까요?'
+  confirmBar.querySelector('.summary').innerHTML=live.reportSummary(draft)
   confirmBar.hidden=false
   confirmBar.querySelector('[data-act=send]').focus()
  }
@@ -136,5 +133,5 @@
   build();sync();report.showModal();report.scrollTop=0
   live.loadRecords();live.loadReport()
  }
- live.resetReport=()=>{for(const k of Object.keys(draft))delete draft[k];built=false;check=false;choices=[];claims=[];fields.children[0].replaceChildren();fields.children[1].replaceChildren();sync()}
+ live.resetReport=()=>{for(const k of Object.keys(draft))delete draft[k];built=false;choices=[];claims=[];fields.children[0].replaceChildren();fields.children[1].replaceChildren();sync()}
 })()

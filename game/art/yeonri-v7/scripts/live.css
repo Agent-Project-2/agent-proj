@@ -52,7 +52,19 @@
 #report .basis label{color:var(--ink);margin:0}
 #report.sent .basis{border-style:solid;background:none}
 #report .confirmBar{display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:var(--gap);padding:10px 12px;border:1px solid var(--red);background:#fff3d24d}
-#report .confirmBar p{margin:0 auto 0 0;color:var(--red);font-size:15px}
+#report .confirmBar{flex-wrap:wrap;align-items:flex-start}
+#report .confirmText{flex:1 1 100%}
+#report .confirmBar p{margin:0 0 6px;color:var(--red);font-size:15px}
+#report .confirmActions{display:flex;gap:10px;margin-left:auto}
+#report .report-summary{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;max-height:42vh;overflow:auto}
+#report .report-summary>li{border:1px dashed #7b5938;padding:6px 10px;font-size:14px;color:var(--ink)}
+#report .report-summary strong{margin-right:.6em}
+#report .report-summary>li>span{font-weight:bold;color:var(--red)}
+#report .report-summary .summary-skip{opacity:.7}
+#report .report-summary .summary-skip span{color:#6a4a2a}
+#report .report-summary .refs{margin:3px 0 0;padding-left:1.2em;font-size:13px;color:#5b3b25}
+#report .report-summary .warn{margin:3px 0 0;font-size:13px;color:#6a4a2a}
+@media (max-width:760px){#report .report-summary{grid-template-columns:1fr}}
 #report .confirmBar button,#verdict button{border:1px solid var(--sepia);padding:8px 18px;font:15px Galmuri;color:var(--ink);background:#fffbdd57}
 #report .confirmBar [data-act=send],#verdict [data-act=restart]{background:var(--red);color:#fff1d6;border-color:var(--red)}
 #report .confirmBar button:hover,#verdict button:hover{filter:brightness(1.15)}

@@ -36,6 +36,7 @@ import {
   basisItems,
   basisSummary,
   deductionClaims,
+  reportSummary,
   parseRef,
   refLabel,
   unprovenNotes,
@@ -54,13 +55,19 @@ const UNKNOWN_TEXT =
 const WAKE_TEXT =
   "서버를 깨우는 중입니다. 한동안 쉬고 있던 서버라면 1분 정도 걸릴 수 있습니다. 화면을 닫지 말고 잠시만 기다려 주세요.";
 const emit = (name) => document.dispatchEvent(new CustomEvent(`live:${name}`));
-const emptyReport = () => ({ options: null, verdict: null, ending: null, reactions: null });
+const emptyReport = () => ({
+  options: null,
+  verdict: null,
+  ending: null,
+  reactions: null,
+});
 
 // ---------- 알림(수사 연락) ----------
 const box = document.querySelector("#liveNote");
 let noteTimer = null;
 let waking = null;
 let restarted = false;
+let arrived = false;
 /** v7 톤의 작은 알림 카드. retry가 있으면 "다시 시도", more가 있으면 추가 버튼을 보인다. */
 function notice(title, text, { retry = null, more = null, stay = false } = {}) {
   clearTimeout(noteTimer);
@@ -125,8 +132,14 @@ async function sendAwake(path, options) {
   try {
     return await sendOnce(
       () =>
-        fetch(path, { ...options, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) }).then(contacted),
-      { wait: wakeServer, stale: () => Date.now() - lastContact > CONFIRM_AWAKE_AFTER_MS },
+        fetch(path, {
+          ...options,
+          signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+        }).then(contacted),
+      {
+        wait: wakeServer,
+        stale: () => Date.now() - lastContact > CONFIRM_AWAKE_AFTER_MS,
+      },
     );
   } finally {
     clearTimeout(slow);
@@ -159,6 +172,12 @@ function forgetRecords() {
   live.records = null;
   live.relations = null;
 }
+/** 상태가 바뀌면 수첩·인물 관계 기록도 낡으므로 비우고, 기록을 보여 주는 창이 열려 있으면 바로 다시 읽는다. */
+function refreshRecords() {
+  forgetRecords();
+  if (["book", "report", "interview"].some((id) => $(id)?.open)) loadRecords();
+  else emit("records");
+}
 async function start(fresh = false) {
   live.busy = true;
   try {
@@ -172,6 +191,8 @@ async function start(fresh = false) {
     setState(state);
     emit("records");
     emit("report");
+    loadRecords();
+    if (!arrived) arrive();
     return true;
   } catch {
     notice(
@@ -219,11 +240,16 @@ async function send(action, requestId = pendingActions.reuse(action, newRequestI
   pendingActions.settle(action, requestId);
   const { state: updated, result } = body;
   const meanwhile = newResidentActions(before, updated ?? before);
-  if (meanwhile.length) forgetRecords();
   const also = meanwhile.length
     ? ` 다만 그사이 다음 일이 먼저 반영되어 수첩에 기록되었습니다: ${meanwhile.join(" / ")}`
     : "";
   if (updated) setState(updated);
+  // 증거 확보·면담·주민 행동으로 상태가 바뀌면 수첩과 인물 관계도 새로 읽는다.
+  if (
+    updated &&
+    (updated.sessionId !== before.sessionId || updated.stateVersion !== before.stateVersion)
+  )
+    refreshRecords();
   if (result.status === "accepted" && replyDisplayOf(result) === "notice") {
     notice("주민이 대답하지 못했습니다", result.message + also);
     return { ok: false, result };
@@ -306,7 +332,9 @@ async function saveRecord(draft) {
   }
   if (outcomeOf(data) === "unknown") {
     pendingRecords.remember(body.record, body);
-    notice("적용 여부를 확인하지 못했습니다", UNKNOWN_TEXT, { retry: () => saveRecord(draft) });
+    notice("적용 여부를 확인하지 못했습니다", UNKNOWN_TEXT, {
+      retry: () => saveRecord(draft),
+    });
     return false;
   }
   pendingRecords.settle(body.record, body.requestId);
@@ -406,13 +434,10 @@ async function talk(npcId, intent, data) {
   const { ok, result } = await send({ type: intent, npcId, ...data });
   if (!ok) return false;
   if (replyDisplayOf(result) === "testimony") {
-    forgetRecords();
-    loadRecords();
     notice("공식 진술로 기록됨", result.title ?? result.message);
   }
   if (result.evidenceId) {
     const e = live.state.evidence.find((item) => item.id === result.evidenceId);
-    forgetRecords();
     notice(
       "자발적으로 제공된 자료",
       `${npc?.name ?? "주민"}이 건넨 「${e?.title}」를 수첩에 보관했습니다.`,
@@ -483,13 +508,19 @@ Object.assign(live, {
   recordKinds: RECORD_KINDS,
   statusLabels: STATUS_LABELS,
   endingLabels: ENDING_LABELS,
-  caseText: { background: CASE_BACKGROUND, purpose: CASE_PURPOSE, method: CASE_METHOD },
+  caseText: {
+    background: CASE_BACKGROUND,
+    purpose: CASE_PURPOSE,
+    method: CASE_METHOD,
+  },
   goal: () => investigationGoal(live.state, live.records),
   official: (eventId) => officialForTurn(live.records, eventId),
   officialCount: () => officialStatements(live.records).length,
   basisItems: () => basisItems(live.state, live.records),
   refLabel: (ref) => refLabel(live.state, ref, live.records),
   deductionClaims: (draft) => deductionClaims(live.report.options, draft),
+  reportSummary: (draft) =>
+    reportSummary(live.state, { options: live.report.options, draft }, live.records),
 });
 
 // 주민 행동(#82)은 조사관 요청 없이 서버에 반영되므로, 쉬는 동안 공개 상태를 다시 읽어 화면에 보인다.
@@ -499,9 +530,8 @@ const liveSync = createLiveSync({
   apply(incoming) {
     if (!shouldApply(live.state, incoming, { busy: live.busy })) return;
     const actions = newResidentActions(live.state, incoming);
-    forgetRecords();
     setState(incoming);
-    if ($("book").open || $("report").open || $("interview").open) loadRecords();
+    refreshRecords();
     if (actions.length) notice("마을 소식", actions.join(" / "));
   },
 });
@@ -516,9 +546,12 @@ document.addEventListener("visibilitychange", () => {
   if (idle) wakeServer().then(() => liveSync.tick());
 });
 
-if (await start()) {
-  liveSync.start();
-  loadRecords();
+// 처음 연결에 실패해도 주민 행동 동기화는 켜 둔다(상태가 없으면 읽지 않는다). 다시 연결에 성공하면 그때부터 반영된다.
+liveSync.start();
+start();
+
+function arrive() {
+  arrived = true;
   const fresh = live.state.events.length <= 1 && live.state.stateVersion <= 1;
   const arrival = live.state.events[0]?.text ?? "";
   notice(
