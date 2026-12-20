@@ -224,7 +224,7 @@ NPC의 관계와 행동 변화에 따라 새로운 증언이나 증거를 확보
 
 위 화면은 현재 기본 화면(v7 연리마을)을 API 키 없이 로컬에서 실행해 캡처한 실제 게임 화면이다. 면담 화면은 질문을 보내기 전 상태다. 이전 화면은 `/casebook.html`에 남아 있다.
 
-**화면 구성 (B)**
+**화면 구성**
 
 - **시작 화면:** 수첩 표지 재질의 시작 화면에서 `조사 시작`을 누르면 마을로 들어가며, 진행 중인 조사가 있으면 `조사 이어하기`로 표시한다.
 - **장소 장면:** 장소 5곳의 외관과 실내(의료원 골목 포함)를 픽셀 아트 장면으로 보여 준다. 의료원·마을기록관·연리다방·구 마을 사무소는 화면 왼쪽 아래 버튼으로 실내와 외부를 오가며, 지도 이동과 같은 디더링 전환과 발소리가 난다.
@@ -1047,9 +1047,9 @@ AI 생성 결과를 검토하는 과정에서 프롬프트 개선만으로 해�
 
 이를 통해 생성형 AI의 활용 범위를 넓히면서도 결과의 정확성과 시스템의 일관성을 유지하고자 하였다.
 
-### 10.4. 외부 Skill 및 MCP 활용 (B)
+### 10.4. 외부 Skill 및 MCP 활용
 
-B는 게임 화면·아트·배포 작업에서 외부 Skill과 MCP를 개발 보조 도구로 활용하였다. 게임 안에서 NPC 판단에 쓰는 Agent Skills와 게임 MCP 서버는 [8.6. MCP](#86-mcp)·[8.7. Agent Skills](#87-agent-skills)에서 설명하며, 여기서는 화면·에셋 제작과 개발 과정에서 활용한 개발 보조 도구만 정리한다. B가 공식 MCP SDK로 구현한 게임 MCP 서버와 게임 도구([PR #68](https://github.com/Agent-Project-2/agent-proj/pull/68) · [PR #123](https://github.com/Agent-Project-2/agent-proj/pull/123))는 게임 내부 기술이므로 8.6에서 다루며, 아래 도구들은 게임 실행 중에는 사용되지 않는다.
+게임 화면·아트·배포 작업에서 외부 Skill과 MCP를 개발 보조 도구로 활용하였다. 게임 안에서 NPC 판단에 쓰는 Agent Skills와 게임 MCP 서버는 [8.6. MCP](#86-mcp)·[8.7. Agent Skills](#87-agent-skills)에서 설명하며, 여기서는 화면·에셋 제작과 개발 과정에서 활용한 개발 보조 도구만 정리한다. 공식 MCP SDK로 구현한 게임 MCP 서버와 게임 도구([PR #68](https://github.com/Agent-Project-2/agent-proj/pull/68) · [PR #123](https://github.com/Agent-Project-2/agent-proj/pull/123))는 게임 내부 기술이므로 8.6에서 다루며, 아래 도구들은 게임 실행 중에는 사용되지 않는다.
 
 **활용 요약**
 
@@ -1060,11 +1060,11 @@ B는 게임 화면·아트·배포 작업에서 외부 Skill과 MCP를 개발 �
 | 외부 Skill | [Codixel](https://github.com/mankidev/codixel/tree/604a9dcbcc4e386bc48188b5f7f49099f5d04db7) (MIT)                    | 참조 이미지 픽셀화와 단계별 검토 기법 참고                                                                                                    | 아래 표                                                                                                                   |
 | MCP        | PixelLab MCP                                                                                                          | 주민 4명의 초상화·서 있는 그림 후보 생성(`create_image_pro`), 방향 회전(`create_character_pro_flash`), 얼굴 재생성(`inpaint_image_pro_flash`) | [PR #66](https://github.com/Agent-Project-2/agent-proj/pull/66) · [게임 구현 및 시연 근거](docs/game-implementation-b.md) |
 | 작업 지침  | `AGENTS.md` (`CLAUDE.md`에서 참조)                                                                                    | Claude Code 작업 시 담당 범위·브랜치·검사·기록 규칙 전달                                                                                      | [AGENTS.md](AGENTS.md)                                                                                                    |
-| 배포 연동  | Render API                                                                                                            | Claude Code가 B의 요청으로 Render 서비스 설정·수동 배포·로그 확인을 수행하고 B가 결과를 확인                                                  | [PR #199](https://github.com/Agent-Project-2/agent-proj/pull/199) · [배포 환경 검증](docs/deploy-verification-b.md)       |
+| 배포 연동  | Render API                                                                                                            | Claude Code로 Render 서비스 설정·수동 배포·로그 확인을 수행하고 결과를 확인                                                                   | [PR #199](https://github.com/Agent-Project-2/agent-proj/pull/199) · [배포 환경 검증](docs/deploy-verification-b.md)       |
 
 **v7 화면 제작에 활용한 외부 Skill**
 
-v7 연리마을 화면은 B가 제공받은 **Yeonri Pixel Skill v4**의 장면 제작 코드를 바탕으로, 마을을 돌아다니며 단서를 조사하고 주민을 면담하는 화면으로 확장한 결과물(`Yeonri-Handoff-v7`)이다. 원 프로젝트의 `skills-lock.json`에는 Pixelcore와 Codixel이 기록돼 있다.
+v7 연리마을 화면은 제공받은 **Yeonri Pixel Skill v4**의 장면 제작 코드를 바탕으로, 마을을 돌아다니며 단서를 조사하고 주민을 면담하는 화면으로 확장한 결과물(`Yeonri-Handoff-v7`)이다. 원 프로젝트의 `skills-lock.json`에는 Pixelcore와 Codixel이 기록돼 있다.
 
 | 출처            | 원본 파일과 역할                                                                                   | 연리마을에서 대응하는 구현                                                                                                               |
 | --------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1092,7 +1092,7 @@ v7 빌드 경로에서 Pixelcore의 `assets/engine/pixelcore.js`나 Codixel의 `
 
 **MCP 활용 방식**
 
-- **PixelLab MCP:** Claude Code가 PixelLab MCP로 주민 그림 후보를 생성하고 Python(PIL)으로 피부 팔레트·눈·얼굴 음영을 픽셀 단위로 보정하였다. B는 화풍 방향과 참고 이미지를 정하고 후보를 고른 뒤, PixelLab 편집기에서 일부 초상화를 직접 수정하였다.
+- **PixelLab MCP:** Claude Code가 PixelLab MCP로 주민 그림 후보를 생성하고 Python(PIL)으로 피부 팔레트·눈·얼굴 음영을 픽셀 단위로 보정하였다. 화풍 방향과 참고 이미지를 정해 후보를 고른 뒤, PixelLab 편집기에서 일부 초상화를 직접 수정하였다.
 
 ---
 
@@ -1320,12 +1320,20 @@ PRD의 완료 기준에 따라 개별 기능, 시스템 연동, 게임 플레이
 
 | 대상        | 주요 검증 내용                                                             |             결과 |
 | ----------- | -------------------------------------------------------------------------- | ---------------: |
-| AI 에이전트 | 기억·비밀 관리, 관계·소문 전파, 심문, 자율 판단, Skills, 상태 저장 및 복원 |       530건 통과 |
+| AI 에이전트 | 기억·비밀 관리, 관계·소문 전파, 심문, 자율 판단, Skills, 상태 저장 및 복원 |       567건 통과 |
 | 게임 서버   | 세션, 조사, 증거 관리, 행동 승인, 수첩, 추리 판정, 엔딩                    |       507건 통과 |
-| 클라이언트  | 화면 구성, 요청 처리, 상태 동기화, 최종 보고                               |        68건 통과 |
-| **합계**    |                                                                            | **1,105건 통과** |
+| 클라이언트  | 화면 구성, 요청 처리, 상태 동기화, 서버 깨우기·재시도, 최종 보고           |        68건 통과 |
+| **합계**    |                                                                            | **1,142건 통과** |
 
-2026년 12월 20일 [PR #210](https://github.com/Agent-Project-2/agent-proj/pull/210)의 전체 테스트 실행 기록 기준이며, 별도 집중 회귀 검사 건수는 합산하지 않았다.
+| 대상        | 실행 명령                                   | 테스트 위치         |
+| ----------- | ------------------------------------------- | ------------------- |
+| AI 에이전트 | `python -m pytest agent/tests`              | `agent/tests`       |
+| 게임 서버   | `python -m pytest` (`game/server`에서 실행) | `game/server/tests` |
+| 클라이언트  | `node --test` (`game/client`에서 실행)      | `game/client/tests` |
+
+2026년 12월 20일 main 커밋 `82555f0`([PR #223](https://github.com/Agent-Project-2/agent-proj/pull/223) 병합 후)에서 세 묶음을 모두 다시 실행한 결과이며, 외부 LLM 호출은 없었다. 별도 집중 회귀 검사 건수는 합산하지 않았다. 이전 기준([PR #210](https://github.com/Agent-Project-2/agent-proj/pull/210), 1,105건) 이후 AI 에이전트 테스트가 37건 늘었다.
+
+v7 연리마을 화면(`game/art/yeonri-v7/scripts`)의 장면 전환·조사 확대·출입 버튼·면담 초상화는 단위 테스트 대신 로컬 서버와 Playwright 브라우저에서 확인하였다(실시간 WebGL 모드와 정적 이미지 모드, 1600×900·1366×768·390×844). 근거는 [PR #219](https://github.com/Agent-Project-2/agent-proj/pull/219) · [PR #221](https://github.com/Agent-Project-2/agent-proj/pull/221) · [PR #223](https://github.com/Agent-Project-2/agent-proj/pull/223)에 기록하였다.
 
 ### 12.3. 통합 및 회귀 테스트
 
@@ -1505,7 +1513,7 @@ Gemini 3.5 Flash-Lite를 연결하여 실제 모델의 응답 생성, Skills 선
 | 면담·약속 및 증거 조회 연동 | 공식 진술 승인과 구조화 면담 응답, 증거를 붙인 약속과 이행 연결, NPC 증거 조회 범위 제한                              | [PR #133](https://github.com/Agent-Project-2/agent-proj/pull/133) · [PR #176](https://github.com/Agent-Project-2/agent-proj/pull/176) · [PR #175](https://github.com/Agent-Project-2/agent-proj/pull/175)                                                                                                                                                                                               |
 | 수첩·추리 판정 및 엔딩      | 수첩 연결·모순 기록, 증거·공식 진술 조합 채점, 기본 엔딩 4종, 마지막 대사 표시                                        | [PR #65](https://github.com/Agent-Project-2/agent-proj/pull/65) · [PR #134](https://github.com/Agent-Project-2/agent-proj/pull/134) · [PR #149](https://github.com/Agent-Project-2/agent-proj/pull/149)                                                                                                                                                                                                 |
 | 게임 화면 및 픽셀 아트      | 시작·지도·현장·면담·수첩·보고 화면, 장소 5곳과 주민 4명의 픽셀 아트(PixelLab MCP·Python 보정)                         | [PR #50](https://github.com/Agent-Project-2/agent-proj/pull/50) · [PR #59](https://github.com/Agent-Project-2/agent-proj/pull/59) · [PR #66](https://github.com/Agent-Project-2/agent-proj/pull/66) · [PR #120](https://github.com/Agent-Project-2/agent-proj/pull/120)                                                                                                                                 |
-| v7 연리마을 화면 통합       | v7 화면의 실제 데이터 연결, 시작 화면, 실내·외부 출입 버튼과 전환 연출, 면담 초상화 통일, 외부 Skill 활용 기록        | [PR #219](https://github.com/Agent-Project-2/agent-proj/pull/219) · [PR #221](https://github.com/Agent-Project-2/agent-proj/pull/221) · [PR #223](https://github.com/Agent-Project-2/agent-proj/pull/223) · [10.4절](#104-외부-skill-및-mcp-활용-b)                                                                                                                                                     |
+| v7 연리마을 화면 통합       | v7 화면의 실제 데이터 연결, 시작 화면, 실내·외부 출입 버튼과 전환 연출, 면담 초상화 통일, 외부 Skill 활용 기록        | [PR #219](https://github.com/Agent-Project-2/agent-proj/pull/219) · [PR #221](https://github.com/Agent-Project-2/agent-proj/pull/221) · [PR #223](https://github.com/Agent-Project-2/agent-proj/pull/223) · [10.4절](#104-외부-skill-및-mcp-활용)                                                                                                                                                       |
 | 평가·시연용 배포            | Docker·Render 배포 구성과 실제 배포, 모델 키 등록, 콜드 스타트 대응, 접속 비밀번호 제거                               | [PR #181](https://github.com/Agent-Project-2/agent-proj/pull/181) · [PR #199](https://github.com/Agent-Project-2/agent-proj/pull/199) · [PR #200](https://github.com/Agent-Project-2/agent-proj/pull/200) · [PR #205](https://github.com/Agent-Project-2/agent-proj/pull/205) · [PR #217](https://github.com/Agent-Project-2/agent-proj/pull/217) · [배포 환경 검증](docs/deploy-verification-b.md)     |
 | 검증 및 플레이 테스트 대응  | 실제 MCP 전후 상태·거부·중복, 재접속, 브라우저 두 경로 플레이, 새 체크아웃 재현, 계약 호환성, 배포 플레이 피드백 반영 | [PR #151](https://github.com/Agent-Project-2/agent-proj/pull/151) · [PR #158](https://github.com/Agent-Project-2/agent-proj/pull/158) · [PR #161](https://github.com/Agent-Project-2/agent-proj/pull/161) · [PR #177](https://github.com/Agent-Project-2/agent-proj/pull/177) · [PR #210](https://github.com/Agent-Project-2/agent-proj/pull/210) · [최종 검증 B 측 기록](docs/final-verification-b.md) |
 | 협업 환경 및 문서           | 초기 저장소·린트·CI·양식, 초기 PRD·TodoList, 게임 계약·실행 안내, README 게임 영역 작성, A의 PR 검토·승인             | [PR #22](https://github.com/Agent-Project-2/agent-proj/pull/22) · [PR #136](https://github.com/Agent-Project-2/agent-proj/pull/136) · [PR #163](https://github.com/Agent-Project-2/agent-proj/pull/163) · [PR #178](https://github.com/Agent-Project-2/agent-proj/pull/178) · [PR #202](https://github.com/Agent-Project-2/agent-proj/pull/202)                                                         |
@@ -1538,9 +1546,15 @@ Gemini 3.5 Flash-Lite를 연결하여 실제 모델의 응답 생성, Skills 선
 
 ### 15.1. 프로젝트 한계
 
-| 구분 | 한계 | 개선 방향 |
-| ---- | ---- | --------- |
-|      |      |           |
+| 구분                | 한계                                                                                                                                                                                                                                                       | 개선 방향                                                                                 |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 화면 자동 검사      | v7 연리마을 화면의 장면 전환·조사 확대·출입 버튼은 브라우저에서 직접 확인했으며, 클라이언트 단위 테스트(`game/client/tests`)는 이 화면의 데이터 연결(`bridge.js`)을 다루지 않는다                                                                          | 장면·조사 위치와 서버 ID 대응표, 출입 버튼 대상 장면을 검사하는 Playwright 회귀 검사 추가 |
+| 미리 렌더링한 장면  | WebGL 2를 쓸 수 없을 때 쓰는 장면 이미지는 원본에서 추출한 것이라, 화면 원본을 고쳐도 다시 렌더링하기 전까지 반영되지 않는다(예: 구 마을 사무소 안내판 삭제는 실시간 화면에만 반영). 이 환경에서 장면 다시 렌더링은 10분 이상 걸려 마감 전 수행하지 못했다 | 변경된 장면만 다시 렌더링하는 빌드 단계와 이미지 차이 검사                                |
+| 화면 원본 구조      | 제공받은 단일 HTML 원본을 조각 파일로 나눠 조립하므로 전역 함수·변수에 의존하고, 모듈 경계와 타입 검사가 없다                                                                                                                                              | 장면·조사·면담 UI를 모듈로 분리하고 화면 상태를 한곳에서 관리                             |
+| 서버·화면 장소 이름 | v7 화면은 연리 장소 이름을, 서버는 무연리 장소 이름을 써서 화면 대응표로 연결한다                                                                                                                                                                          | 공통 계약에 표시용 이름을 두어 한 곳에서 관리                                             |
+| 무료 배포 환경      | Render 무료 인스턴스는 유휴 후 첫 접속이 늦고, 재시작·재배포 시 컨테이너 임시 디스크의 게임 세션과 서버 전체 호출 누계가 초기화될 수 있다                                                                                                                  | 유료 인스턴스나 영구 저장소 볼륨 사용                                                     |
+
+자동 배포를 끄고 병합 후 검증한 커밋만 수동으로 배포하는 방식은 평가 기간 동안 시연 버전을 통제하기 위해 합의한 운영 정책이며([#182](https://github.com/Agent-Project-2/agent-proj/issues/182)), 위 한계와는 구분한다.
 
 ### 15.2. 프로젝트 회고
 
@@ -1557,6 +1571,14 @@ Gemini 3.5 Flash-Lite를 연결하여 실제 모델의 응답 생성, Skills 선
 돌이켜 보면 기능을 어떻게 구현할지에 대해서는 깊이 고민했지만, 그것을 통해 플레이어가 어떤 경험을 하게 될지에 대해서는 상대적으로 소홀했던 것 같다. 조금 더 일찍 실제 게임을 플레이하며 부족한 부분을 찾아 나갔다면, 처음 상상했던 세계에 조금 더 가까워질 수 있지 않았을까 싶다.
 
 **팀원 B — 윤청우**
+
+처음에는 게임 서버와 수사 규칙을 먼저 단단하게 만드는 데 집중했다. 사건의 진실은 서버가 읽기 전용으로 쥐고, NPC나 LLM이 무엇을 요청하든 서버가 권한과 규칙을 확인한 뒤에만 상태를 바꾸도록 한 구조는 끝까지 흔들리지 않았다. 덕분에 AI 쪽이 바뀌어도 게임 상태가 깨지지 않았고, 신뢰·압박 경로가 같은 진실로 수렴하는 것도 검증할 수 있었다.
+
+반면 화면은 오랫동안 기능 확인용 수첩 화면에 머물렀다. 조사·면담·보고가 모두 동작해도 플레이어가 마을을 걷는다는 느낌은 부족했다. 마지막 단계에서 v7 연리마을 화면을 들여오며 장면과 조사 위치를 서버 ID와 하나씩 잇고, 출입 버튼과 전환 효과·효과음처럼 작은 연출을 더하니 같은 기능이 전혀 다르게 느껴졌다. 게임 경험이 규칙만큼이나 화면과 반응에서 나온다는 것을 늦게 체감한 셈이다.
+
+외부 Skill과 PixelLab MCP, 3D 픽셀 아트 렌더링 자료를 참고하며 장면을 만들고 다듬었지만, 생성 결과를 그대로 쓰기보다 고르고 보정하고 실제 화면에서 다시 확인하는 데 더 많은 시간이 들었다. 미리 렌더링한 장면은 다시 렌더링하는 비용이 커서, 사무소 안내판처럼 작은 수정도 실시간 화면에만 반영하고 마감을 맞춰야 했던 점이 아쉽다.
+
+배포 과정에서는 콜드 스타트 502, 환경변수 재시작 문제처럼 로컬에서는 보이지 않던 문제를 실제 주소에서 하나씩 확인하며 고쳤다. 화면을 더 일찍 실제 게임 형태로 붙이고, 플레이와 배포 확인을 개발 초반부터 반복했다면 연출과 검증 모두 더 여유 있게 다듬을 수 있었을 것이다.
 
 ---
 
@@ -1591,6 +1613,13 @@ Gemini 3.5 Flash-Lite를 연결하여 실제 모델의 응답 생성, Skills 선
 **관련 연구**
 
 - Park, J. S. et al. (2023). [Generative Agents: Interactive Simulacra of Human Behavior](https://arxiv.org/abs/2304.03442)
+
+**화면·아트 제작 참고 자료**
+
+- [3D Pixel Art — The Game Dev Atlas](https://www.spritefusion.com/game-dev-atlas/pixel-art/3d-pixel-art)
+- [MengTo/Skills](https://github.com/MengTo/Skills) · [design-spatial-ar-readouts](https://github.com/MengTo/Skills/blob/main/agent-skills/procedural-film/design-spatial-ar-readouts/SKILL.md)
+- [Codixel](https://github.com/mankidev/codixel/blob/main/SKILL.md)
+- [Pixelcore](https://github.com/xikhar/pixelcore)
 
 **유사 게임 및 프로젝트**
 
