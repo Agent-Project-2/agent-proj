@@ -765,7 +765,7 @@ async def check_free_question_public_evidence(root):
                     and row.get("origin", {}).get("type") == "evidence"
                 }
                 args["question_intent"] = "fact"
-                if phase != "shown":
+                if phase in {"private", "acquired"}:
                     assert not public
                     if text == day_question:
                         args.update(
@@ -780,15 +780,18 @@ async def check_free_question_public_evidence(root):
                     assert "E07" not in public
                     number = public["E05"]
                     args.update(
-                        question_intent="follow_up",
+                        question_intent=None,
                         purpose="answer",
                         grounds=[{"source": number, "relation": "supports"}],
-                        public_excerpt=number,
+                        expression_plan={"material": f"source-{number}", "focus": "verification"},
                     )
                     assert any(turn["question"] == day_question for turn in prompt["recent_turns"])
                 elif text == person_question and "E07" in public:
-                    assert text == person_question
-                    args["next_check"] = public["E07"]
+                    args.update(
+                        question_intent="fact" if phase == "withhold" else None,
+                        purpose="defer" if phase == "withhold" else "answer",
+                        grounds=[{"source": public["E07"], "relation": "context"}],
+                    )
                 assert "E09" not in public
         return ModelResponse(parts=[ToolCallPart(name, args)])
 
@@ -829,15 +832,17 @@ async def check_free_question_public_evidence(root):
                 assert bridge._store.model_requests_used() == before + 2
                 [trace] = [line for line in logs.output if "question_trace=" in line]
                 assert text not in trace and "initial-taeseok" not in trace
-                if phase != "shown" and text == day_question:
+                if phase in {"private", "acquired"} and text == day_question:
                     assert "'model_purpose': 'answer'" in trace
                     assert "'adjustment': 'no_usable_public_reply'" in trace
                     assert "'final_purpose': 'defer'" in trace
-                if phase != "shown" and text == person_question:
+                if phase in {"private", "acquired"} and text == person_question:
                     assert "'next_check': 'unavailable'" in trace
                     assert "'final_public_refs': []" in trace
                 if phase == "shown":
                     assert "'final_public_refs': [{'type': 'evidence', 'id':" in trace
+                if phase == "withhold":
+                    assert "'final_public_refs': []" in trace
                 return reply["message"]
 
             await find_taeseok()
@@ -859,10 +864,96 @@ async def check_free_question_public_evidence(root):
             await act("present_evidence", npcId="taeseok", evidenceId="E07")
             await act("present_evidence", npcId="taeseok", evidenceId="E09")
             direction = await ask(person_question)
-            assert "말씀드리기 어렵" in direction and "과거 실종 수사 기록" in direction
+            assert "과거 실종 수사 기록" in direction and "대조" in direction
             assert "동일인" not in direction
+            phase = "withhold"
+            assert await ask(person_question) == first
             assert not bridge._reader.load(bridge.case, session).official_statements()
     print("product free questions: private, acquired, presented answer and safe next check passed")
+
+
+async def check_contended_interview(root):
+    social_started = asyncio.Event()
+    release_social = asyncio.Event()
+    follow_up_started = asyncio.Event()
+
+    async def model(messages, info):
+        prompt = json.loads(
+            next(
+                part.content
+                for message in messages
+                for part in message.parts
+                if isinstance(part, UserPromptPart)
+            )
+        )
+        social = prompt["task"] == "npc_event_action"
+        loaded = any(entry.active for entry in info.model_request_parameters.deferred_capabilities)
+        if not loaded:
+            tool, args = (
+                "load_capability",
+                {"id": "social-decision" if social else "interview-judgment"},
+            )
+        elif social:
+            option = next(
+                row["number"]
+                for row in prompt["candidates"]
+                if row.get("candidate", {}).get("type") == "offer_evidence"
+            )
+            social_started.set()
+            await release_social.wait()
+            tool, args = "submit_judgment", {"candidate": option, "grounds": []}
+        else:
+            tool, args = "submit_judgment", {"purpose": "defer", "grounds": []}
+        return ModelResponse(parts=[ToolCallPart(tool, args)])
+
+    async with product_app(
+        root / "contended-game.db", root / "contended-npc.db", FunctionModel(model)
+    ) as (app, server, bridge, _):
+        async with (
+            httpx2.AsyncClient(
+                transport=httpx2.ASGITransport(app=app), base_url="http://game.test"
+            ) as http,
+            Client(server) as sdk,
+        ):
+            session = (await http.get("/api/session")).json()["sessionId"]
+
+            async def act(request, action):
+                return await http.post(
+                    "/api/actions",
+                    json={"sessionId": session, "requestId": request, "action": action},
+                )
+
+            game = bridge._reader.load(bridge.case, session)
+            travel = await act("go", {"type": "travel", "locationId": game.npc_location("taeseok")})
+            assert travel.json()["result"]["status"] == "accepted"
+            action = {"type": "question", "npcId": "taeseok", "text": "확인할 자료가 있나요?"}
+            first = await act("first", action)
+            assert first.json()["result"]["status"] == "accepted"
+
+            original = bridge.interview
+
+            async def observe(*args, **kwargs):
+                follow_up_started.set()
+                return await original(*args, **kwargs)
+
+            bridge.interview = observe
+            async with asyncio.timeout(5), asyncio.TaskGroup() as tasks:
+                background = tasks.create_task(bridge.consume(session, sdk))
+                await social_started.wait()
+                with TestCase().assertLogs("agent.app.game_runtime", level="INFO") as logs:
+                    follow_up = tasks.create_task(act("follow-up", action))
+                    await follow_up_started.wait()
+                    release_social.set()
+                    response = await follow_up
+                assert response.status_code == 503
+                assert response.json()["result"]["error"]["code"] == "RESPONSE_UNAVAILABLE"
+                assert any("reason=STALE_STATE" in line for line in logs.output)
+                assert any(row["status"] == "accepted" for row in await background)
+            assert bridge._store.model_requests_used() == 4
+            assert (await act("retry", action)).json()["result"]["status"] == "accepted"
+    print(
+        "product contended interview: social write approved, stale follow-up rejected before model"
+    )
 
 
 if __name__ == "__main__":
@@ -871,3 +962,4 @@ if __name__ == "__main__":
         asyncio.run(check_promise(Path(directory)))
         asyncio.run(check_interview_deadline(Path(directory)))
         asyncio.run(check_free_question_public_evidence(Path(directory)))
+        asyncio.run(check_contended_interview(Path(directory)))
