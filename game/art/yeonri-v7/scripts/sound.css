@@ -1,0 +1,14 @@
+#soundPanel{inset:auto 3vw 12vh auto;margin:0;padding:18px;width:min(320px,94vw);border:1px solid #807056;background:#171b20;color:#f3e5cc;box-shadow:0 7px 28px #000a;font:14px/1.6 Galmuri,sans-serif;max-height:85dvh;overflow:auto}
+.soundHead,.soundFoot,#soundPanel label{display:flex;align-items:center;gap:9px}
+.soundHead{justify-content:space-between;border-bottom:1px solid #50483d;padding-bottom:6px}
+#soundPanel #songName{margin:12px 0;color:var(--gold);overflow-wrap:anywhere}
+#soundPanel label{margin:9px 0;display:grid;grid-template-columns:64px 1fr 40px}
+#soundPanel input[type=range]{width:100%;margin:0}
+#soundPanel output{display:block;text-align:right}
+#soundPanel button{min-height:30px;padding:4px 8px;font-size:13px}
+#soundPanel .soundFoot button{background:#2b333c}
+#soundPanel .soundFoot button:hover{background:#45403b}
+.soundFoot{margin-top:12px}
+#soundPanel .soundHead button{font-size:21px}
+#soundPanel:popover-open{display:block}
+@media(max-width:520px){.transport{flex-wrap:wrap}.transport .actions{margin-left:auto}#soundPanel{bottom:7dvh}}

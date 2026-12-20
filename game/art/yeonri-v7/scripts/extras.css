@@ -1,0 +1,32 @@
+#reading{position:absolute;right:1.25%;top:50%;width:26%;max-height:59%;overflow:auto;padding:1.25em 1.4em;color:#f5ebd9;background:#060606;opacity:0;transform:translate(30%,-50%);transition:opacity .32s,transform .38s ease;pointer-events:none;word-break:keep-all;scrollbar-width:thin;font:clamp(12px,1.2cqw,24px)/1.65 Galmuri,sans-serif}
+#reading.visible{opacity:1;transform:translate(0,-50%);pointer-events:auto}
+#reading strong{display:block;font-size:1.25em;margin:.6em 0 .3em;color:#f3ca8e;line-height:1.35}
+#reading p{margin:0;min-height:3.3em}
+.readIndex{display:flex;align-items:center;border-bottom:1px solid #635847;padding-bottom:.35em}
+.readIndex span{margin-right:auto;font-size:.82em;color:#d5c5ae}
+#reading button{border-radius:0;background:#28231d;padding:0;width:1.4em;min-height:1.35em;margin-left:3px;font:1.25em Arial}
+#reading button:hover{background:#644f36}
+@container(max-width:650px){
+ #reading{font-size:10px;width:32%;padding:.45em .6em;line-height:1.35;word-break:normal;max-height:55%}
+ #reading strong{font-size:1.05em;margin:.18em 0}
+ #reading p{min-height:0}
+ .readIndex{padding:0}
+}
+#book .transcript{display:grid;grid-template-columns:min(22%,176px) 1fr;gap:4%;margin-top:1.3em}
+#book .transcript .polaroid{width:100%;margin:0;align-self:start}
+#book .transcript canvas{height:auto;cursor:default;margin-bottom:7%}
+#book .chronicle{max-height:57dvh;overflow:auto;overscroll-behavior:contain;padding-right:1em;overflow-wrap:anywhere;scrollbar-color:#997752 #191512;scrollbar-width:thin}
+#book .chronicle article{border-top:1px solid #715d43;padding:1em 0}
+#book .chronicle b{color:#e5bb7c;font-weight:normal}
+#book .chronicle img{display:block;width:min(100%,240px);height:auto;image-rendering:pixelated;margin-top:.5em}
+#book .chronicle p{white-space:pre-wrap}
+@media(max-width:540px){#book .transcript{grid-template-columns:23% 1fr}#book .chronicle{padding-right:.25em}}
+@media(max-width:720px){header .group{grid-template-columns:repeat(5,minmax(0,1fr))}header .group button{padding:2px;min-width:0}}
+@media(max-width:420px){header .group button{font-size:10px}}
+#book .transcriptBody{min-width:0}
+#book .transcriptTabs{display:flex;flex-wrap:wrap;gap:.45em;margin-bottom:.7em}
+#book .transcriptTabs button{font:14px Galmuri;color:#e3ceb0;padding:.43em .74em;background:#372c20;border:1px solid #675339}
+#book .transcriptTabs button:hover{background:#554331}
+#book .transcriptTabs button[aria-pressed=true]{color:#231b10;background:#e3c18c}
+#book .chronicle p+p{color:#f5e6cf}
+@media(max-width:590px){#book .transcriptTabs{gap:.25em}#book .transcriptTabs button{font-size:11px;padding:.4em}#book .chronicle{max-height:49dvh}}
