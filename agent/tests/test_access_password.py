@@ -7,7 +7,7 @@ from starlette.applications import Starlette
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
-from agent.app.access import HEALTH_PATH, AccessPassword
+from agent.app.access import HEALTH_PATH, AccessPassword, HealthCheck
 
 PASSWORD = "시연-비밀번호"
 
@@ -68,3 +68,15 @@ def test_health_check_needs_no_password():
 def test_empty_password_is_refused():
     with pytest.raises(ValueError):
         AccessPassword(inner(), "")
+
+
+def test_health_check_without_password_gate_keeps_game_open():
+    async def run(path):
+        transport = httpx2.ASGITransport(app=HealthCheck(inner()))
+        async with httpx2.AsyncClient(transport=transport, base_url="http://game.test") as http:
+            return await http.get(path)
+
+    health = asyncio.run(run(HEALTH_PATH))
+    assert (health.status_code, health.text) == (200, "ok")
+    game = asyncio.run(run("/"))
+    assert (game.status_code, game.text) == (200, "game")

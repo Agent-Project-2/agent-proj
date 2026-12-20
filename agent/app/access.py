@@ -7,6 +7,19 @@ import hmac
 HEALTH_PATH = "/healthz"
 
 
+class HealthCheck:
+    """Answer the host's health probe at HEALTH_PATH, with or without the password gate (#182)."""
+
+    def __init__(self, app):
+        self._app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"] == HEALTH_PATH:
+            await _respond(send, 200, b"ok")
+            return
+        await self._app(scope, receive, send)
+
+
 class AccessPassword:
     """Optional shared-password gate (HTTP Basic) for the evaluation deployment (#182).
 
