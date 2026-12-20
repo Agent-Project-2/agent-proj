@@ -250,6 +250,7 @@ class GameNpcBridge:
         lock_started = loop.time()
         lock_acquired = return_started = None
         reply = None
+        reason = None
         try:
             async with asyncio.timeout_at(deadline), self._lock:
                 lock_acquired = loop.time()
@@ -277,6 +278,7 @@ class GameNpcBridge:
                     inputs, interview={**inputs.interview, "presentedEvidence": scoped}
                 )
                 public_statements = ()
+                shared_evidence = ()
                 if inputs.interview["action"]["type"] == "question":
                     latest = game.latest_statement_candidates()
                     public_statements = tuple(
@@ -284,12 +286,24 @@ class GameNpcBridge:
                         for row in game.official_statements()
                         if row["visibility"]["kind"] == "public" and row["statementId"] in latest
                     )[-4:]
+                    # Reuse only unrestricted evidence already shown to this NPC.
+                    # Fragment and restricted records stay on the presentation path.
+                    shown = game.presented_evidence_ids(principal.npc_id)
+                    shared_evidence = tuple(
+                        row
+                        for row in game.evidence_views()
+                        if row["id"] in shown
+                        and not {"restrictedTo", "fragments"}.intersection(
+                            game.case.evidence[row["id"]]
+                        )
+                    )[-2:]
                 judgment = await self.runtime.respond_interview(
                     principal,
                     inputs,
                     focus_refs=focus,
                     deadline=deadline,
                     public_statements=public_statements,
+                    shared_evidence=shared_evidence,
                 )
                 return_started = loop.time()
                 game = self._reader.load(self.case, principal.session_id)
@@ -302,7 +316,15 @@ class GameNpcBridge:
                     if loop.time() < deadline:
                         reply = judgment.value
         except TimeoutError:
-            pass
+            reason = "bridge_deadline"
+        except ContractError as exc:
+            logger.info(
+                "npc.interview_rejected interview_request=%s reason=%s lock_wait_seconds=%.3f",
+                inputs.interview["requestId"],
+                exc.code,
+                (lock_acquired if lock_acquired is not None else loop.time()) - lock_started,
+            )
+            raise
         if return_started is None:
             return_started = loop.time()
         if reply is None and self._active(principal.session_id):
@@ -319,12 +341,13 @@ class GameNpcBridge:
         finished = loop.time()
         logger.info(
             "npc.interview_response interview_request=%s status=%s lock_wait_seconds=%.3f "
-            "return_seconds=%.3f elapsed_seconds=%.3f",
+            "return_seconds=%.3f elapsed_seconds=%.3f reason=%s",
             inputs.interview["requestId"],
             reply["status"] if reply else "unavailable",
             (lock_acquired if lock_acquired is not None else return_started) - lock_started,
             finished - return_started,
             finished - started,
+            reason,
         )
         return reply
 

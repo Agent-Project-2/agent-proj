@@ -16,7 +16,9 @@ from agent.app.npc import state as state_module
 from agent.app.npc.contracts import CONTRACTS, ContractError, Contracts, NpcPrincipal
 from agent.app.npc.relationships import RelationshipSignalKind, VerifiedRelationshipSignal
 from agent.app.npc.state import NpcSession
+from agent.app.skills import runtime
 from agent.app.skills.ending import ending_reaction
+from agent.app.skills.judgment import DecisionContext, FreeQuestionChoice, expression_materials
 from agent.app.skills.runtime import ENDING_FALLBACK, INTERVIEW_SKILL, SOCIAL_SKILL, GameSkills
 from agent.app.skills.validation import cases
 from agent.runtime_validation.integration_transport import (
@@ -363,8 +365,14 @@ def test_free_question_can_use_a_relevant_public_statement(fixtures, purpose):
         assert "PRIVATE_STATEMENT_CANARY" not in json.dumps(prompt)
         number = source["number"]
         if purpose == "answer":
-            return conversation(number, purpose=purpose, public_excerpt=number)
-        return conversation(number, purpose=purpose, next_check=number)
+            return {
+                **conversation(number, purpose=purpose, public_excerpt=number),
+                "question_intent": "fact",
+            }
+        return {
+            **conversation(number, purpose=purpose, next_check=number),
+            "question_intent": "fact",
+        }
 
     skills, observed = scripted(choose)
     result = asyncio.run(
@@ -376,6 +384,84 @@ def test_free_question_can_use_a_relevant_public_statement(fixtures, purpose):
     assert "statementCandidateId" not in result.value
     line = result.value["utterance"]
     assert (record["text"] if purpose == "answer" else "공식 진술") in line
+
+
+@pytest.mark.parametrize("intent", ["fact", "follow_up"])
+@pytest.mark.parametrize("scope", ["grounded", "unrelated", "ungrounded", "private"])
+def test_free_question_delivers_public_meaning_plan(fixtures, intent, scope):
+    case = fixtures["free-question"]
+    [record] = fixtures["final-reaction-published"].event_or_ending["visibleStatements"]
+    record = {
+        **record,
+        "statementId": "st-protection-test",
+        "speakerNpcId": case.principal.npc_id,
+    }
+    if scope == "private":
+        record["visibility"] = {"kind": "npc", "npcIds": [case.principal.npc_id]}
+        record["text"] = "PRIVATE_STATEMENT_CANARY"
+
+    def choose(prompt):
+        matches = [row for row in prompt["expression_materials"] if row["focus"] == "meaning"]
+        if scope == "grounded" or scope == "ungrounded":
+            [material] = matches
+            number = material["source"]
+        else:
+            assert not matches
+            number = next(
+                (row["number"] for row in prompt["sources"] if row["kind"] == "visible_statement"),
+                len(prompt["sources"]) + 1,
+            )
+        return conversation(
+            number if scope == "grounded" else None,
+            purpose="answer",
+            question_intent=intent,
+            expression_plan={"material": f"source-{number}", "focus": "meaning"},
+        )
+
+    skills, observed = scripted(choose)
+    focus = ({"type": "evidence", "id": "E04"},) if scope == "unrelated" else None
+    result = asyncio.run(
+        skills.interview(case.principal, case.context, public_statements=[record], focus_refs=focus)
+    )
+    assert result.requests == len(observed) == 2
+    assert "statementCandidateId" not in result.value
+    if scope == "grounded":
+        assert result.judgment == "answer"
+        assert record["text"] in result.value["utterance"]
+        assert result.value["basisRefs"] == [{"type": "statement", "id": record["statementId"]}]
+    else:
+        assert result.judgment == "defer"
+        assert record["text"] not in result.value["utterance"]
+        assert not result.value["basisRefs"]
+
+
+@pytest.mark.parametrize("purpose", ["answer", "cross_check"])
+def test_factual_verification_uses_grounded_evidence(fixtures, purpose):
+    case = fixtures["evidence-e04"]
+    evidence = case.context["interview"]["presentedEvidence"]
+    source = runtime._presented_source(evidence)
+    view = DecisionContext(case.context["profile"], [], 0, sources=[source])
+    choice = FreeQuestionChoice(
+        **conversation(
+            1,
+            purpose=purpose,
+            question_intent="fact",
+            expression_plan={"material": "source-1", "focus": "verification"},
+        )
+    )
+    result = runtime._conversation_proposal(
+        view,
+        choice,
+        lambda status, text, refs: {"status": status, "text": text, "basisRefs": refs},
+        "proposed",
+        materials=expression_materials(view, {"question"}),
+        question_turns=[],
+    )
+    assert result.judgment == purpose
+    assert result.value["basisRefs"] == [source.public_ref]
+    assert (source.public_excerpt if purpose == "answer" else evidence["title"]) in result.value[
+        "text"
+    ]
 
 
 @pytest.mark.parametrize(
@@ -407,15 +493,97 @@ def test_free_question_without_public_material_can_continue(fixtures, purpose, p
     assert not result.value["basisRefs"]
 
 
-def test_free_question_can_still_reflect_on_the_exchange(fixtures):
+@pytest.mark.parametrize("intent", [None, "exchange"])
+def test_free_question_can_still_reflect_on_the_exchange(fixtures, intent):
     result, observed = run(
         fixtures["free-question"],
         conversation(
-            purpose="reflect", expression_plan={"material": "action-question", "focus": "exchange"}
+            purpose="reflect",
+            question_intent=intent,
+            expression_plan={"material": "action-question", "focus": "exchange"},
         ),
     )
     assert result.requests == len(observed) == 2
     assert result.value["utterance"].startswith("그 질문요.")
+    assert not result.value["basisRefs"]
+
+
+@pytest.mark.parametrize("text", ["한지우에 대해서 아시나요?", "왜 자수 하셨나요?"])
+def test_factual_question_does_not_accept_exchange_as_answer(fixtures, text):
+    case = fixtures["free-question"]
+    context = deepcopy(case.context)
+    context["interview"]["action"]["text"] = text
+    result, observed = run(
+        replace(case, context=context),
+        {
+            **conversation(
+                purpose="answer",
+                expression_plan={"material": "action-question", "focus": "exchange"},
+            ),
+            "question_intent": "fact",
+        },
+    )
+    assert result.requests == len(observed) == 2
+    assert result.judgment == "defer" and result.value["status"] == "proposed"
+    assert "지금" in result.value["utterance"] and "어렵" in result.value["utterance"]
+    assert text not in result.value["utterance"]
+    assert not result.value["basisRefs"]
+
+
+def test_follow_up_uses_previous_turn_and_does_not_repeat_clarification(fixtures):
+    case = fixtures["free-question"]
+    context = deepcopy(case.context)
+    interview = context["interview"]
+    interview["action"]["text"] = "한지우에 대해 아시나요?"
+    clarify = {
+        **conversation(purpose="clarify"),
+        "question_intent": "fact",
+        "clarify_target": "event",
+    }
+    first, _ = run(replace(case, context=context), clarify)
+    assert "어떤 일을" in first.value["utterance"]
+    interview["previousTurns"] = [
+        {
+            "eventId": "previous-question",
+            "sourceId": case.principal.npc_id,
+            "gameMinute": interview["gameMinute"],
+            "kind": "testimony",
+            "intent": "question",
+            "question": interview["action"]["text"],
+            "presentedEvidenceId": None,
+            "text": first.value["utterance"],
+        }
+    ]
+    interview["action"]["text"] = "한지우를 아냐고요."
+
+    def choose(prompt):
+        [previous] = prompt["recent_turns"]
+        assert previous["question"] == "한지우에 대해 아시나요?"
+        assert previous["text"] == first.value["utterance"]
+        return {**clarify, "question_intent": "follow_up"}
+
+    result, observed = run(replace(case, context=context), choose)
+    assert result.requests == len(observed) == 2
+    assert result.judgment == "defer"
+    assert result.value["utterance"] != first.value["utterance"]
+    assert not result.value["basisRefs"]
+
+
+def test_factual_question_keeps_private_check_target_out_of_reply(fixtures):
+    case = fixtures["free-question"]
+    context = deepcopy(case.context)
+    context["memories"][-1]["summary"] = "PRIVATE_NEXT_CHECK_CANARY"
+
+    def choose(prompt):
+        source = next(
+            row for row in prompt["sources"] if row["summary"] == "PRIVATE_NEXT_CHECK_CANARY"
+        )
+        return conversation(source["number"], question_intent="fact", next_check=source["number"])
+
+    result, _ = run(replace(case, context=context), choose)
+    assert result.judgment == "defer"
+    assert result.value["status"] == "proposed"
+    assert "PRIVATE_NEXT_CHECK_CANARY" not in result.value["utterance"]
     assert not result.value["basisRefs"]
 
 
@@ -1167,6 +1335,12 @@ def test_private_or_transmitted_source_cannot_be_published_or_treated_as_confirm
             "믿음이 바뀌었다고 답할 때",
         ),
         (
+            "free-question",
+            INTERVIEW_SKILL,
+            conversation(purpose="clarify", question_intent="fact", clarify_target="event"),
+            "이미 확인된 대상을 다시 묻지 않는다",
+        ),
+        (
             "share-low-trust-only",
             SOCIAL_SKILL,
             {"candidate": None, "reason": "low_trust"},
@@ -1233,6 +1407,7 @@ def test_gemini_sdk_mock_observes_body_only_after_selection(
     assert set(schema["required"]) == (
         {"candidate"} if skill == SOCIAL_SKILL else {"purpose", "grounds"}
     )
+    assert ("question_intent" in schema["properties"]) == (case_name == "free-question")
     if skill == SOCIAL_SKILL:
         assert {"type": "null"} in schema["properties"]["candidate"]["anyOf"]
         assert result.model_withhold

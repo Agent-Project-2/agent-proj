@@ -1,0 +1,23 @@
+<dialog id="interview" aria-label="주민 면담">
+ <div class="folio">
+  <div id="mTopics" role="group" aria-label="면담 방식"></div>
+  <div id="mPeople" role="group" aria-label="마을 주민"></div>
+  <button id="mClose" aria-label="면담 닫기" title="닫기 (Esc)">×</button>
+  <div class="paperSpread">
+   <section id="mLeft">
+    <div class="mHeading"><strong>주민 면담</strong><span>19XX년 X월 X일</span></div>
+    <div id="mLog" role="log" tabindex="0" aria-label="대화 기록"></div>
+    <form id="mSend">
+     <select id="mProof" aria-label="확보 증거" required></select>
+     <input id="mMessage" autocomplete="off" required>
+     <button id="mSubmit">전송</button>
+    </form>
+   </section>
+   <section id="mRight">
+    <div class="mStamp">연리마을</div>
+    <figure><img width="128" height="128" id="mPhoto" alt=""><figcaption id="mCaption"></figcaption></figure>
+    <div id="mQuote"></div>
+   </section>
+  </div>
+ </div>
+</dialog>

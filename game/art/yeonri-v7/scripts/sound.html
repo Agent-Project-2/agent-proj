@@ -1,0 +1,10 @@
+<button id="mixer" aria-label="소리 설정" title="소리 설정" popovertarget="soundPanel"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
+<div id="soundPanel" popover>
+ <div class="soundHead"><b>소리 설정</b><button popovertarget="soundPanel" popovertargetaction="hide" aria-label="소리 설정 닫기">×</button></div>
+ <div id="songName">연리마을 · 마지막 당직</div>
+ <label>배경음악 <input id="musicLevel" type="range" min="0" max="100" value="32"><output>32%</output></label>
+ <label>효과음 <input id="fxLevel" type="range" min="0" max="100" value="64"><output>64%</output></label>
+ <div class="soundFoot"><button id="musicSwitch">음악 정지</button><button id="selectScore">음원 열기</button><button id="defaultScore" hidden>기본곡</button></div>
+ <input id="localScore" type="file" accept="audio/*" hidden>
+ <audio id="score" loop preload="none" src="data:audio/mpeg;base64,@@score.mp3@@"></audio>
+</div>

@@ -4,3 +4,7 @@ coverage/
 upload/
 .codex/
 .venv/
+# v7 화면 원본 조각과 조립 생성물(game/art/yeonri-v7/tools/relink.py)
+**/game/art/yeonri-v7/scripts/
+**/game/client/index.html
+**/game/client/yeonri/

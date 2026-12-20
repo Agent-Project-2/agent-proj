@@ -1,0 +1,89 @@
+#interview{padding:0;border:0;max-width:none;max-height:none;width:100%;height:100dvh;overflow:hidden;background:radial-gradient(ellipse at 27% 16%,#80573744,transparent 60%),#100e11b8;color:#392c22;color-scheme:light;font:clamp(14px,min(1.48vw,2.2vh),21px)/1.55 Galmuri,sans-serif}
+#interview::backdrop{background:#0b090985;backdrop-filter:blur(5px)}
+#interview[open]{display:grid;place-items:center}
+#interview button{padding:0;min-height:0;border-radius:0}
+#interview :focus-visible{outline:2px dashed #a25431;outline-offset:-3px}
+.folio{position:relative;width:min(83vw,132vh,1220px);height:min(76dvh,58vw,800px);margin:3em 4em 0 0;border-radius:2% / 3%;background:#422a20;box-shadow:0 7px 0 #271713,0 19px 40px #000c,inset 0 1px 3px #ae7956,inset 0 0 0 5px #39221b}
+.paperSpread{position:absolute;inset:1.4% 1%;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:100%;border-radius:1.6% / 2%;background:var(--grain),radial-gradient(ellipse at 31% 37%,#fff2cf88,transparent 69%),#e1cea7;box-shadow:0 2px #917252,0 4px #c3aa83,0 5px #7e654a,0 6px 7px #120901,inset 0 0 22px #6c401888;isolation:isolate}
+.paperSpread:after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 44%,#71513324 48%,#fff7cf42 49.4%,#49341f70 50%,#63431f2e 51%,transparent 56%)}
+#mTopics,#mPeople{display:flex;position:absolute;gap:.4em}
+#mTopics{left:3%;bottom:99%;width:63%;align-items:end}
+#mPeople{left:99%;top:13%;flex-direction:column;gap:.8em}
+#interview :is(#mTopics,#mPeople) button{background:var(--grain),linear-gradient(#ffffff18,#573a2426),var(--slip,#d6b476);color:#32281e;box-shadow:0 3px 6px #0007,inset 1px 1px #ffffff60;transition:transform .15s,filter .15s}
+#interview #mTopics button{flex:1;height:2.9em;padding-bottom:.35em;transform:rotate(-1deg);border-radius:3px 3px 0 0}
+#interview #mPeople button{width:5em;height:3.3em;transform:rotate(1deg);padding-left:.3em}
+#interview :is(#mTopics,#mPeople) button:nth-child(2){--slip:#a1b5a1;rotate:2deg}
+#interview :is(#mTopics,#mPeople) button:nth-child(3){--slip:#d3997c;rotate:-1deg}
+#interview :is(#mTopics,#mPeople) button:nth-child(4){--slip:#a3b3be}
+#interview #mTopics [aria-pressed=true]{height:3.35em;box-shadow:inset 0 5px #93442c}
+#interview #mPeople [aria-pressed=true]{width:5.6em;box-shadow:inset -5px 0 #93442c,0 3px 6px #0006}
+#interview :is(#mTopics,#mPeople) button[aria-pressed=true]{filter:brightness(1.15);font-weight:bold;text-decoration:underline;text-underline-offset:.3em;text-decoration-color:#963e25}
+#interview :is(#mTopics,#mPeople) button:hover{filter:brightness(1.23)}
+#interview #mClose{position:absolute;right:0;bottom:101%;color:#eedabc;font:2em/1 Galmuri;aspect-ratio:1;width:1.45em}
+#interview #mClose:hover{background:#6b372b}
+#mLeft,#mRight{min-width:0;position:relative;margin:5% 7%;display:flex;flex-direction:column}
+.mHeading{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #77654b;border-bottom:3px double #79654b;padding:.42em 0}
+.mHeading strong{font-size:1.24em;letter-spacing:.07em}
+.mHeading span{font-size:.84em;color:#775538}
+#mLog{flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#967f5a88 transparent;overflow-wrap:anywhere;word-break:keep-all;padding:.7em .35em;background:repeating-linear-gradient(transparent 0 calc(1.75em - 1px),#836a481c calc(1.75em - 1px) 1.75em)}
+#mLog>div{width:88%;margin-bottom:1em}
+#mLog>div:last-child{margin-bottom:0}
+#mLog b{display:block;font-size:.86em;color:#923e2c;margin-bottom:.22em}
+#mLog .ask{margin-left:auto;text-align:right;color:#293e49}
+#mLog .ask b{color:#395768}
+.mCard{display:flex;flex-direction:column;align-items:center;margin:.45em 0 .45em auto;width:min(100%,14em);background:#f9ebcf;padding:.4em;box-shadow:1px 2px 4px #36281e55;font-size:.91em}
+.mCard img{width:100%;aspect-ratio:2.5;image-rendering:pixelated;margin-bottom:.3em}
+#mSend{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.45em;border-top:3px double #79654b;padding-top:.7em}
+#mSend input,#mSend select{min-width:0;background:#fffae357;border:1px solid #9a8464;color:#382c20;font:inherit;padding:.5em}
+#mSend input::placeholder{color:#78664f}
+#mSend select:has(+input:enabled){grid-column:1/-1}
+#interview #mSubmit{background:#453429;color:#fff0cd;padding:0 1.15em;box-shadow:0 2px #241a14}
+#interview #mSubmit:hover{background:#80402f}
+#mRight{align-items:center;justify-content:space-evenly;border-block:1px solid #917a53;gap:4%;padding-block:3%;background:repeating-linear-gradient(transparent 0 calc(1.75em - 1px),#836a4820 calc(1.75em - 1px) 1.75em)}
+#mRight figure{position:relative;margin:0;transform:rotate(5deg);height:72%;max-width:82%;aspect-ratio:.84;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3% 3% 0;background:var(--grain),#f8edd5;box-shadow:0 1px #c4b9a2,2px 6px 8px #38241399,-1px 1px 1px #38241344}
+#mRight figure:before{content:'';position:absolute;top:-4%;left:22%;width:55%;height:10%;transform:rotate(-10deg);background:var(--grain),#c5a267bf;clip-path:polygon(0 0,100% 0,98% 18%,100% 32%,98% 58%,100% 80%,99% 100%,1% 100%,2% 72%,0 44%,2% 30%)}
+#mPhoto{width:100%;min-height:0;flex:1;object-fit:contain;image-rendering:pixelated}
+#mCaption{padding:.6em 0;white-space:nowrap}
+.mStamp{position:absolute;top:7%;right:-1%;color:#963e2fb8;border:4px double;transform:rotate(12deg);padding:.18em .42em;z-index:1;font-size:1.1em;font-weight:bold;letter-spacing:.08em}
+#mQuote{color:#f7eacb;background:var(--grain),#4a4135;padding:.8em 1.2em;transform:rotate(-1deg);font-size:.94em;word-break:keep-all;clip-path:polygon(0 4%,8% 0,15% 3%,60% 0,73% 3%,100% 0,99% 20%,100% 45%,98% 80%,99% 99%,76% 96%,30% 100%,0 96%,1% 75%)}
+@media(max-width:760px),(max-aspect-ratio:1/1){
+ .folio{width:calc(100vw - 5.8em);height:82dvh;margin:3em 4.4em 0 0}
+ #mTopics{width:87%;gap:3px;left:1%}
+ #interview #mTopics button:last-child{flex:1.7}
+ #interview #mPeople button{width:4.25em}
+ #interview #mPeople [aria-pressed=true]{width:4.65em}
+ .paperSpread{grid-template-columns:100%;grid-template-rows:24% 76%}
+ .paperSpread:after{display:none}
+ #mRight{grid-row:1;margin:0 5%;flex-direction:row;padding:0;border-top:none}
+ #mRight figure{width:42%;height:82%;padding:2% 2% 0;transform:rotate(3deg)}
+ #mCaption{font-size:clamp(9px,2.6vw,13px);padding:.3em 0}
+ #mQuote{flex:1;padding:.5em;font-size:.85em}
+ .mStamp{display:none}
+ #mLeft{margin:0 5% 5%}
+ .mHeading{border-top:0}
+ #interview #mSubmit{padding:0 .7em}
+}
+@media(max-height:530px){
+ .folio{height:78dvh;width:calc(100vw - 8em)}
+ .paperSpread{grid-template-columns:55% 45%;grid-template-rows:100%}
+ #mRight{grid-column:2;grid-row:1;flex-direction:column;margin:3%;padding:0}
+ #mLeft{grid-column:1;grid-row:1;margin:3%}
+ #mRight figure{width:auto;height:62%}
+ #mQuote,.mStamp{display:none}
+ #mTopics{width:80%}
+ #interview #mPeople button{height:2.45em}
+ #mPeople{top:6%;gap:.4em}
+}
+@media(max-width:360px){
+ #interview{font-size:12px}
+ #mTopics{width:85%}
+ #mCaption{letter-spacing:-.06em}
+}
+@media(min-width:761px) and (max-width:960px) and (min-aspect-ratio:1/1){
+ .folio{width:calc(100vw - 9em)}
+}
+@media(max-height:530px){
+ #mRight figure{width:min(72%,30vh);height:85%;max-height:100%}
+ #mCaption{font-size:11px}
+ #mPeople{gap:2px}
+}

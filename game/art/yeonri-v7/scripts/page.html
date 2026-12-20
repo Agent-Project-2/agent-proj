@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>연리마을 · 사건 01 · 장소 조사</title>
+<style>
+:root{color-scheme:dark;--gold:#edc88f;--muted:#a7acb3;--line:#373e47;--ink:#13181e}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;background:#101419;color:#ede4d4;font:14px/1.5 system-ui,"Malgun Gothic",sans-serif;display:grid;place-items:center}
+button,a{color:inherit;font:inherit;appearance:none;border:none;background:transparent;cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:5px;min-height:36px;padding:0 12px;touch-action:manipulation}
+button:hover,a:hover{color:var(--gold);background:#252e38}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button[aria-pressed=true]{color:var(--gold);background:#313235}
+main{width:min(96%,1600px,max(830px,calc((100svh - 225px) * 2.5)));margin:auto;padding:12px 0}
+header,.controls,.transport,footer,.group,nav,.modes,.actions{display:flex;align-items:center}
+header{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;margin-bottom:17px}
+.brand{display:flex;align-items:center;gap:13px}
+h1{margin:0;font-size:23px;font-weight:700;letter-spacing:.13em;font-family:Batang,"Noto Serif CJK KR",serif;line-height:1.2}
+.brand small{font:10px/1.2 Georgia,serif;letter-spacing:.22em;color:var(--gold)}
+.group,.modes{padding:3px;background:#191f26;border:1px solid #30363d;border-radius:8px;gap:2px}
+.group button{min-width:93px;font-weight:650}
+.modes{justify-self:end}
+.modes span{padding:0 6px;color:var(--muted);font-size:12px}
+.modes button{min-width:39px;font-weight:650}
+@media(min-width:721px) and (max-width:970px){.modes span{display:none}.modes button{min-width:34px}}
+.modes button{font-size:13px;padding:0 12px}
+.modes button[aria-pressed=true]{background:#343436}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.65;flex-shrink:0}
+.brand svg{width:44px;height:44px;color:var(--gold);fill:currentColor;stroke:none}
+#art{position:relative;background:#151b22;isolation:isolate;aspect-ratio:5/2;overflow:hidden;outline:1px solid #353b40}
+canvas,#art img{width:100%;image-rendering:pixelated;display:block;user-select:none;touch-action:none}
+canvas{cursor:grab}
+canvas:active{cursor:grabbing}
+#art img{position:absolute;inset:0;pointer-events:none;height:100%;object-fit:contain}
+#art:fullscreen{display:grid;place-items:center;outline:none;background:black}
+#art:fullscreen canvas{width:min(100vw,250vh)}
+[hidden]{display:none!important}
+.transport{gap:17px;margin:12px 0}
+#play{width:36px;height:36px;background:var(--gold);color:var(--ink);border-radius:50%;padding:0}
+#play:hover{background:#ffe7bb}
+#play svg{stroke:none;fill:currentColor;width:19px}
+input[type=range]{appearance:none;min-width:0;flex:1;margin:0;height:26px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:3px;background:linear-gradient(to right,var(--gold) var(--p),#3e4651 var(--p))}
+input[type=range]::-moz-range-track{height:3px;background:linear-gradient(to right,var(--gold) var(--p),#3e4651 var(--p))}
+input[type=range]::-webkit-slider-thumb{appearance:none;background:var(--gold);width:11px;height:11px;border-radius:50%;margin-top:-4px}
+input[type=range]::-moz-range-thumb{background:var(--gold);width:11px;height:11px;border:0;border-radius:50%}
+output,nav b,#res{font:13px ui-monospace,Consolas,monospace;letter-spacing:.045em}
+output{white-space:nowrap}
+output span{color:var(--muted)}
+.actions{gap:3px}
+.actions button,.actions a{padding:0 10px}
+.controls{justify-content:space-between;gap:14px;border-top:1px solid var(--line);padding-top:12px}
+nav{gap:3px}
+nav b{color:#89939d;font-size:11px}
+nav button{font-size:13px;padding:0 11px}
+nav button[aria-pressed=true] b{color:inherit}
+nav button:first-child{margin-right:13px;border:1px solid var(--line)}
+nav button:first-child[aria-pressed=true]{border-color:#7b694d;background:transparent}
+#res{color:var(--muted);font-size:12px}
+footer{justify-content:center;gap:21px;font-size:12px;color:#929ba5;margin:9px 0 1px;flex-wrap:wrap}
+#notice{text-align:center;color:var(--muted);font-size:13px}
+.static #play,.static #seek,.static #reset,.static output,.static nav,.static footer{display:none}
+.static .transport{justify-content:end}
+.static .controls{justify-content:center}
+@media(max-width:970px){
+ .brand svg{width:34px;height:34px}
+ .brand{gap:8px}
+ h1{font-size:19px}
+ .brand small{font-size:8px}
+ .modes button{padding:0 8px;font-size:12px}
+ .group button{min-width:70px}
+ #res{display:none}
+ .controls{justify-content:center}
+}
+@media(max-width:720px){
+ main{width:100%}
+ header{grid-template-columns:1fr auto;margin:0 12px 15px;gap:10px}
+ .modes{grid-row:2;grid-column:1/3;justify-self:center}
+ .group button{font-size:13px;min-width:58px;padding:0 9px}
+ .group svg{display:none}
+ nav{display:grid;grid-template-columns:1fr 1fr;justify-content:center;gap:4px;width:min(95%,455px)}
+ nav button:first-child{grid-column:span 2;justify-self:center;min-width:115px}
+ nav button:not(:first-child){background:#171e26}
+ nav button[aria-pressed=true]:not(:first-child){background:#313235}
+ nav button{font-size:12px;padding:0 7px;gap:5px}
+ nav button:first-child{margin:0}
+ .transport{gap:9px;margin:12px}
+ .actions button,.actions a{padding:0 5px}
+ .actions span,output span{display:none}
+ .controls{padding:9px}
+ footer{margin:4px 14px;gap:6px}
+ footer span{display:none}
+}
+@media(max-height:620px) and (min-width:721px){
+ main{width:min(96%,max(590px,calc((100svh - 160px) * 2.5)));padding:4px 0}
+ header{margin-bottom:6px}footer,#res{display:none}.transport{margin:6px 0}.controls{padding-top:5px}
+ nav button{padding:0 5px;font-size:12px}.modes button{padding:0 5px;font-size:12px}
+}
+.static #lock{display:none}
+@media(max-width:990px){.group button{min-width:59px;padding:0 7px}.group svg{display:none}.actions span{display:none}.modes span{display:none}}
+@media(max-width:720px){.group button{min-width:49px;padding:0 6px}.modes span{display:inline}.transport{gap:6px}.brand svg{width:28px}.brand{gap:5px}.actions{gap:1px}}
+@media(max-width:370px){.brand svg{display:none}.group button{min-width:41px}.actions button{padding:0 3px}.brand small{letter-spacing:.09em}}
+body{grid-template-columns:minmax(0,1fr)}
+main,#art,.transport,.group,header{min-width:0}
+@media(max-width:720px){#seek{width:0;flex:1 1 0%}.brand small{letter-spacing:.08em}.group{justify-self:end}.actions{gap:1px}}
+@media(max-width:370px){.brand small{font-size:7px}.transport{margin:9px 6px;gap:4px}}
+@media(max-height:620px) and (min-width:721px){.group button{min-width:52px;padding:0 4px}.group svg,.modes span,.actions span{display:none}.modes button{min-width:34px}.brand small{letter-spacing:.07em}}
+
+.group button{min-width:0;padding-inline:13px}
+@media(max-width:1060px){.group button{padding-inline:8px;font-size:13px}}
+@media(max-width:900px){
+ header{grid-template-columns:1fr auto;gap:10px}
+ .modes{grid-row:1;grid-column:2;justify-self:end}
+ .group{justify-self:center;grid-row:2;grid-column:1/3}
+ .group button{font-size:13px;padding-inline:12px}
+}
+@media(max-width:460px){
+ .group{width:100%;justify-content:space-between;gap:0}
+ .group button{white-space:normal;line-height:1.34;font-size:12px;word-break:keep-all;padding:3px 5px;flex:1}
+ .group button:nth-child(3){flex:.62}
+ .modes span{display:none}
+ .modes button{padding-inline:5px;min-width:29px}
+ .brand svg{width:25px}
+}
+@@style.css@@
+@@hud.css@@
+@@extras.css@@
+@@book.css@@
+@@interview.css@@
+@@report.css@@
+@@sound.css@@
+@@atlas.css@@
+@@game.css@@
+@@live.css@@</style></head>
+<body><main>
+<div hidden inert><header>
+<div class="brand">
+<svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#edc88f" d="M2 32V19L13 9l8 7L31 5l8 9v18h-5V20h-9v12H15v-9h-5v9Z"/><path d="M3 35h36v2H3Z"/></svg>
+<div><h1>연리마을</h1><small>YEONRI</small></div></div>
+<div class="group" aria-label="장면" role="group">
+<button aria-pressed="false">의료원 외관</button>
+<button aria-pressed="false">의료원 실내</button>
+<button aria-pressed="false">골목</button>
+<button aria-pressed="false">자료관 외관</button>
+<button aria-pressed="true">자료관 실내</button><button aria-pressed="false">다방 외관</button><button aria-pressed="false">다방 실내</button><button aria-pressed="false">시장</button><button aria-pressed="false">구 사무소</button><button aria-pressed="false">사무소 실내</button></div>
+<div class="modes" role="group" aria-label="픽셀 확대 배율"><span>픽셀</span>
+<button aria-pressed="false" title="800 × 320">2×</button>
+<button aria-pressed="true" title="534 × 214 · 확대 후 각 변에서 1px씩 자름">3×</button>
+<button aria-pressed="false" title="400 × 160">4×</button>
+<button aria-pressed="false" title="320 × 128">5×</button></div>
+</header></div>
+<div id="art"><canvas id="screenGL" width="1600" height="640" aria-label="사건 01 · 장소 조사의 3D 픽셀 아트"></canvas><canvas hidden width="1600" height="640" id="soft"></canvas><button id="back" hidden>축소　Esc</button><img id="poster" alt="연리마을 픽셀 아트" src="data:image/png;base64,STILL14">@@hud.html@@</div>
+<div hidden inert><section id="inspect" hidden><button id="leadersToggle" aria-pressed="true">설명선</button><button id="toggle" aria-pressed="false">조사 위치</button><small>더블 클릭으로 확대　·　Esc로 복귀</small><div id="items"></div><div id="info" role="status"></div></section><div class="transport">
+<button id="play" title="일시 정지" aria-label="일시 정지"><svg viewBox="0 0 24 24"><path id="state" d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
+<input type="range" id="seek" aria-label="재생 위치" min="0" max="19.999" step="0.001" value="0" style="--p:0%">
+<output><b id="time">00:00</b><span> / 00:20</span></output>
+<div class="actions">
+@@sound.html@@
+<button id="lock" title="현재 시점에서 조명만 재생" aria-label="시점 고정" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9h16v12H4zM8 9V6a4 4 0 0 1 8 0v3M12 14v3"/></svg><span>시점 고정</span></button>
+<button id="shimmer" title="조명 일렁임 켜기 또는 끄기" aria-label="조명 일렁임" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M8 17v-3a6 6 0 1 1 8 0v3ZM10 20h4M2 6l1 1m18-1-1 1M12 1v1M2 14l1-1m18 1-1-1"/></svg><span>조명 일렁임</span></button>
+<button id="reset" title="기준 구도로 정지" aria-label="기준 구도로 정지"><svg viewBox="0 0 24 24"><path d="M3 5v6h6M3.5 10a9 9 0 1 1 2 8"/></svg><span>기준 구도</span></button>
+<button id="save" aria-label="현재 장면 PNG 저장" title="현재 장면 PNG 저장"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span>PNG 저장</span></button>
+<button id="full" aria-label="전체 화면" title="전체 화면"><svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6"/></svg></button>
+</div></div>
+<div class="controls">
+<nav aria-label="렌더링 단계">
+<button aria-pressed="true">순차 재생</button><button><b>01</b>3단계 명암</button><button><b>02</b>깊이 윤곽선</button><button><b>03</b>빛을 받는 모서리</button><button><b>04</b>카메라 픽셀 정렬</button>
+</nav><div id="res">534 × 214　 /　 3×</div>
+</div>
+<footer>드래그로 회전 <span>Shift + 드래그로 이동</span><span>스페이스바로 재생과 정지</span><span>← → 장면 전환</span><span>C로 3배와 4배 비교</span></footer>
+<div id="notice" role="status" hidden>이 브라우저에서는 정지 이미지로 표시됩니다. 실시간 회전과 단계별 재생은 WebGL 2를 지원하는 브라우저에서 사용할 수 있습니다.</div>
+</div></main>
+@@book.html@@
+@@interview.html@@
+@@report.html@@
+@@atlas.html@@
+@@live.html@@
+@@title.html@@
+<script>
+const $=id=>document.getElementById(id),screenGL=$('screenGL'),glyphs=new Image
+const roomButtons=[...document.querySelectorAll('.group button')],modes=[...document.querySelectorAll('.modes button')],steps=[...document.querySelectorAll('nav button')]
+const sizes=[[800,320],[534,214],[400,160],[320,128]]
+const active=(el,flag)=>el.setAttribute('aria-pressed',String(flag))
+function mark(r,l){
+$("atlas").dataset.scene=r
+ $("hud").dataset.scene=r
+ $("place").textContent=["연리의료원 외부","연리의료원 내부","의료원 골목","마을자료관 외부","마을자료관 내부","연리다방 외부","연리다방 내부","연리시장 외부","구 마을 사무소 외부","구 마을 사무소 내부"][r]
+ roomButtons.forEach((el,i)=>active(el,i===r))
+ syncDoor(r)
+ modes.forEach((el,i)=>active(el,i===l))
+ $('res').textContent=sizes[l].join(' × ')+'　 /　 '+(l+2)+'×'
+}
+function saveFile(url,r,l){
+ const a=document.createElement('a');a.href=url;a.download=['연리의료원_외관','연리의료원_실내','의료원_골목','마을자료관_외관','마을자료관_실내','다방_외관','다방_실내','시장','구_마을_사무소','사무소_내부'][r]+'_'+(l+2)+'배'+'.png'
+ document.body.append(a);a.click();a.remove()
+}
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('art').requestFullscreen?.()
+if(!document.fullscreenEnabled)$('full').hidden=true
+let restingLight=null,night=false,redrawTime=()=>{}
+const caseImages=DETAILS,nightFrames=NIGHTPLATES,haloFrames=HALOPLATES
+function fallback(){
+ let r=4,l=1
+ let src=['data:image/png;base64,STILL0','data:image/png;base64,STILL1','data:image/png;base64,STILL2','data:image/png;base64,STILL3','data:image/png;base64,STILL4','data:image/png;base64,STILL5','data:image/png;base64,STILL6','data:image/png;base64,STILL7','data:image/png;base64,STILL8','data:image/png;base64,STILL9','data:image/png;base64,STILL10','data:image/png;base64,STILL11','data:image/png;base64,STILL12','data:image/png;base64,STILL13',$('poster').src,'data:image/png;base64,STILL15','data:image/png;base64,STILL16','data:image/png;base64,STILL17','data:image/png;base64,STILL18','data:image/png;base64,STILL19','data:image/png;base64,STILL20','data:image/png;base64,STILL21','data:image/png;base64,STILL22','data:image/png;base64,STILL23','data:image/png;base64,STILL24','data:image/png;base64,STILL25','data:image/png;base64,STILL26','data:image/png;base64,STILL27','data:image/png;base64,STILL28','data:image/png;base64,STILL29','data:image/png;base64,STILL30','data:image/png;base64,STILL31','data:image/png;base64,STILL32','data:image/png;base64,STILL33','data:image/png;base64,STILL34','data:image/png;base64,STILL35','data:image/png;base64,STILL36','data:image/png;base64,STILL37','data:image/png;base64,STILL38','data:image/png;base64,STILL39']
+ document.body.classList.add('static')
+ $('poster').hidden=false;$('notice').hidden=false
+ @@static.js@@ function display(){refreshHalo();zoom.id=-1;zoom.amount=0;$("back").hidden=true;document.body.classList.remove('zooming');show(r);[points,bounds]=stills[10*l+r]||[{},{}];locate();mark(r,l);$('poster').src=(night?nightFrames:src)[10*l+r]}
+ roomButtons.forEach((el,i)=>el.onclick=()=>{r=i;display()})
+ modes.forEach((el,i)=>el.onclick=()=>{l=i;display()})
+ $('save').onclick=()=>saveFile($('poster').src,r,zoom.id<0?l:1)
+ display()
+ sceneReady=true;syncScene()
+}
+@@bridge.js@@
+@@title.js@@
+@@info.js@@
+@@extras.js@@
+@@book.js@@
+@@report.js@@
+@@sound.js@@
+@@atlas.js@@
+const stills=@@positions@@
+function launch(){try{
+ if(!screenGL.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true}))return fallback()
+ @@app@@
+}catch(e){console.error(e);fallback()}}
+const shops=new Image,cafe=new Image;let pending=3;shops.onload=cafe.onload=glyphs.onload=()=>{if(!--pending)launch()}
+shops.onerror=cafe.onerror=glyphs.onerror=fallback
+shops.src='@@cafe/shops.png@@'
+cafe.src='@@cafe/cafe.png@@'
+
+glyphs.src='@@clinic.png@@'
+</script>
+<script type="module" src="/src/yeonri/live.js"></script><!-- @@Galmuri.txt@@ -->
+</body></html>

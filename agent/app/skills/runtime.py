@@ -36,12 +36,14 @@ from agent.app.skills.judgment import (
     ConversationChoice,
     DecisionContext,
     ExpressionMaterial,
+    FreeQuestionChoice,
     InterviewChoice,
     RejectedJudgmentError,
     SocialChoice,
     Source,
     expression_materials,
     public_refs,
+    question_reply,
     render_conversation,
     render_expression,
 )
@@ -178,6 +180,7 @@ class Judgment:
     responses: int = 0
     selection_seconds: float = 0
     submission_seconds: float = 0
+    question_trace: Record | None = None
 
     @property
     def model_withhold(self) -> bool:
@@ -234,15 +237,33 @@ def _statement_source(statement: Record) -> Source:
     )
 
 
-def _conversation_proposal(view, choice, response, status, *, materials=None, final_reaction=False):
+def _conversation_proposal(
+    view, choice, response, status, *, materials=None, final_reaction=False, question_turns=None
+):
     grounds, claim, next_check, expression_issue = view.resolve_conversation(choice)
     public_grounds = grounds
-    rendered = render_expression(choice, view, materials or {}, final_reaction=final_reaction)
+    line = None
+    if question_turns is not None:
+        original = choice
+        choice, next_check, line = question_reply(
+            choice, view, grounds, next_check, question_turns, materials or {}
+        )
+        if choice.purpose != original.purpose:
+            expression_issue = expression_issue or "question_reply_adjusted"
+        if choice is not original and next_check is not None and choice.purpose == "cross_check":
+            public_grounds = [*grounds, next_check]
+    if line is not None and choice.purpose == "defer":
+        public_grounds = [next_check] if next_check is not None else []
+    rendered = (
+        render_expression(choice, view, materials or {}, final_reaction=final_reaction)
+        if line is None
+        else None
+    )
     if rendered is not None:
         line, source = rendered
         if source is not None:
             public_grounds = [*grounds, source]
-    else:
+    elif line is None:
         if choice.expression_plan is not None or expression_issue == "invalid_expression_plan":
             expression_issue = "invalid_expression_plan"
             choice = choice.model_copy(update={"public_excerpt": None})
@@ -464,6 +485,7 @@ class GameSkills:
         *,
         focus_refs: tuple[Record, ...] | None = None,
         public_statements: Sequence[Record] = (),
+        shared_evidence: Sequence[Record] = (),
     ) -> Judgment:
         context, focus_refs = deepcopy((context, focus_refs))
         view = self._context(principal, context)
@@ -477,12 +499,27 @@ class GameSkills:
             view.sources.append(_presented_source(evidence))
         view.add_memories(context["memories"], context["beliefs"])
         if interview["action"]["type"] == "question":
+            view.sources.extend(
+                replace(_presented_source(row), kind="previously_presented_evidence")
+                for row in shared_evidence
+            )
             for statement in public_statements:
                 self.contracts.validate("game", "StatementRecord", statement)
                 if statement["visibility"]["kind"] == "public":
                     view.sources.append(_statement_source(statement))
         statements = list(scoped_statements(principal.npc_id, interview, context).values())
         materials = expression_materials(view, {interview["action"]["type"]})
+        question_trace = None
+        if interview["action"]["type"] == "question":
+            candidates = {
+                number: source.public_ref
+                for number, source in enumerate(view.sources, 1)
+                if source.public_ref is not None and view.relevant(source)
+            }
+            question_trace = {
+                "candidates": candidates,
+                "statement_candidate_count": len(statements),
+            }
         prompt = {
             "task": "investigator_interview",
             "player_action": interview["action"],
@@ -523,9 +560,38 @@ class GameSkills:
             return value
 
         def interpret(choice):
+            if question_trace is not None:
+                plan = choice.expression_plan
+                material = materials.get(plan.material) if plan is not None else None
+                question_trace.update(
+                    intent=choice.question_intent,
+                    model_purpose=choice.purpose,
+                    ground_count=len(choice.grounds),
+                    public_grounds=[
+                        ground.source for ground in choice.grounds if ground.source in candidates
+                    ],
+                    excerpt=candidates.get(choice.public_excerpt, "unavailable")
+                    if choice.public_excerpt is not None
+                    else None,
+                    next_check=candidates.get(choice.next_check, "unavailable")
+                    if choice.next_check is not None
+                    else None,
+                    plan_focus=plan.focus if plan is not None else None,
+                    plan_source=material.source.public_ref
+                    if material and material.source
+                    else None,
+                    statement_proposed=choice.statement_candidate is not None,
+                )
             if choice.statement_candidate is None:
                 return _conversation_proposal(
-                    view, choice, response, "proposed", materials=materials
+                    view,
+                    choice,
+                    response,
+                    "proposed",
+                    materials=materials,
+                    question_turns=prompt["recent_turns"]
+                    if interview["action"]["type"] == "question"
+                    else None,
                 )
             if choice.statement_candidate > len(statements):
                 raise RejectedJudgmentError("invalid_statement_candidate")
@@ -544,13 +610,30 @@ class GameSkills:
                 or ("unverified_statement_utterance" if line is None else None),
             )
 
-        return await self._run(
+        judgment = await self._run(
             INTERVIEW_SKILL,
             prompt,
-            InterviewChoice,
+            FreeQuestionChoice if interview["action"]["type"] == "question" else InterviewChoice,
             interpret,
             response("fallback", FALLBACK_LINE, []),
         )
+        if question_trace is not None:
+            adjustment = judgment.expression_issue
+            if adjustment == "question_reply_adjusted":
+                adjustment = (
+                    "no_usable_public_reply"
+                    if judgment.judgment == "defer"
+                    else "verified_next_check"
+                )
+            question_trace.update(
+                adjustment=adjustment,
+                final_purpose=judgment.judgment,
+                final_public_refs=[
+                    ref for ref in judgment.value["basisRefs"] if ref in candidates.values()
+                ],
+            )
+            judgment = replace(judgment, question_trace=question_trace)
+        return judgment
 
     async def autonomy(
         self,
