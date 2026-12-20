@@ -33,3 +33,9 @@
 - 실제 Gemini 기록은 HTTP 15회, 공급자 보고 입력 12,024·출력 549·합계 12,573토큰이다. 공식 표준 텍스트 단가를 적용한 추정은 US$0.0049797이며 실제 청구액은 미조회다. `trust-off` 재검증은 유효 판단까지 2,387 ms, 전체 2,526.20 ms였고 수신 기억이 1개에서 2개로 늘었다. 이는 단일 검증용 사회적 판단의 실측이다. 대화 응답 시간, 지연 분포, Skill의 인과 효과, 압박 및 목표 변경에서의 실모델 적응성은 추가 근거가 필요하다. [누적 실검증 결과](../../agent/runtime_validation/README.md#4-종료-검증-결과) · [Gemini 공식 단가](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
 - 공급자 한도·모델 지원 또는 Harness API가 바뀌거나 동일 필수 ID 누락이 실제 연동에서 재현되면 재검토한다. 추가 제출 방식이나 모델 비교는 실제 게임의 호출·지연·안정성 목표를 기준으로 판단한다. 운영 세션의 영속화, 상태 버전과 권한 재검증, 응답 유실 후 상태 확인, 보류 후 공개 단서로 진행 가능한지는 후속 검증 사항이다.
 - #12와 #14는 클라이언트 연결·호출과 권한·오류·중복의 회귀 사례를 참고할 수 있다. 사전 등록 자격, 테스트 NPC 및 단서, 메모리 서버, 임시 공개 규칙은 검증 환경에서 사용한다. 게임용 MCP의 도구명, 요청·응답·오류와 이벤트 형식, 저장 및 접근 범위는 #5 공통 계약과 공동 검토에 따른다. [후속 이슈 계약 대조](../../agent/runtime_validation/README.md#후속-이슈-계약-대조) · [기존 협업 경계](0001-collaboration-boundaries.md)
+
+## 2026-12-20 제출 전 후속 확인
+
+- 독립 검증에서 선정한 Gemini, 공식 MCP SDK 및 Harness 기반 Agent Skills를 실제 게임 런타임에 적용했다. 서버 승인과 NPC 상태 반영의 책임 분리 및 실패 시 안전 대체를 유지했다. [PR #142](https://github.com/Agent-Project-2/agent-proj/pull/142) · [PR #166](https://github.com/Agent-Project-2/agent-proj/pull/166)
+- 배포에서는 세션별 40회·서버 전체 200회 호출 상한과 원자적 차감, 면담 기한 공유 및 주민별 엔딩 실패 격리를 적용했다. [PR #184](https://github.com/Agent-Project-2/agent-proj/pull/184) · [PR #201](https://github.com/Agent-Project-2/agent-proj/pull/201) · [PR #208](https://github.com/Agent-Project-2/agent-proj/pull/208)
+- 실제 배포와 고정 모델 검증의 범위는 [README](../../README.md) 및 [PR #230](https://github.com/Agent-Project-2/agent-proj/pull/230)에 기록한다. 전체 실모델 경로 비용 비교, 최종 응답 품질 및 면담 경합의 근본 해결은 확인되지 않았다. 초기 독립 검증의 예산과 실측은 당시 조건으로 보존한다.
