@@ -1621,6 +1621,14 @@ Gemini 3.5 Flash-Lite를 연결하여 실제 모델의 응답 생성, Skills 선
 - [Codixel](https://github.com/mankidev/codixel/blob/main/SKILL.md)
 - [Pixelcore](https://github.com/xikhar/pixelcore)
 
+**유사 게임 및 프로젝트**
+
+- [Shadows of Doubt](https://store.steampowered.com/app/986130/)
+- [Wanderfolk](https://wanderfolk.ai/)
+- [The Guest](https://github.com/PeppeLe21/The-Guest)
+- [Isla Verde](https://www.adambutterworth.com/projects/isla-verde)
+- [Detective Agentic Mysteries](https://github.com/suuus/detective-agentic-mysteries)
+
 ### 16.3. 외부 에셋 및 라이선스
 
 | 에셋                           | 출처·제작 방식                                                                                      | 위치·근거                                                                                                   |
