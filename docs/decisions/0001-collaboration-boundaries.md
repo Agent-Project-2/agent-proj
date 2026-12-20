@@ -94,3 +94,8 @@ Projects는 저장소 관리자 권한과 별개로 보드 접근 권한·조직
 - 앞의 이슈 22개·Assignees 미지정 설명은 당시 점검 기록이다. 현재 이슈 담당 표기는 A(김민경), B(윤청우), 공동(A·B)를 사용한다. #3의 설계 담당과 개인별 기여는 [이슈 #3](https://github.com/Agent-Project-2/agent-proj/issues/3)과 [기여 기록](../contributions.md)에 근거한다.
 - CASE 01의 장소 5곳과 설계 병합은 [PR #42](https://github.com/Agent-Project-2/agent-proj/pull/42), 독립 기술 검증은 [PR #43](https://github.com/Agent-Project-2/agent-proj/pull/43)과 [ADR 0002](0002-npc-runtime-validation.md)에서 확인했다. [PR #45](https://github.com/Agent-Project-2/agent-proj/pull/45)의 계약·Mock 및 그 브랜치에 병합된 [PR #46](https://github.com/Agent-Project-2/agent-proj/pull/46)의 모듈 검증은 별도 기록이다. 실제 게임 통합은 이들 증빙과 별도로 추적한다.
 - #3·#4·#9의 완료 기준과 종료, #18·#21의 우선순위 정비는 팀 합의 대기다.
+
+## 2026-12-20 제출 전 후속 확인
+
+- 공통 MCP 서버와 담당별 도구 모듈은 실제 제품에 반영됐다. A의 NPC 도구·클라이언트와 B의 서버 등록·게임 도구를 연결하고 #5·#14·#16·#80의 구현 및 공동 검증을 완료했다. [PR #142](https://github.com/Agent-Project-2/agent-proj/pull/142) · [PR #170](https://github.com/Agent-Project-2/agent-proj/pull/170) · [PR #197](https://github.com/Agent-Project-2/agent-proj/pull/197)
+- 초기 협업 개선안 전체의 일괄 채택을 의미하지 않는다. 실제 구현된 책임 경계와 당시 제안·미확인 Projects 상태를 구분하며, 과거 기록은 보존한다. 최종 역할과 기여는 [README](../../README.md) 및 [기여 기록](../contributions.md)을 따른다.
