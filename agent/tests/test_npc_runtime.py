@@ -333,6 +333,7 @@ def test_approved_event_causality_judgment_and_replay(contracts, store, caplog):
     assert prompts[1]["received_sources"]
     assert not prompts[0]["received_sources"]
     assert "loaded=social-decision" in caplog.text
+    assert "skill=social-decision version=2.1" in caplog.text
     assert f"changed_npcs={(RECIPIENT,)}" in caplog.text
     assert FIXTURE["approvedEvent"]["payload"]["summary"] not in caplog.text
 
@@ -415,7 +416,16 @@ def test_server_budget_carries_over_existing_session_attempts(tmp_path):
     assert RuntimeStore(path).model_requests_used() == 3
 
 
-def test_server_budget_reuses_all_product_fallbacks(contracts, store, caplog):
+@pytest.fixture
+def incomplete_verdict():
+    return next(
+        row["expected"]
+        for row in json.loads((CONTRACTS / "examples/deduction.json").read_text())
+        if row["expected"].get("ending") == "incomplete"
+    )
+
+
+def test_server_budget_reuses_all_product_fallbacks(contracts, store, caplog, incomplete_verdict):
     async def unexpected(_):
         pytest.fail("The second model turn must be blocked")
 
@@ -429,11 +439,6 @@ def test_server_budget_reuses_all_product_fallbacks(contracts, store, caplog):
     )
     caplog.set_level("INFO", logger="agent.app.npc.runtime_store")
     principal = NpcPrincipal(SESSION, SPEAKER)
-    verdict = next(
-        row["expected"]
-        for row in json.loads((CONTRACTS / "examples/deduction.json").read_text())
-        if row["expected"].get("ending") == "incomplete"
-    )
 
     async def run():
         response = await host.respond_interview(principal, DecisionInputs(INTERVIEW, 9))
@@ -447,7 +452,7 @@ def test_server_budget_reuses_all_product_fallbacks(contracts, store, caplog):
             row["status"] == "withheld" and row["reason"] == "server_budget" for row in results
         )
 
-        reaction = await host.respond_ending(principal, verdict, INTERVIEW, [])
+        reaction = await host.respond_ending(principal, incomplete_verdict, INTERVIEW, [])
         assert reaction["status"] == "fallback"
         assert reaction["text"] == ENDING_FALLBACK["incomplete"]
         assert reaction["basisRefs"] == []
@@ -457,6 +462,45 @@ def test_server_budget_reuses_all_product_fallbacks(contracts, store, caplog):
     assert store.model_requests_used() == 1
     assert "reason=server_budget used=1 limit=1 remaining=0" in caplog.text
     assert SESSION not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("limits", "reason", "requests"),
+    [
+        (Limits(), "timeout", 0),
+        (Limits(session_requests=1), "session_budget", 1),
+        (Limits(server_requests=1), "server_budget", 1),
+    ],
+)
+def test_ending_uses_remaining_deadline_and_reports_budget_denial(
+    contracts, store, incomplete_verdict, limits, reason, requests
+):
+    async def unexpected(_):
+        pytest.fail("No submission should reach the model")
+
+    model, prompts = scripted(unexpected)
+    host = runtime(contracts, store, model, lambda _: pytest.fail("unexpected MCP"), limits=limits)
+    diagnostics = []
+
+    async def run():
+        now = asyncio.get_running_loop().time()
+        return await host.respond_ending(
+            NpcPrincipal(SESSION, SPEAKER),
+            incomplete_verdict,
+            INTERVIEW,
+            [],
+            deadline=now if reason == "timeout" else now + 5,
+            on_judgment=diagnostics.append,
+        )
+
+    reaction = asyncio.run(run())
+    [judgment] = diagnostics
+    assert reaction["text"] == ENDING_FALLBACK["incomplete"]
+    assert reaction["status"] == "fallback" and reaction["basisRefs"] == []
+    assert judgment.failure == reason
+    assert judgment.stage == ("judgment_submission" if requests else "skill_setup")
+    assert judgment.requests == judgment.responses == len(prompts) == requests
+    assert store.model_requests_used() == requests
 
 
 def test_stale_refresh_rejudges_with_new_request_without_applying_receipt(contracts, store):
@@ -549,7 +593,8 @@ def test_interview_falls_back(contracts, store, kind, expected):
     assert store.model_requests_used() == 2
 
 
-def test_cancelled_model_attempt_keeps_reservation(contracts, store):
+@pytest.mark.parametrize("ending", [False, True])
+def test_cancelled_model_attempt_keeps_reservation(contracts, store, incomplete_verdict, ending):
     entered = asyncio.Event()
 
     async def wait_for_cancel(_):
@@ -566,9 +611,13 @@ def test_cancelled_model_attempt_keeps_reservation(contracts, store):
     )
 
     async def run():
-        task = asyncio.create_task(
-            host.respond_interview(NpcPrincipal(SESSION, SPEAKER), DecisionInputs(INTERVIEW, 9))
+        principal = NpcPrincipal(SESSION, SPEAKER)
+        operation = (
+            host.respond_ending(principal, incomplete_verdict, INTERVIEW, [])
+            if ending
+            else host.respond_interview(principal, DecisionInputs(INTERVIEW, 9))
         )
+        task = asyncio.create_task(operation)
         await asyncio.wait_for(entered.wait(), timeout=5)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -902,7 +951,7 @@ def test_statement_action_and_approval_are_separate(contracts, store, operation,
     asyncio.run(run())
 
 
-def test_interview_statement_stays_in_same_turn_without_mcp_write(contracts, store):
+def test_interview_statement_stays_in_same_turn_without_mcp_write(contracts, store, caplog):
     example = json.loads(
         (CONTRACTS / "examples/official-statements.json").read_text(encoding="utf-8")
     )
@@ -913,6 +962,7 @@ def test_interview_statement_stays_in_same_turn_without_mcp_write(contracts, sto
 
     model, _ = scripted(choose)
     host = runtime(contracts, store, model, lambda _: pytest.fail("interview wrote to MCP"))
+    caplog.set_level("INFO", logger=autonomy.__name__)
     principal = NpcPrincipal(SESSION, SPEAKER)
     proposal = asyncio.run(
         host.respond_interview(
@@ -923,3 +973,5 @@ def test_interview_statement_stays_in_same_turn_without_mcp_write(contracts, sto
     assert proposal.value["statementCandidateId"] == candidate["candidateId"]
     assert "utterance" not in proposal.value
     assert store.load(SESSION)["snapshot"]["entries"] == []
+    assert "skill=interview-judgment version=2.6" in caplog.text
+    assert "model_seconds=" in caplog.text and "output_seconds=" in caplog.text

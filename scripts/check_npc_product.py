@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import TestCase
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "game/server")]
@@ -360,6 +361,16 @@ async def scenario(root):
                 assert game().public_state() == public_state
 
             await interview_seonwoo("question")
+            question_prompt = next(
+                prompt
+                for prompt in reversed(prompts)
+                if (prompt.get("player_action") or {}).get("text") == "ENDING_PRIVATE_INPUT"
+            )
+            assert {
+                row["origin"]["id"]
+                for row in question_prompt["sources"]
+                if row["kind"] == "visible_statement"
+            } == set(game().latest_statement_candidates())
             verdict = await submit_report()
             public_state = game().public_state()
             pending = asyncio.create_task(reactions())
@@ -449,12 +460,28 @@ async def scenario(root):
                 )
                 assert approved["visibility"] == {"kind": "npc", "npcIds": [npc]}
 
-            for ending_failure in ("error", "invalid", "timeout"):
+            for ending_failure, expected_stage, expected_reason, responses in (
+                ("error", "judgment_submission", "model_error", 1),
+                ("invalid", "output_validation", "invalid_judgment", 2),
+                ("timeout", "judgment_submission", "timeout", 1),
+            ):
                 session = (await http.post("/api/session")).json()["sessionId"]
                 await interview_seonwoo("question")
                 verdict = await submit_report()
                 public_state = game().public_state()
-                result = await asyncio.wait_for(reactions(), 6)
+                await wait_for(quiet)
+                used_before = bridge._store.model_requests_used()
+                with TestCase().assertLogs("agent.app.game_runtime", level="INFO") as logs:
+                    result = await asyncio.wait_for(reactions(), 6)
+                [diagnostic] = [line for line in logs.output if "npc.ending_response" in line]
+                assert (
+                    f"status=fallback stage={expected_stage} reason={expected_reason}" in diagnostic
+                )
+                assert f"requests=2 responses={responses}" in diagnostic
+                assert "loaded=interview-judgment" in diagnostic
+                assert "fixed model failure" not in diagnostic
+                assert float(diagnostic.rsplit("elapsed_seconds=", 1)[1]) < 5
+                assert bridge._store.model_requests_used() == used_before + 2
                 assert result["reactions"] == [
                     {
                         "npcId": "seonwoo",
@@ -626,7 +653,60 @@ async def check_promise(root):
     print("product promise: approved fulfillment, trust 50 → 58 once, Skill and checkpoint passed")
 
 
+async def check_interview_deadline(root):
+    turns = []
+
+    async def model(_, info):
+        loaded = any(entry.active for entry in info.model_request_parameters.deferred_capabilities)
+        turns.append(loaded)
+        if loaded:
+            await asyncio.sleep(10)
+            raise AssertionError("Late judgment must be cancelled")
+        return ModelResponse(parts=[ToolCallPart("load_capability", {"id": "interview-judgment"})])
+
+    async with product_app(
+        root / "deadline-game.db", root / "deadline-npc.db", FunctionModel(model)
+    ) as (app, _, bridge, _):
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://game.test"
+        ) as http:
+            before = (await http.get("/api/session")).json()
+            session = before["sessionId"]
+            notebook = (await http.get("/api/notebook")).json()
+
+            async def act(request_id, action):
+                return await http.post(
+                    "/api/actions",
+                    json={"sessionId": session, "requestId": request_id, "action": action},
+                )
+
+            async with bridge._lock:
+                question = asyncio.create_task(
+                    act(
+                        "slow-question",
+                        {"type": "question", "npcId": "taeseok", "text": "어제 어디 계셨나요?"},
+                    )
+                )
+                await asyncio.sleep(0.25)
+            reply = await question
+            result = reply.json()["result"]
+            assert turns == [False, True]
+            assert reply.status_code == 200 and result.get("displayKind") == "notice", (
+                reply.status_code,
+                result.get("error", {}).get("code"),
+            )
+            assert reply.json()["state"] == before
+            assert (await http.get("/api/notebook")).json() == notebook
+            assert bridge._store.model_requests_used() == 2
+
+            end = await act("end-interview", {"type": "end_interview", "npcId": "taeseok"})
+            assert end.status_code == 200 and end.json()["result"]["status"] == "accepted"
+            assert turns == [False, True]
+    print("product interview deadline: notice, unchanged game state, and end without model passed")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
         asyncio.run(scenario(Path(directory)))
         asyncio.run(check_promise(Path(directory)))
+        asyncio.run(check_interview_deadline(Path(directory)))

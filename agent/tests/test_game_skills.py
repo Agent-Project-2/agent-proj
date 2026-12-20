@@ -346,6 +346,79 @@ def test_known_but_unrelated_memory_cannot_answer_a_scoped_question(fixtures):
     assert not result.basis_refs
 
 
+@pytest.mark.parametrize("purpose", ["answer", "cross_check"])
+def test_free_question_can_use_a_relevant_public_statement(fixtures, purpose):
+    case = fixtures["free-question"]
+    [record] = fixtures["final-reaction-published"].event_or_ending["visibleStatements"]
+    private = {
+        **record,
+        "statementId": "st-private",
+        "visibility": {"kind": "npc", "npcIds": [case.principal.npc_id]},
+        "text": "PRIVATE_STATEMENT_CANARY",
+    }
+
+    def choose(prompt):
+        [source] = [row for row in prompt["sources"] if row["kind"] == "visible_statement"]
+        assert source["summary"] == record["text"] and source["publicExcerptAvailable"]
+        assert "PRIVATE_STATEMENT_CANARY" not in json.dumps(prompt)
+        number = source["number"]
+        if purpose == "answer":
+            return conversation(number, purpose=purpose, public_excerpt=number)
+        return conversation(number, purpose=purpose, next_check=number)
+
+    skills, observed = scripted(choose)
+    result = asyncio.run(
+        skills.interview(case.principal, case.context, public_statements=(record, private))
+    )
+    assert result.requests == len(observed) == 2
+    assert "사실 질문의 답변을 `exchange`로 대신하지 않는다" in observed[-1]["loaded_body"]
+    assert result.value["basisRefs"] == [{"type": "statement", "id": record["statementId"]}]
+    assert "statementCandidateId" not in result.value
+    line = result.value["utterance"]
+    assert (record["text"] if purpose == "answer" else "공식 진술") in line
+
+
+@pytest.mark.parametrize(
+    ("purpose", "phrase"),
+    [
+        ("clarify", "조금 더 알려"),
+        ("cross_check", "확인하겠습니다"),
+        ("defer", "지금 답하기 어렵"),
+    ],
+)
+def test_free_question_without_public_material_can_continue(fixtures, purpose, phrase):
+    case = fixtures["free-question"]
+    context = deepcopy(case.context)
+    context["memories"][-1]["summary"] = "PRIVATE_MEMORY_CANARY"
+
+    def choose(prompt):
+        assert "PRIVATE_MEMORY_CANARY" in json.dumps(prompt)
+        assert all(not row.get("publicExcerptAvailable") for row in prompt["sources"])
+        number = next(
+            row["number"] for row in prompt["sources"] if row["summary"] == "PRIVATE_MEMORY_CANARY"
+        )
+        return conversation(number, purpose=purpose)
+
+    result, observed = run(replace(case, context=context), choose)
+    assert result.requests == len(observed) == 2
+    assert result.value["status"] == "proposed"
+    assert phrase in result.value["utterance"]
+    assert "PRIVATE_MEMORY_CANARY" not in str(result.value)
+    assert not result.value["basisRefs"]
+
+
+def test_free_question_can_still_reflect_on_the_exchange(fixtures):
+    result, observed = run(
+        fixtures["free-question"],
+        conversation(
+            purpose="reflect", expression_plan={"material": "action-question", "focus": "exchange"}
+        ),
+    )
+    assert result.requests == len(observed) == 2
+    assert result.value["utterance"].startswith("그 질문요.")
+    assert not result.value["basisRefs"]
+
+
 def test_claim_can_cite_multiple_sources_with_different_roles(fixtures):
     before = fixtures["before-transfer"]
     context = deepcopy(before.context)
@@ -1357,10 +1430,11 @@ def test_official_statement_contract(contracts, statement_example):
 
 @pytest.mark.parametrize("placement", ["interview", "npc"])
 @pytest.mark.parametrize("variant", ["safe", "missing", "extra-fact", "contradiction", "malformed"])
+@pytest.mark.parametrize("case_name", ["evidence-e04", "free-question"])
 def test_interview_proposes_statement_with_only_verified_expression(
-    fixtures, statement_example, placement, variant
+    fixtures, statement_example, placement, variant, case_name
 ):
-    case = fixtures["evidence-e04"]
+    case = fixtures[case_name]
     candidate = {
         **statement_example["statementCandidates"][0],
         "speakerNpcId": case.principal.npc_id,
@@ -1423,7 +1497,10 @@ def test_interview_can_withhold_and_cannot_invent_a_candidate(fixtures, statemen
     choice = conversation(purpose="defer", statement_utterance="PRIVATE_CANARY")
     baseline, _ = run(case, choice)
     case = replace(case, context={**case.context, "statementCandidates": [candidate]})
-    held, _ = run(case, choice)
+    held, observed = run(case, choice)
+    loaded_body = observed[-1]["loaded_body"]
+    assert "공식 기록으로 남길 이유" in loaded_body
+    assert "관련성이 부족하거나 공개 이유가 불분명하면 번호를 생략" in loaded_body
     assert held.value == baseline.value
     assert held.value["status"] == "proposed"
     assert "statementCandidateId" not in held.value and "PRIVATE_CANARY" not in str(held)

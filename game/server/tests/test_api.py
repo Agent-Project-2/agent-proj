@@ -418,6 +418,21 @@ def structured(context, **fields):
     }
 
 
+def acquire_e04(client, state, prefix):
+    """기록관에서 E04(생존 기록)를 확보하고 강태석이 머무는 광장으로 돌아온다.
+
+    #182(PR #200 합의): 태석의 보호 동기 진술은 E04를 확보한 뒤에만 열린다.
+    """
+    for index, action in enumerate(
+        [
+            {"type": "travel", "locationId": "archive"},
+            {"type": "inspect", "objectId": "call"},
+            {"type": "travel", "locationId": "square"},
+        ]
+    ):
+        assert act(client, state, f"{prefix}-{index}", action).status_code == 200
+
+
 def test_structured_testimony_over_http(db_path, contract):
     """#82·#76: 공식 진술 제안은 서버가 승인하면 testimony와 statementId로 돌아온다."""
 
@@ -426,6 +441,7 @@ def test_structured_testimony_over_http(db_path, contract):
 
     with client_for(db_path, responder) as client:
         state = client.get("/api/session").json()
+        acquire_e04(client, state, "e04")
         body = act(
             client, state, "r-1", {"type": "persuade", "npcId": "taeseok", "text": "말씀해 주세요"}
         ).json()
@@ -434,6 +450,29 @@ def test_structured_testimony_over_http(db_path, contract):
         assert body["result"]["statementId"] == "st-taeseok-protection-motive"
         records = client.get("/api/notebook").json()["records"]
         assert any(r["id"] == "official.st-taeseok-protection-motive" for r in records)
+
+
+def test_protection_motive_is_not_approved_before_e04(db_path, contract):
+    """#182: 첫 질문에서 핵심 반전(허위 자백의 보호 동기)이 공식 진술로 기록되지 않는다.
+
+    모델이 후보를 골라도 E04 확보 전에는 문맥에 후보가 없고 서버가 승인하지 않는다.
+    """
+    offered = []
+
+    def responder(context):
+        offered.append([item["candidateId"] for item in context.get("statementCandidates") or []])
+        return structured(context, statementCandidateId="taeseok-protection-motive")
+
+    with client_for(db_path, responder) as client:
+        state = client.get("/api/session").json()
+        question = {"type": "question", "npcId": "taeseok", "text": "어제 저녁에 어디 계셨나요?"}
+        body = act(client, state, "r-1", question).json()
+        contract(body["result"], "ActionResult")
+        assert body["result"]["displayKind"] != "testimony"
+        assert "statementId" not in body["result"]
+        assert "taeseok-protection-motive" not in offered[0]
+        records = client.get("/api/notebook").json()["records"]
+        assert not any(r["id"].startswith("official.") for r in records)
 
 
 def test_async_responder_is_awaited_outside_lock(db_path):
@@ -507,6 +546,7 @@ def test_mock_responder_proposes_statement_on_persuade(db_path, contract):
 
     with client_for(db_path, lambda context: mock_responder(context)) as client:
         state = client.get("/api/session").json()
+        acquire_e04(client, state, "e04")
         persuade = {"type": "persuade", "npcId": "taeseok", "text": "사실대로 말씀해 주세요"}
         result = act(client, state, "r-1", persuade).json()["result"]
         contract(result, "ActionResult")

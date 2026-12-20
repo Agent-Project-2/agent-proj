@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import {
   basisItems,
+  basisSummary,
   deductionClaims,
   endingReactions,
   interviewNotes,
@@ -11,6 +12,7 @@ import {
   recordsTab,
   refKey,
   relationsTab,
+  reportSummary,
   reportView,
   timelineTab,
   verdictView,
@@ -81,7 +83,7 @@ test("근거 목록은 확보한 증거와 공개 진술만 낸다", () => {
     items.map((item) => item.key),
     ["evidence:E01", "statement:ev-3"],
   );
-  assert.match(items[1].label, /강태석 진술/);
+  assert.match(items[1].label, /강태석 면담 답변/);
 });
 
 test("수첩 기록 탭은 플레이어 기록과 근거를 표시하고 양식을 낸다", () => {
@@ -235,7 +237,7 @@ test("면담 수첩 칸은 이 주민 진술·제시 증거를 쓴 기록과 고
 
   const chosen = interviewNotes(state, records, "taeseok", ["statement:ev-3"]);
   assert.match(chosen, /<details class="interview-notes" open>/);
-  assert.match(chosen, /다음 수첩 기록 근거 1개 · 강태석 진술/);
+  assert.match(chosen, /다음 수첩 기록 근거 1개 · 강태석 면담 답변/);
 
   assert.match(interviewNotes(state, null, "taeseok", []), /불러오는 중/);
   assert.match(interviewNotes(state, [], "yeojin", []), /남긴 연결·모순 기록이 없습니다/);
@@ -301,13 +303,50 @@ const OFFICIAL = {
   gameMinute: 850,
 };
 
-test("근거 목록은 수첩의 승인된 공식 진술을 진술 ID로 더한다", () => {
+test("근거 목록은 수첩의 승인된 공식 진술을 진술 ID로 더하고, 그 면담 답변은 한 번만 보인다", () => {
   const items = basisItems(withStatement(fresh()), [OFFICIAL]);
+  // 공식 진술로 승인된 면담 답변(ev-3)은 같은 내용이 두 번 보이지 않게 목록에서 뺀다.
   assert.deepEqual(
     items.map((item) => item.key),
-    ["evidence:E01", "statement:ev-3", "statement:st-taeseok-protection-motive"],
+    ["evidence:E01", "statement:st-taeseok-protection-motive"],
   );
-  assert.match(items[2].label, /^공식 진술 · .*강태석은 이선우를/);
+  assert.match(items[1].label, /^공식 진술 · .*강태석은 이선우를/);
+  // 그 답변을 근거로 남긴 이전 기록은 여전히 이름으로 보인다.
+  const html = recordsTab(
+    withStatement(fresh()),
+    [
+      OFFICIAL,
+      {
+        id: "rec-1",
+        kind: "inference",
+        summary: "태석이 감싼다",
+        basisRefs: [{ type: "statement", id: "ev-3" }],
+        gameMinute: 860,
+      },
+    ],
+    { kind: "inference", refs: [], summary: "" },
+  );
+  assert.match(html, /<li>강태석 면담 답변 · .*여섯 시쯤/);
+});
+
+test("면담 답변이 공식 진술 기준 문구와 같으면 한 번만 보이고 타임라인도 한 줄이다", () => {
+  const state = withStatement(fresh());
+  state.interviews.taeseok[0].text = OFFICIAL.summary;
+  const html = interview(state, { npcId: "taeseok", intent: "question", draft: "" }, [OFFICIAL]);
+  assert.equal(html.split("강태석은 이선우를").length - 1, 1);
+  assert.match(html, /공식 진술로 기록됨<\/strong><\/p>/);
+  const timeline = timelineTab(state, [
+    {
+      id: "statement.ev-3",
+      kind: "statement",
+      summary: `강태석: ${OFFICIAL.summary}`,
+      basisRefs: [{ type: "statement", id: "ev-3" }],
+      gameMinute: 850,
+    },
+    OFFICIAL,
+  ]);
+  assert.equal(timeline.split("강태석은 이선우를").length - 1, 1);
+  assert.match(timeline, /<strong>공식 진술<\/strong>/);
 });
 
 test("공식 진술은 면담 답변과 이어지고 수첩 기록이 없으면 비어 있다", () => {
@@ -420,4 +459,75 @@ test("수첩에 인물 관계 탭을 추가 탭으로 붙일 수 있다", () => 
   const html = notebook(fresh(), "relations", [["relations", "인물 관계", null, "<p>관계</p>"]]);
   assert.match(html, /data-id="relations" aria-pressed="true">인물 관계</);
   assert.match(html, /<p>관계<\/p>/);
+});
+
+test("보고서 근거 칸은 '근거 추가'로 보이고 필요한 근거의 종류를 안내한다", () => {
+  assert.equal(basisSummary(0), "＋ 근거 추가");
+  assert.match(basisSummary(2), /근거 2개 선택됨/);
+  const options = [{ ...OPTIONS[0], basisHint: "현장에서 일어난 일을 보여 주는 근거" }];
+  const html = reportView(fresh(), { options, verdict: null, draft: {} });
+  assert.match(html, /<summary>＋ 근거 추가<\/summary>/);
+  assert.match(html, /필요한 근거 · 현장에서 일어난 일을 보여 주는 근거/);
+});
+
+test("제출 확인 창은 주장별 답과 근거를 보이고, 고르지 않은 주장은 미제출로 적는다", () => {
+  const state = withStatement(fresh());
+  const html = reportSummary(state, {
+    options: OPTIONS,
+    draft: {
+      culprit: { valueId: "haewon", refs: ["evidence:E01", "statement:ev-3"] },
+      victim: { valueId: "yoonjae", refs: [] },
+    },
+  });
+  assert.match(html, /<strong>범인<\/strong><span>윤해원<\/span>/);
+  assert.match(html, /E01 · 태석의 자백서/);
+  assert.match(html, /일반 답변 · 판정 제외/);
+  assert.match(
+    html,
+    /<strong>피해자 신원<\/strong><span>박윤재<\/span><p class="warn">근거를 고르지 않았습니다/,
+  );
+  assert.match(html, /<strong>실제 한지우<\/strong><span>미제출/);
+});
+
+test("입증 부족 주장은 정답 없이 이유와 필요한 근거의 종류를 안내한다", () => {
+  const options = [
+    { ...OPTIONS[0], basisHint: "시각을 정한 근거" },
+    {
+      claimType: "motive",
+      label: "동기",
+      question: "왜?",
+      current: true,
+      options: [{ id: "prevent-disclosure", label: "공개를 막으려" }],
+      basisHint: "이유를 보여 주는 근거",
+      requiresProven: "culprit",
+    },
+    OPTIONS[1],
+  ];
+  const html = verdictView(withStatement(fresh()), {
+    options,
+    verdict: {
+      ending: "incomplete",
+      caseSolved: false,
+      claims: [
+        {
+          claimType: "culprit",
+          status: "unproven",
+          basisRefs: [{ type: "statement", id: "ev-3" }],
+        },
+        {
+          claimType: "motive",
+          status: "unproven",
+          basisRefs: [{ type: "evidence", id: "E01" }],
+        },
+        { claimType: "victim", status: "proven", basisRefs: [{ type: "evidence", id: "E01" }] },
+      ],
+    },
+    ending: { title: "t", text: "x" },
+  });
+  assert.match(html, /일반 면담 답변만 제출했습니다/);
+  assert.match(html, /필요한 근거 · 시각을 정한 근거/);
+  assert.match(html, /범인 주장이 함께 입증되어야 인정됩니다/);
+  assert.match(html, /제출한 근거로 인정되었습니다/);
+  // 정답 선택지 이름은 판정 안내에 나오지 않는다.
+  assert.doesNotMatch(html, /윤해원|공개를 막으려/);
 });

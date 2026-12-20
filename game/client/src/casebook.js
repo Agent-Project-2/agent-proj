@@ -1,7 +1,9 @@
 import {
   art,
   button,
+  caseBrief,
   clock,
+  detailParts,
   dialogHead,
   esc,
   fieldView,
@@ -20,6 +22,16 @@ import {
 } from "./features/investigation/requests.js";
 import { drawLayout } from "./features/investigation/layout.js";
 import {
+  CONFIRM_AWAKE_AFTER_MS,
+  IDLE_WAKE_AFTER_MS,
+  SEND_TIMEOUT_MS,
+  SLOW_SEND_AFTER_MS,
+  isGatewayFailure,
+  requestAwake,
+  sendOnce,
+  waitUntilAwake,
+} from "./features/investigation/wake.js";
+import {
   createLiveSync,
   createRecordsLoader,
   newResidentActions,
@@ -27,11 +39,13 @@ import {
 } from "./features/npc/live-sync.js";
 import {
   RECORD_KINDS,
+  basisSummary,
   deductionClaims,
   interviewNotes,
   parseRef,
   recordsTab,
   relationsTab,
+  reportSummary,
   reportView,
   timelineTab,
 } from "./features/investigation/report.js";
@@ -78,6 +92,67 @@ let detachPan;
 function say(text) {
   document.querySelector("#announce").textContent = text;
 }
+// 콜드 스타트 대응(#182, wake.js). 동시에 실패한 요청들은 같은 기다림 하나를 함께 쓴다.
+// restarted는 이번 기다림 중 서버가 다시 기동했을 수 있음을 뜻한다. 기동하면 임시 디스크의 세션이 초기화된다.
+const wakeBanner = document.querySelector("#wake");
+let waking = null;
+let restarted = false;
+function showWake(active) {
+  if (active) {
+    restarted = true;
+    wakeBanner.hidden = false;
+    // 최상위 레이어의 마지막 요소가 맨 위에 그려지므로, 열린 대화창 위로 다시 띄운다.
+    if (wakeBanner.matches?.(":popover-open")) wakeBanner.hidePopover();
+    wakeBanner.showPopover?.();
+    say(wakeBanner.textContent);
+  } else {
+    if (wakeBanner.matches?.(":popover-open")) wakeBanner.hidePopover();
+    wakeBanner.hidden = true;
+  }
+}
+// 서버가 마지막으로 응답한 시각. 오래됐으면 행동·기록을 보내기 전에 기동을 확인한다.
+let lastContact = 0;
+function contacted(response) {
+  if (!isGatewayFailure(response)) lastContact = Date.now();
+  return response;
+}
+function wakeServer() {
+  waking ??= waitUntilAwake({ onSlow: () => showWake(true) })
+    .then((awake) => {
+      if (awake) lastContact = Date.now();
+      return awake;
+    })
+    .finally(() => {
+      waking = null;
+      showWake(false);
+    });
+  return waking;
+}
+/** 조회가 콜드 스타트로 실패하면 서버가 깨어난 뒤 같은 조회를 한 번 다시 보낸다. */
+function fetchAwake(path, options = {}, timeout = 10000) {
+  return requestAwake(
+    () => fetch(path, { ...options, signal: AbortSignal.timeout(timeout) }).then(contacted),
+    { wait: wakeServer },
+  );
+}
+/**
+ * 행동·기록(POST)을 한 번만 보낸다(#205 A 리뷰). 서버와 한동안 연락이 없었으면 먼저 기동을 확인하고, 앞단이
+ * 잠든 서버의 기동을 기다리는 동안 원 요청을 끊지 않는다. 실패해도 자동으로 다시 보내지 않는다. 처리 여부가
+ * 불분명하면 호출한 쪽이 "적용 여부를 확인하지 못했다"고 알리고, 사용자가 같은 요청 ID로 다시 시도한다.
+ */
+async function sendAwake(path, options) {
+  const slow = setTimeout(() => showWake(true), SLOW_SEND_AFTER_MS);
+  try {
+    return await sendOnce(
+      () =>
+        fetch(path, { ...options, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) }).then(contacted),
+      { wait: wakeServer, stale: () => Date.now() - lastContact > CONFIRM_AWAKE_AFTER_MS },
+    );
+  } finally {
+    clearTimeout(slow);
+    if (!waking) showWake(false);
+  }
+}
 function waiting(active, label = "확인 중…") {
   busy = active;
   document.body.classList.toggle("working", active);
@@ -91,8 +166,12 @@ function waiting(active, label = "확인 중…") {
   if (active) say(label);
 }
 function render() {
-  // 면담 기록의 공식 진술 표시와 최종 보고의 근거 선택에는 수첩 기록(공식 진술)이 필요하다.
-  if (records === null && state && (ui.modal === "interview" || ui.page === "report"))
+  // 면담 기록의 공식 진술 표시, 최종 보고의 근거 선택, 수사 목표(수첩의 대조 기록)에는 수첩 기록이 필요하다.
+  if (
+    records === null &&
+    state &&
+    (ui.modal === "interview" || ["report", "map", "scene"].includes(ui.page))
+  )
     loadRecords();
   if (!state) return;
   document.querySelector("#clock").textContent = clock(state.gameMinute);
@@ -111,18 +190,23 @@ function render() {
   document.querySelector(".main-nav").hidden = ui.page === "start";
   if (ui.page === "start") workspace.innerHTML = startView(state);
   else if (ui.page === "notes")
-    workspace.innerHTML = notebook(state, ui.tab, [
+    workspace.innerHTML = notebook(
+      state,
+      ui.tab,
       [
-        "records",
-        "연결·모순",
-        records && records.filter((r) => r.kind in RECORD_KINDS).length,
-        recordsTab(state, records, recordDraft),
+        [
+          "records",
+          "연결·모순",
+          records && records.filter((r) => r.kind in RECORD_KINDS).length,
+          recordsTab(state, records, recordDraft),
+        ],
+        ["timeline", "타임라인", null, timelineTab(state, records)],
+        ["relations", "인물 관계", null, relationsTab(state, relations, records)],
       ],
-      ["timeline", "타임라인", null, timelineTab(state, records)],
-      ["relations", "인물 관계", null, relationsTab(state, relations, records)],
-    ]);
+      records,
+    );
   else if (ui.page === "report") workspace.innerHTML = reportView(state, report, records);
-  else workspace.innerHTML = fieldView(state, ui);
+  else workspace.innerHTML = fieldView(state, ui, records);
   drawLayout(workspace.querySelector(".layout"), state);
   const stage = workspace.querySelector(".pan");
   if (stage) {
@@ -133,6 +217,8 @@ function render() {
     if (sheet.open) sheet.close();
     return;
   }
+  // 면담 창은 대화 기록만 스크롤하도록 CSS가 창 종류를 본다.
+  sheet.dataset.kind = ui.modal;
   if (ui.modal === "interview") {
     sheet.innerHTML = interview(
       state,
@@ -141,11 +227,13 @@ function render() {
       interviewNotes(state, records, ui.npcId, recordDraft.refs),
       recordDraft.refs,
     );
+  } else if (ui.modal === "brief") {
+    sheet.innerHTML = caseBrief(state, records);
   } else if (ui.modal === "confirm-report") {
     const count = deductionClaims(report.options, report.draft).length;
     sheet.innerHTML =
       dialogHead("최종 보고서를 제출할까요?") +
-      `<div class="detail-body"><p>주장 ${count}개를 제출합니다. 제출한 뒤에는 수정하거나 다시 제출할 수 없습니다.</p></div><div class="dialog-actions">` +
+      `<div class="detail-body"><p>주장 ${count}개를 제출합니다. 제출한 뒤에는 수정하거나 다시 제출할 수 없습니다.</p>${reportSummary(state, report, records)}</div><div class="dialog-actions">` +
       button("close", "더 검토하기") +
       button("confirm-report", "제출", "", "gold") +
       "</div>";
@@ -161,9 +249,7 @@ function render() {
       dialogHead(message.title, message.kicker) +
       '<div class="detail-body">' +
       (message.image ? art(message.image, "exhibit") : "") +
-      "<p>" +
-      esc(message.text) +
-      "</p>" +
+      detailText(message) +
       (message.unlocked?.length
         ? '<p class="unlocked">새로 살펴볼 대상 · ' + message.unlocked.map(esc).join(", ") + "</p>"
         : "") +
@@ -185,6 +271,21 @@ function render() {
   const log = sheet.querySelector("#transcript");
   if (log) log.scrollTop = log.scrollHeight;
 }
+// 증거 본문은 확인된 사실과 이 자료만으로 알 수 없는 점을 나눠 보인다(플레이 테스트 피드백).
+function detailText(entry) {
+  if (!entry.evidence) return "<p>" + esc(entry.text) + "</p>";
+  const { facts, limits } = detailParts(entry.text);
+  return (
+    '<div class="evidence-facts"><strong>확인된 사실</strong><p>' +
+    esc(facts.join(" ")) +
+    "</p></div>" +
+    (limits.length
+      ? '<div class="evidence-limits"><strong>이 자료만으로 알 수 없는 점</strong><p>' +
+        esc(limits.join(" ")) +
+        "</p></div>"
+      : "")
+  );
+}
 function notice(title, text, options = {}) {
   message = { title, text, ...options };
   ui.modal = "detail";
@@ -195,12 +296,10 @@ async function start(fresh = false, page = "map") {
     const options = fresh
       ? { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }
       : {};
-    const response = await fetch("/api/session", {
-      ...options,
-      signal: AbortSignal.timeout(10000),
-    });
+    const response = await fetchAwake("/api/session", options);
     if (!response.ok) throw new Error("load");
     state = await response.json();
+    restarted = false;
     records = null;
     relations = null;
     report = emptyReport();
@@ -220,7 +319,7 @@ async function start(fresh = false, page = "map") {
       render();
     } else
       workspace.innerHTML =
-        '<section class="panel failure"><p>조사 서버에 연결할 수 없습니다.</p>' +
+        '<section class="panel failure"><p>조사 서버에 연결할 수 없습니다. 쉬고 있던 서버가 깨어나는 데 1분 정도 걸릴 수 있으니 잠시 뒤 다시 연결해 주세요.</p>' +
         button("reload", "다시 연결", "", "gold") +
         "</section>";
   } finally {
@@ -241,13 +340,13 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
   if (busy) return;
   waiting(true);
   repeat = null;
+  const before = state;
   let body = null;
   try {
-    const response = await fetch("/api/actions", {
+    const response = await sendAwake("/api/actions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sessionId: state.sessionId, requestId, action }),
-      signal: AbortSignal.timeout(10000),
     });
     // 응답기 장애(503)도 {result, state}를 돌려준다. 본문이 없으면 적용 여부를 모른다.
     body = await response.json().catch(() => null);
@@ -265,29 +364,45 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
     pendingActions.settle(action, requestId);
     const { state: updated, result } = body;
     if (updated) state = updated;
+    // 응답을 기다리는 사이 서버에 먼저 반영된 주민 행동(자료 제공 등). 면담이 실패해도 이 행동은 반영되어
+    // 있으므로 실패 안내와 함께 알린다(플레이 테스트: 실패 안내 뒤 편지가 수첩에 기록됨).
+    const meanwhile = newResidentActions(before, state);
+    if (meanwhile.length) {
+      records = null;
+      relations = null;
+    }
+    const alsoText = meanwhile.length
+      ? ` 다만 그사이 다음 일이 먼저 반영되어 수첩에 기록되었습니다: ${meanwhile.join(" / ")}`
+      : "";
     if (result.status === "accepted" && replyDisplayOf(result) === "notice") {
       // 장애 안내는 면담 기록이 아니다. 상태가 바뀌지 않았으므로 성공 처리를 하지 않는다.
-      notice("주민이 대답하지 못했습니다", result.message);
+      notice("주민이 대답하지 못했습니다", result.message + alsoText);
     } else if (result.status === "accepted") {
       onSuccess(result);
       // 승인된 공식 진술은 기준 문구와 함께 알리고, 수첩 기록(공식 진술)을 다시 불러온다.
       if (replyDisplayOf(result) === "testimony") {
         say(`${result.message} 공식 진술로 기록됨: ${result.title ?? ""}`);
         loadRecords();
-      } else say(result.message);
+      } else say([result.message, ...meanwhile].join(" "));
     } else if (outcome === "not_applied") {
-      // 적용 전 실패라 상태는 그대로다. 같은 요청 ID로 다시 보낼 수 있다.
+      // 적용 전 실패라 이 요청은 반영되지 않았다. 같은 요청 ID로 다시 보낼 수 있다.
       repeat = () => send(action, onSuccess, requestId);
       notice(
-        "주민이 대답하지 못했습니다",
-        `${result.error.message} 이 요청은 반영되지 않았습니다.`,
+        meanwhile.length ? "면담 답변을 받지 못했습니다" : "주민이 대답하지 못했습니다",
+        meanwhile.length
+          ? `면담하는 사이 마을 상황이 바뀌어 이번 ${action.type === "present_evidence" ? "증거 제시" : "말"}에 대한 답변은 반영되지 않았습니다. 다시 시도할 수 있습니다.${alsoText}`
+          : `${result.error.message} 이 요청은 반영되지 않았습니다.`,
       );
     } else {
       const expired = result.error.code === "SESSION_MISMATCH";
       const speaker = state.residents.find((npc) => npc.id === ui.npcId);
       if (expired || (speaker && speaker.locationId !== state.locationId)) ui.npcId = null;
       if (expired) repeat = () => start();
-      notice(expired ? "세션을 다시 연결해 주세요" : "요청이 거절되었습니다", result.error.message);
+      const text =
+        expired && restarted
+          ? "서버가 쉬었다가 다시 시작되어 이전 진행 기록이 초기화되었습니다. 다시 시도하면 광장에서 새로 시작합니다."
+          : result.error.message;
+      notice(expired ? "세션을 다시 연결해 주세요" : "요청이 거절되었습니다", text);
     }
   } finally {
     waiting(false);
@@ -296,8 +411,10 @@ async function send(action, onSuccess, requestId = pendingActions.reuse(action, 
     if (ui.modal === "detail" && repeat) sheet.querySelector('[data-cmd="retry"]')?.focus();
   }
 }
-async function getJson(path) {
-  const response = await fetch(path, { signal: AbortSignal.timeout(10000) });
+async function getJson(path, { wake = true } = {}) {
+  const response = wake
+    ? await fetchAwake(path)
+    : await fetch(path, { signal: AbortSignal.timeout(10000) }).then(contacted);
   if (!response.ok) throw new Error(path);
   return response.json();
 }
@@ -346,11 +463,10 @@ async function loadReactions() {
   if (!target.verdict) return;
   target.reactions = { phase: "loading" };
   try {
-    const response = await fetch("/api/deduction/reactions", {
+    const response = await sendAwake("/api/deduction/reactions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sessionId: state.sessionId }),
-      signal: AbortSignal.timeout(30000),
     });
     if (!response.ok) throw new Error("reactions");
     const data = await response.json();
@@ -371,11 +487,10 @@ async function saveRecord(draft) {
   repeat = null;
   let data = null;
   try {
-    const response = await fetch("/api/notebook", {
+    const response = await sendAwake("/api/notebook", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(10000),
     });
     data = await response.json().catch(() => null);
   } catch {
@@ -412,6 +527,7 @@ function showItem(evidenceId, kicker, unlocked = []) {
   const acquisition = at.name + " · " + when(e.acquired.gameMinute) + " · " + method;
 
   notice(e.title, e.detail, {
+    evidence: true,
     kicker,
     source: e.source,
     eventTime: e.eventTime,
@@ -539,6 +655,10 @@ const handlers = {
     render();
     sheet.querySelector("input, select")?.focus();
   },
+  brief: () => {
+    ui.modal = "brief";
+    render();
+  },
   close: closeSheet,
   end: endInterview,
   retry: () => {
@@ -597,7 +717,7 @@ workspace.addEventListener("input", (event) => {
       refs: readChecked(form, "basis-" + claim),
     };
     const summary = event.target.closest("fieldset").querySelector("summary");
-    if (summary) summary.textContent = `근거 ${report.draft[claim].refs.length}개 선택`;
+    if (summary) summary.textContent = basisSummary(report.draft[claim].refs.length);
   }
 });
 workspace.addEventListener("submit", (event) => {
@@ -654,7 +774,8 @@ sheet.addEventListener("submit", (event) => {
 });
 // 주민 행동(#82)은 조사관 요청 없이 서버에 반영되므로, 쉬는 동안 공개 상태를 다시 읽어 지도·기록에 보인다.
 const liveSync = createLiveSync({
-  readState: () => getJson("/api/session"),
+  // 폴링은 조용히 실패하고 다음 차례에 다시 읽는다. 서버 깨우기 안내는 조사관의 요청과 탭 복귀에만 띄운다.
+  readState: () => getJson("/api/session", { wake: false }),
   canRead: () => Boolean(state) && !busy && document.visibilityState === "visible",
   apply(incoming) {
     if (!shouldApply(state, incoming, { busy, modal: ui.modal })) return;
@@ -669,4 +790,15 @@ const liveSync = createLiveSync({
   },
 });
 liveSync.start();
+// 탭을 오래 숨겨 두면 폴링이 멈춰 서버가 잠든다. 돌아왔을 때 먼저 깨워 첫 행동이 기다리지 않게 한다.
+let hiddenAt = null;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    hiddenAt = Date.now();
+    return;
+  }
+  const idle = hiddenAt !== null && Date.now() - hiddenAt > IDLE_WAKE_AFTER_MS;
+  hiddenAt = null;
+  if (idle) wakeServer().then(() => liveSync.tick());
+});
 start(false, "start");

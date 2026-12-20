@@ -53,6 +53,10 @@ def motive_testimony(context):
 
 
 def confess(play):
+    # #182: 보호 동기 진술은 E04(생존 기록)를 확보한 뒤에만 열린다. 태석은 광장에 머문다.
+    play.act({"type": "travel", "locationId": "archive"})
+    play.act({"type": "inspect", "objectId": "call"})
+    play.act({"type": "travel", "locationId": "square"})
     play.act({"type": "persuade", "npcId": "taeseok", "text": "왜 자백하셨나요?"}, motive_testimony)
 
 

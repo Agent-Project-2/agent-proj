@@ -1,6 +1,7 @@
 """A-side composition of the game HTTP/MCP entry points and the NPC runtime."""
 
 import asyncio
+import logging
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
@@ -31,10 +32,16 @@ from agent.app.npc.interrogation import ObservedAction, analyze_action
 from agent.app.npc.interrogation_host import SAFE_UTTERANCE
 from agent.app.npc.runtime_store import RuntimeStore
 from agent.app.npc.state import NpcSession
+from agent.app.skills.ending import fallback_ending
+from agent.app.skills.runtime import INTERVIEW_SKILL, Judgment
 
 type GameProjection = Callable[
     [GameSession, NpcPrincipal, Record, Record | None], DecisionInputs | None
 ]
+
+logger = logging.getLogger(__name__)
+# Give the outer HTTP/MCP responder time to receive a safe reply.
+RESPONDER_RETURN_MARGIN_SECONDS = 0.15
 
 
 class GameNpcBridge:
@@ -225,6 +232,9 @@ class GameNpcBridge:
         observations: Sequence[ObservedAction] = (),
     ) -> Record | None:
         """Structured responder for a trusted host outside its write transaction."""
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        deadline = started + INTERVIEW_DEADLINE_SECONDS - RESPONDER_RETURN_MARGIN_SECONDS
         self._contracts.validate("agent", "InterviewContext", inputs.interview)
         if (inputs.interview["sessionId"], inputs.interview["npcId"]) != (
             principal.session_id,
@@ -237,8 +247,12 @@ class GameNpcBridge:
             if signals.presented_evidence_id
             else None
         )
+        lock_started = loop.time()
+        lock_acquired = return_started = None
+        reply = None
         try:
-            async with asyncio.timeout(INTERVIEW_DEADLINE_SECONDS), self._lock:
+            async with asyncio.timeout_at(deadline), self._lock:
+                lock_acquired = loop.time()
                 self._activate(principal.session_id)
                 game = self._reader.load(self.case, principal.session_id)
                 if game is None:
@@ -262,7 +276,22 @@ class GameNpcBridge:
                 inputs = replace(
                     inputs, interview={**inputs.interview, "presentedEvidence": scoped}
                 )
-                judgment = await self.runtime.respond_interview(principal, inputs, focus_refs=focus)
+                public_statements = ()
+                if inputs.interview["action"]["type"] == "question":
+                    latest = game.latest_statement_candidates()
+                    public_statements = tuple(
+                        row
+                        for row in game.official_statements()
+                        if row["visibility"]["kind"] == "public" and row["statementId"] in latest
+                    )[-4:]
+                judgment = await self.runtime.respond_interview(
+                    principal,
+                    inputs,
+                    focus_refs=focus,
+                    deadline=deadline,
+                    public_statements=public_statements,
+                )
+                return_started = loop.time()
                 game = self._reader.load(self.case, principal.session_id)
                 if game is None:
                     return None
@@ -270,63 +299,166 @@ class GameNpcBridge:
                     raise ContractError("STALE_STATE", "면담 중 공개 상태가 변경됐습니다.")
                 if judgment is not None:
                     self._contracts.validate("agent", "InterviewResponse", judgment.value)
-                    return judgment.value
+                    if loop.time() < deadline:
+                        reply = judgment.value
         except TimeoutError:
             pass
-        if not self._active(principal.session_id):
-            return None
-        fallback = {
-            "sessionId": principal.session_id,
-            "npcId": principal.npc_id,
-            "requestId": inputs.interview["requestId"],
-            "status": "fallback",
-            "utterance": SAFE_UTTERANCE,
-            "basisRefs": [],
-            "decision": {"decision": "withhold", "reason": "unavailable"},
-        }
-        self._contracts.validate("agent", "InterviewResponse", fallback)
-        return fallback
+        if return_started is None:
+            return_started = loop.time()
+        if reply is None and self._active(principal.session_id):
+            reply = {
+                "sessionId": principal.session_id,
+                "npcId": principal.npc_id,
+                "requestId": inputs.interview["requestId"],
+                "status": "fallback",
+                "utterance": SAFE_UTTERANCE,
+                "basisRefs": [],
+                "decision": {"decision": "withhold", "reason": "unavailable"},
+            }
+            self._contracts.validate("agent", "InterviewResponse", reply)
+        finished = loop.time()
+        logger.info(
+            "npc.interview_response interview_request=%s status=%s lock_wait_seconds=%.3f "
+            "return_seconds=%.3f elapsed_seconds=%.3f",
+            inputs.interview["requestId"],
+            reply["status"] if reply else "unavailable",
+            (lock_acquired if lock_acquired is not None else return_started) - lock_started,
+            finished - return_started,
+            finished - started,
+        )
+        return reply
 
     async def ending(self, request: Record) -> Record:
         """Settle a server-owned verdict on the same loop as interviews and event consumption."""
         principal = NpcPrincipal(request["sessionId"], request["npcId"])
         verdict = request["verdict"]
-        async with asyncio.timeout(INTERVIEW_DEADLINE_SECONDS), self._lock:
-            self._activate(principal.session_id)
-            game = self._reader.load(self.case, principal.session_id)
-            if (
-                game is None
-                or game.verdict is None
-                or public_verdict(game.verdict) != verdict
-                or (request["caseId"], request["caseVersion"])
-                != (self.case.case_id, self.case.case_version)
-                or principal.npc_id not in game.interviewed_npc_ids()
-            ):
-                raise ContractError("FORBIDDEN", "현재 세션의 확정 판정과 면담 주민이 필요합니다.")
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        deadline = started + INTERVIEW_DEADLINE_SECONDS - RESPONDER_RETURN_MARGIN_SECONDS
+        lock_acquired = events_started = runtime_started = return_started = None
+        stage, status, reason = "lock", "unavailable", "host_error"
+        judgment = Judgment({}, INTERVIEW_SKILL)
 
-            # The background consumer can lag behind the committed verdict. Apply the
-            # remaining approved events first. Finalized games have no autonomy candidates.
-            while self._store.load(principal.session_id)["afterSequence"] < game.latest_sequence:
-                if not self._active(principal.session_id):
-                    raise ContractError("SESSION_MISMATCH", "The game session was replaced")
-                await self.runtime.consume(principal.session_id, self._page)
-                await asyncio.sleep(0)
+        def record_judgment(result: Judgment) -> None:
+            nonlocal judgment
+            judgment = result
 
-            interview = {
-                "sessionId": principal.session_id,
-                "caseId": request["caseId"],
-                "caseVersion": request["caseVersion"],
-                "npcId": principal.npc_id,
-                "requestId": verdict["verdictId"],
-                "stateVersion": game.state_version,
-                "locationId": game.npc_location(principal.npc_id),
-                "gameMinute": game.game_minute,
-                "action": {"type": "question", "npcId": principal.npc_id, "text": "조사 종료"},
-                "previousTurns": request["previousTurns"],
-                "presentedEvidence": None,
-            }
-            return await self.runtime.respond_ending(
-                principal, verdict, interview, request["approvedStatements"]
+        try:
+            async with asyncio.timeout_at(deadline), self._lock:
+                lock_acquired = loop.time()
+                stage = "authorization"
+                self._activate(principal.session_id)
+                game = self._reader.load(self.case, principal.session_id)
+                if (
+                    game is None
+                    or game.verdict is None
+                    or public_verdict(game.verdict) != verdict
+                    or (request["caseId"], request["caseVersion"])
+                    != (self.case.case_id, self.case.case_version)
+                    or principal.npc_id not in game.interviewed_npc_ids()
+                ):
+                    raise ContractError(
+                        "FORBIDDEN", "현재 세션의 확정 판정과 면담 주민이 필요합니다."
+                    )
+
+                events_started = loop.time()
+                stage = "events"
+                # The background consumer can lag behind the committed verdict. Apply the
+                # remaining approved events first. Finalized games have no autonomy candidates.
+                while (
+                    self._store.load(principal.session_id)["afterSequence"] < game.latest_sequence
+                ):
+                    if not self._active(principal.session_id):
+                        raise ContractError("SESSION_MISMATCH", "The game session was replaced")
+                    await self.runtime.consume(principal.session_id, self._page)
+                    await asyncio.sleep(0)
+
+                interview = {
+                    "sessionId": principal.session_id,
+                    "caseId": request["caseId"],
+                    "caseVersion": request["caseVersion"],
+                    "npcId": principal.npc_id,
+                    "requestId": verdict["verdictId"],
+                    "stateVersion": game.state_version,
+                    "locationId": game.npc_location(principal.npc_id),
+                    "gameMinute": game.game_minute,
+                    "action": {
+                        "type": "question",
+                        "npcId": principal.npc_id,
+                        "text": "조사 종료",
+                    },
+                    "previousTurns": request["previousTurns"],
+                    "presentedEvidence": None,
+                }
+                runtime_started = loop.time()
+                stage = "runtime"
+                reaction = await self.runtime.respond_ending(
+                    principal,
+                    verdict,
+                    interview,
+                    request["approvedStatements"],
+                    deadline=deadline,
+                    on_judgment=record_judgment,
+                )
+                return_started = loop.time()
+                stage = "return"
+                if return_started >= deadline:
+                    raise TimeoutError
+                status, reason = reaction["status"], judgment.failure
+                stage = judgment.stage or stage
+                return reaction
+        except TimeoutError:
+            reason = "timeout"
+            # Give an authorized, still-current verdict a safe response before the
+            # caller's five-second limit. Unverified requests stay on the server path.
+            if events_started is None or not self._active(principal.session_id):
+                raise
+            if return_started is None:
+                return_started = loop.time()
+            reaction = fallback_ending(principal, verdict)
+            status = reaction["status"]
+            return reaction
+        except asyncio.CancelledError:
+            reason = "cancelled"
+            raise
+        except ContractError as exc:
+            reason = exc.code
+            raise
+        finally:
+            finished = loop.time()
+            processing_end = return_started if return_started is not None else finished
+            logger.info(
+                "npc.ending_response verdict=%s npc=%s status=%s stage=%s reason=%s "
+                "skill=%s version=%s selected=%s loaded=%s requests=%s responses=%s "
+                "input_tokens=%d output_tokens=%d lock_wait_seconds=%.3f event_seconds=%.3f "
+                "runtime_seconds=%.3f selection_seconds=%.3f submission_seconds=%.3f "
+                "output_seconds=%.3f return_seconds=%.3f elapsed_seconds=%.3f",
+                verdict["verdictId"],
+                principal.npc_id,
+                status,
+                stage,
+                reason,
+                judgment.skill,
+                judgment.skill_version,
+                judgment.selected,
+                judgment.loaded,
+                judgment.requests if judgment.stage is not None else None,
+                judgment.responses if judgment.stage is not None else None,
+                judgment.input_tokens,
+                judgment.output_tokens,
+                (lock_acquired if lock_acquired is not None else processing_end) - started,
+                (
+                    (runtime_started if runtime_started is not None else processing_end)
+                    - events_started
+                )
+                if events_started is not None
+                else 0,
+                processing_end - runtime_started if runtime_started is not None else 0,
+                judgment.selection_seconds,
+                judgment.submission_seconds,
+                judgment.output_seconds,
+                finished - processing_end,
+                finished - started,
             )
 
 
