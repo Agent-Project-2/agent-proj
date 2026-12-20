@@ -169,6 +169,8 @@ flowchart TD
 | 윤해원 | 카페 주인   | 주민들과 교류하는 카페 운영자      |
 | 이선우 | 진료소 직원 | 진료소 업무 기록을 관리하는 인물   |
 
+게임 화면(v7)에서는 같은 장소를 연리시장·구 마을 사무소·마을기록관·연리다방·연리의료원의 외관과 실내 장면으로 표시한다. 사건 데이터와 서버 문구에는 무연리 지명이 함께 쓰인다.
+
 각 NPC는 고유한 성격, 목표, 기억, 비밀 및 인간관계를 가지며, 플레이어에게 공개되는 정보는 수사 과정에 따라 달라진다.
 
 ### 4.3. 게임 진행 방식
@@ -195,26 +197,42 @@ NPC의 관계와 행동 변화에 따라 새로운 증언이나 증거를 확보
 
 ### 4.4. 주요 기능
 
-| 기능            | 주요 내용                                      |
-| --------------- | ---------------------------------------------- |
-| 마을 탐색       | 장소 이동, 게임 시간, NPC 위치 및 활동 확인    |
-| 현장 조사       | 증거 수집, 선행 조건에 따른 단서 해금          |
-| NPC 면담        | 자유 질문, 설득, 약속, 증거 제시               |
-| 사회적 상호작용 | NPC 간 정보 전달, 관계 변화, 자율 행동         |
-| 수사 수첩       | 증거·진술, 연결·모순 기록, 타임라인, 인물 관계 |
-| 최종 보고       | 주장별 근거 선택 및 추리 판정                  |
-| 적응형 엔딩     | 기본 엔딩 4종 및 NPC별 마지막 대사             |
-| 상태 저장       | 게임 및 NPC 상태 저장·복원, 새로운 수사 시작   |
+| 기능            | 주요 내용                                        |
+| --------------- | ------------------------------------------------ |
+| 마을 탐색       | 장소 이동, 게임 시간, NPC 위치 및 활동 확인      |
+| 장면 탐색       | 장소별 외관·실내 픽셀 아트 장면, 실내·외부 출입  |
+| 화면 연출       | 디더링 장면 전환, 발소리·효과음·배경 음악, 낮·밤 |
+| 현장 조사       | 조사 대상 확대, 증거 수집, 선행 조건별 단서 해금 |
+| NPC 면담        | 자유 질문, 설득, 약속, 증거 제시                 |
+| 사회적 상호작용 | NPC 간 정보 전달, 관계 변화, 자율 행동           |
+| 수사 수첩       | 증거·진술, 연결·모순 기록, 타임라인, 인물 관계   |
+| 최종 보고       | 주장별 근거 선택 및 추리 판정                    |
+| 적응형 엔딩     | 기본 엔딩 4종 및 NPC별 마지막 대사               |
+| 상태 저장       | 게임 및 NPC 상태 저장·복원, 새로운 수사 시작     |
 
 ### 4.5. 게임 화면 및 시연
 
-| 시작 화면                                          | 마을 지도                                      |
-| -------------------------------------------------- | ---------------------------------------------- |
-| ![시작 화면](docs/images/readme/start.jpg)         | ![마을 지도](docs/images/readme/map.jpg)       |
-| **현장 조사**                                      | **주민 면담**                                  |
-| ![현장 조사](docs/images/readme/investigation.jpg) | ![주민 면담](docs/images/readme/interview.jpg) |
+| 시작 화면                                          | 마을 지도                                          |
+| -------------------------------------------------- | -------------------------------------------------- |
+| ![시작 화면](docs/images/readme/start.jpg)         | ![마을 지도](docs/images/readme/map.jpg)           |
+| **장소 장면**                                      | **현장 조사**                                      |
+| ![장소 장면](docs/images/readme/scene.jpg)         | ![현장 조사](docs/images/readme/investigation.jpg) |
+| **주민 면담**                                      | **수사 수첩**                                      |
+| ![주민 면담](docs/images/readme/interview.jpg)     | ![수사 수첩](docs/images/readme/notebook.jpg)      |
+| **최종 수사 보고서**                               |                                                    |
+| ![최종 수사 보고서](docs/images/readme/report.jpg) |                                                    |
 
-위 화면은 고정 모델을 연결한 실제 게임의 실행 화면이다.
+위 화면은 현재 기본 화면(v7 연리마을)을 API 키 없이 로컬에서 실행해 캡처한 실제 게임 화면이다. 면담 화면은 질문을 보내기 전 상태다. 이전 화면은 `/casebook.html`에 남아 있다.
+
+**화면 구성 (B)**
+
+- **시작 화면:** 수첩 표지 재질의 시작 화면에서 `조사 시작`을 누르면 마을로 들어가며, 진행 중인 조사가 있으면 `조사 이어하기`로 표시한다.
+- **장소 장면:** 장소 5곳의 외관과 실내(의료원 골목 포함)를 픽셀 아트 장면으로 보여 준다. 의료원·마을기록관·연리다방·구 마을 사무소는 화면 왼쪽 아래 버튼으로 실내와 외부를 오가며, 지도 이동과 같은 디더링 전환과 발소리가 난다.
+- **마을 지도:** 지도에서 장소를 고르면 서버의 이동 승인을 받은 뒤 장면을 바꾼다. 방향키로도 이동한다.
+- **현장 조사:** 서버가 공개한 조사 대상만 표시하고, 더블 클릭으로 확대하면 조사 결과·확보 증거·새로 열린 대상을 보여 준다. 확대한 채 다른 대상으로 넘어갈 수 있다.
+- **주민 면담:** 주민별로 하나의 대화를 이어 가며 질문·설득·약속·증거 제시 방식을 고른다. 사진은 수첩 면담 기록과 같은 초상화를 쓴다.
+- **수사 수첩:** 확보 증거, 면담 기록, 활동 기록, 연결·모순, 타임라인, 인물 관계(코르크 보드)와 사건 개요·새 조사를 제공한다.
+- **최종 수사 보고서:** 주장별 답과 근거를 골라 제출하면 같은 보고서에서 판정·엔딩·주민 마지막 대사를 보여 준다.
 
 **시연 구성**
 
@@ -223,7 +241,7 @@ NPC의 관계와 행동 변화에 따라 새로운 증언이나 증거를 확보
 - 수사 수첩을 활용한 근거 분석
 - 최종 보고 및 엔딩
 
-관련 자료: [게임 구현 및 시연 근거](docs/game-implementation-b.md)
+관련 자료: [게임 구현 및 시연 근거](docs/game-implementation-b.md) · [PR #219 v7 화면 데이터 연결](https://github.com/Agent-Project-2/agent-proj/pull/219) · [PR #221 시작 화면](https://github.com/Agent-Project-2/agent-proj/pull/221) · [PR #222 출입 버튼·효과음·면담 초상화](https://github.com/Agent-Project-2/agent-proj/pull/222) · [v7 화면 빌드 안내](game/art/yeonri-v7/README.md)
 
 ---
 
@@ -327,21 +345,22 @@ API 키 없이 실행하려면 `--live-gemini` 옵션을 제외한다. 이 경�
 
 ## 6. 기술 스택
 
-| 분류          | 사용 기술                              | 활용 목적                                     |
-| ------------- | -------------------------------------- | --------------------------------------------- |
-| 개발 언어     | Python 3.12                            | AI 에이전트 및 게임 서버 구현                 |
-| 생성형 AI     | Gemini 3.5 Flash-Lite                  | NPC 면담, 상황 해석 및 자율 판단              |
-| AI 프레임워크 | Pydantic AI                            | 에이전트 실행 및 구조화된 판단 결과 처리      |
-| 판단 지침     | Agent Skills, Pydantic AI Harness      | 상황별 Skill 선택 및 지침 로딩                |
-| 도구 연동     | Model Context Protocol(MCP)            | 정보 조회, NPC 간 정보 전달 및 행동 요청      |
-| 게임 서버     | FastAPI, Uvicorn                       | 게임 진행, 상태 관리 및 HTTP API 제공         |
-| 클라이언트    | HTML, CSS, JavaScript                  | 게임 화면 및 사용자 상호작용                  |
-| 데이터베이스  | SQLite                                 | 게임 상태와 NPC 내부 상태의 분리 저장 및 복원 |
-| 공통 계약     | JSON Schema                            | 시스템 간 데이터 및 통신 규격 정의            |
-| 개발 환경     | uv, Node.js 24                         | 의존성 관리 및 개발 도구 실행                 |
-| 테스트        | pytest, node:test, Playwright          | 단위·통합 테스트 및 브라우저 검증             |
-| 코드 품질     | Ruff, ESLint, Prettier, GitHub Actions | 코드 품질 관리 및 자동 검사                   |
-| 그래픽        | PixelLab                               | 2D 픽셀 아트 에셋 제작                        |
+| 분류          | 사용 기술                              | 활용 목적                                           |
+| ------------- | -------------------------------------- | --------------------------------------------------- |
+| 개발 언어     | Python 3.12                            | AI 에이전트 및 게임 서버 구현                       |
+| 생성형 AI     | Gemini 3.5 Flash-Lite                  | NPC 면담, 상황 해석 및 자율 판단                    |
+| AI 프레임워크 | Pydantic AI                            | 에이전트 실행 및 구조화된 판단 결과 처리            |
+| 판단 지침     | Agent Skills, Pydantic AI Harness      | 상황별 Skill 선택 및 지침 로딩                      |
+| 도구 연동     | Model Context Protocol(MCP)            | 정보 조회, NPC 간 정보 전달 및 행동 요청            |
+| 게임 서버     | FastAPI, Uvicorn                       | 게임 진행, 상태 관리 및 HTTP API 제공               |
+| 클라이언트    | HTML, CSS, JavaScript, WebGL           | 게임 화면, 픽셀 아트 장면 렌더링 및 사용자 상호작용 |
+| 데이터베이스  | SQLite                                 | 게임 상태와 NPC 내부 상태의 분리 저장 및 복원       |
+| 공통 계약     | JSON Schema                            | 시스템 간 데이터 및 통신 규격 정의                  |
+| 개발 환경     | uv, Node.js 24                         | 의존성 관리 및 개발 도구 실행                       |
+| 테스트        | pytest, node:test, Playwright          | 단위·통합 테스트 및 브라우저 검증                   |
+| 코드 품질     | Ruff, ESLint, Prettier, GitHub Actions | 코드 품질 관리 및 자동 검사                         |
+| 그래픽        | PixelLab                               | 2D 픽셀 아트 에셋 제작                              |
+| 장면 빌드     | Python(Pillow), Playwright             | 장면 이미지 사전 렌더링 및 배포 화면 조립           |
 
 주요 기술은 구조화된 AI 응답, 도구 호출, 데이터 일관성, 실행 편의성 및 운영 비용을 고려하여 선정하였다.
 
@@ -946,7 +965,7 @@ agent-proj/
 ├── game/                   # 게임 시스템 (B)
 │   ├── server/             # 게임 서버
 │   ├── client/             # 게임 화면
-│   └── art/                # 게임 아트
+│   └── art/                # 게임 아트, v7 장면 원본·빌드 도구
 │
 ├── shared/                 # 공통 연동 (A·B)
 │   └── contracts/          # 데이터 및 통신 규격
@@ -1211,6 +1230,19 @@ Render 앱 로그를 확인한 결과, 502가 난 요청은 앱까지 도달하�
 
 **관련 근거:** [이슈 #182](https://github.com/Agent-Project-2/agent-proj/issues/182) · [PR #205](https://github.com/Agent-Project-2/agent-proj/pull/205) · [배포 환경 검증 — 콜드 스타트 대응](docs/deploy-verification-b.md)
 
+#### 7. v7 화면 원본의 용량과 실제 데이터 연결
+
+| 구분 | 내용                                                                                                                                                                      |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 문제 | v7 연리마을 화면은 미리 렌더링한 장면을 모두 담은 58MB 단일 HTML이라 저장소에 두기 어렵고, 장면·조사 위치 번호가 서버의 장소·조사 대상 ID와 연결되지 않음                 |
+| 원인 | 장면·상세·밤 이미지가 2~5배율 모두 데이터 URI로 들어 있고, 화면은 자체 조사 목록 순서만 알고 있음                                                                         |
+| 해결 | 배포에 쓰는 3배율 장면만 원본 픽셀 그대로 추출하고, 다시 렌더링하지 않고 배포 화면을 조립하는 도구를 추가. 장면·조사 위치와 서버 ID를 잇는 대응표와 데이터 연결 모듈을 둠 |
+| 결과 | 장면 이미지 18MB와 조립 화면 4MB로 저장소에 반영. 조립 결과가 이미지를 빼면 원본 HTML과 같음을 대조했고, 기존 API만으로 조사·이동·면담·수첩·보고를 연결                   |
+
+공통 API·MCP 계약은 바꾸지 않았다. 화면을 고친 뒤에는 `game/art/yeonri-v7/tools/relink.py`로 배포 화면을 다시 조립한다.
+
+**관련 근거:** [이슈 #182](https://github.com/Agent-Project-2/agent-proj/issues/182) · [PR #219](https://github.com/Agent-Project-2/agent-proj/pull/219) · [v7 화면 빌드 안내](game/art/yeonri-v7/README.md)
+
 ---
 
 ## 12. 테스트 및 검증
@@ -1409,16 +1441,16 @@ Gemini 3.5 Flash-Lite를 연결하여 실제 모델의 응답 생성, Skills 선
 
 ### 14.2. 팀원 B — 윤청우
 
-| 기여 항목        | 상세 수행 내용                                                                                                                                          | 산출물 및 근거                                                                                                                                                                                            |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 게임 서버        | 세션·시간·이동·일정, 행동 검증·중복 처리, 서버 이벤트·커서, 현장 조사·증거 해금, NPC 행동 요청 검증·실행                                                | [게임 구현·시연 근거](docs/game-implementation-b.md) 1절 · [PR #53](https://github.com/Agent-Project-2/agent-proj/pull/53)                                                                                |
-| 게임 MCP 서버    | 공식 MCP SDK 서버, 주체·세션 grant, 게임 도구와 NPC 도구 등록 경계, 결과 조회                                                                           | [PR #68](https://github.com/Agent-Project-2/agent-proj/pull/68) · [PR #123](https://github.com/Agent-Project-2/agent-proj/pull/123)                                                                       |
-| 수첩·판정·엔딩   | 수첩 연결·모순 기록, 증거·공식 진술 조합 채점과 기본 엔딩 4종, 마지막 대사 표시                                                                         | [PR #65](https://github.com/Agent-Project-2/agent-proj/pull/65) · [PR #134](https://github.com/Agent-Project-2/agent-proj/pull/134)                                                                       |
-| 화면·아트        | 시작·지도·현장·면담·수첩·최종 보고 화면, 장소 5곳과 주민 4명의 픽셀 아트                                                                                | [PR #59](https://github.com/Agent-Project-2/agent-proj/pull/59) · [PR #66](https://github.com/Agent-Project-2/agent-proj/pull/66)                                                                         |
-| 면담·약속 연동   | 공식 진술 승인과 구조화 면담 응답, 증거를 붙인 약속과 제시 이행의 원 약속 연결, NPC 증거 조회 범위 제한                                                 | [PR #133](https://github.com/Agent-Project-2/agent-proj/pull/133) · [PR #176](https://github.com/Agent-Project-2/agent-proj/pull/176) · [PR #175](https://github.com/Agent-Project-2/agent-proj/pull/175) |
-| 평가·시연용 배포 | Docker 이미지·Render 설정·시작 스크립트와 공통 비밀번호 접근 제한 구성, Render 실제 배포·모델 키 등록, 배포 주소의 접근 제한·전송 보호·재시작 영향 검증 | [배포 환경 검증](docs/deploy-verification-b.md) · [PR #181](https://github.com/Agent-Project-2/agent-proj/pull/181) · [PR #200](https://github.com/Agent-Project-2/agent-proj/pull/200)                   |
-| 검증             | 실제 MCP 전후 상태·거부·중복, 재접속, 브라우저 두 경로 플레이, 새 체크아웃 재현, 계약 호환성(고정 모델, 실제 LLM 제외)                                  | [최종 검증 B 측 기록](docs/final-verification-b.md) · [브라우저 플레이 검증](docs/play-flow-verification-b.md)                                                                                            |
-| 협업 환경·문서   | 초기 저장소·린트·CI·양식, 초기 PRD·TodoList, 게임 계약·실행 안내                                                                                        | [PR #22](https://github.com/Agent-Project-2/agent-proj/pull/22) · [PR #136](https://github.com/Agent-Project-2/agent-proj/pull/136)                                                                       |
+| 기여 항목        | 상세 수행 내용                                                                                                                                            | 산출물 및 근거                                                                                                                                                                                                                                                                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 게임 서버        | 세션·시간·이동·일정, 행동 검증·중복 처리, 서버 이벤트·커서, 현장 조사·증거 해금, NPC 행동 요청 검증·실행                                                  | [게임 구현·시연 근거](docs/game-implementation-b.md) 1절 · [PR #53](https://github.com/Agent-Project-2/agent-proj/pull/53)                                                                                                                                                                                                                    |
+| 게임 MCP 서버    | 공식 MCP SDK 서버, 주체·세션 grant, 게임 도구와 NPC 도구 등록 경계, 결과 조회                                                                             | [PR #68](https://github.com/Agent-Project-2/agent-proj/pull/68) · [PR #123](https://github.com/Agent-Project-2/agent-proj/pull/123)                                                                                                                                                                                                           |
+| 수첩·판정·엔딩   | 수첩 연결·모순 기록, 증거·공식 진술 조합 채점과 기본 엔딩 4종, 마지막 대사 표시                                                                           | [PR #65](https://github.com/Agent-Project-2/agent-proj/pull/65) · [PR #134](https://github.com/Agent-Project-2/agent-proj/pull/134)                                                                                                                                                                                                           |
+| 화면·아트        | 시작·지도·현장·면담·수첩·최종 보고 화면, 장소 5곳과 주민 4명의 픽셀 아트. v7 연리마을 화면의 실제 데이터 연결, 시작 화면, 실내·외부 출입 버튼과 전환 연출 | [PR #59](https://github.com/Agent-Project-2/agent-proj/pull/59) · [PR #66](https://github.com/Agent-Project-2/agent-proj/pull/66) · [PR #219](https://github.com/Agent-Project-2/agent-proj/pull/219) · [PR #221](https://github.com/Agent-Project-2/agent-proj/pull/221) · [PR #222](https://github.com/Agent-Project-2/agent-proj/pull/222) |
+| 면담·약속 연동   | 공식 진술 승인과 구조화 면담 응답, 증거를 붙인 약속과 제시 이행의 원 약속 연결, NPC 증거 조회 범위 제한                                                   | [PR #133](https://github.com/Agent-Project-2/agent-proj/pull/133) · [PR #176](https://github.com/Agent-Project-2/agent-proj/pull/176) · [PR #175](https://github.com/Agent-Project-2/agent-proj/pull/175)                                                                                                                                     |
+| 평가·시연용 배포 | Docker 이미지·Render 설정·시작 스크립트와 공통 비밀번호 접근 제한 구성, Render 실제 배포·모델 키 등록, 배포 주소의 접근 제한·전송 보호·재시작 영향 검증   | [배포 환경 검증](docs/deploy-verification-b.md) · [PR #181](https://github.com/Agent-Project-2/agent-proj/pull/181) · [PR #200](https://github.com/Agent-Project-2/agent-proj/pull/200)                                                                                                                                                       |
+| 검증             | 실제 MCP 전후 상태·거부·중복, 재접속, 브라우저 두 경로 플레이, 새 체크아웃 재현, 계약 호환성(고정 모델, 실제 LLM 제외)                                    | [최종 검증 B 측 기록](docs/final-verification-b.md) · [브라우저 플레이 검증](docs/play-flow-verification-b.md)                                                                                                                                                                                                                                |
+| 협업 환경·문서   | 초기 저장소·린트·CI·양식, 초기 PRD·TodoList, 게임 계약·실행 안내                                                                                          | [PR #22](https://github.com/Agent-Project-2/agent-proj/pull/22) · [PR #136](https://github.com/Agent-Project-2/agent-proj/pull/136)                                                                                                                                                                                                           |
 
 ### 14.3. 공동 작업별 실제 수행 범위
 
