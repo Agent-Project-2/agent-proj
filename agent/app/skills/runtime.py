@@ -244,7 +244,9 @@ def _conversation_proposal(
     line = None
     if question_turns is not None:
         original = choice
-        choice, next_check, line = question_reply(choice, view, grounds, next_check, question_turns)
+        choice, next_check, line = question_reply(
+            choice, view, grounds, next_check, question_turns, materials or {}
+        )
         if choice.purpose != original.purpose:
             expression_issue = expression_issue or "question_reply_adjusted"
         if choice is not original and next_check is not None and choice.purpose == "cross_check":

@@ -368,6 +368,7 @@ def question_reply(
     grounds: list[Source],
     next_check: Source | None,
     previous_turns: list[Record],
+    materials: dict[str, ExpressionMaterial],
 ) -> tuple[InterviewChoice, Source | None, str | None]:
     """Check whether a factual reply can deliver the selected answer or next step."""
     plan = choice.expression_plan
@@ -391,6 +392,32 @@ def question_reply(
         source = view.get_source(choice.public_excerpt)
         if source in grounds and source.public_ref is not None and source.public_excerpt:
             return choice.model_copy(update={"expression_plan": None}), next_check, None
+
+    # A source chosen for a factual reply must also be among its validated grounds.
+    material = _planned_material(choice, materials)
+    if plan is not None and material is not None and material.source is not None:
+        number = next(
+            (
+                ground.source
+                for ground in choice.grounds
+                if plan.material == f"source-{ground.source}"
+            ),
+            None,
+        )
+        source = material.source
+        if (
+            number is not None
+            and view.get_source(number) is source
+            and source.public_ref is not None
+        ):
+            if source.public_excerpt and choice.purpose in {"answer", "reflect", "reconsider"}:
+                return (
+                    choice.model_copy(update={"expression_plan": None, "public_excerpt": number}),
+                    next_check,
+                    None,
+                )
+            if material.focus == "verification" and source.public_label:
+                next_check = source
 
     if (
         choice.purpose in {"answer", "clarify", "cross_check", "reflect"}
@@ -424,13 +451,9 @@ def expression_materials(view: DecisionContext, actions: set[str]) -> dict[str, 
     return materials
 
 
-def render_expression(
-    choice: ConversationChoice,
-    view: DecisionContext,
-    materials: dict[str, ExpressionMaterial],
-    *,
-    final_reaction: bool = False,
-) -> tuple[str, Source | None] | None:
+def _planned_material(
+    choice: ConversationChoice, materials: dict[str, ExpressionMaterial]
+) -> ExpressionMaterial | None:
     plan = choice.expression_plan
     if plan is None:
         return None
@@ -447,7 +470,19 @@ def render_expression(
         or choice.public_excerpt is not None
     ):
         return None
+    return material
 
+
+def render_expression(
+    choice: ConversationChoice,
+    view: DecisionContext,
+    materials: dict[str, ExpressionMaterial],
+    *,
+    final_reaction: bool = False,
+) -> tuple[str, Source | None] | None:
+    material = _planned_material(choice, materials)
+    if material is None:
+        return None
     voice = next(
         (VOICES[trait] for trait in view.profile["traits"] if trait in VOICES), DEFAULT_VOICE
     )

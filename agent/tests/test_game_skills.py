@@ -16,7 +16,9 @@ from agent.app.npc import state as state_module
 from agent.app.npc.contracts import CONTRACTS, ContractError, Contracts, NpcPrincipal
 from agent.app.npc.relationships import RelationshipSignalKind, VerifiedRelationshipSignal
 from agent.app.npc.state import NpcSession
+from agent.app.skills import runtime
 from agent.app.skills.ending import ending_reaction
+from agent.app.skills.judgment import DecisionContext, FreeQuestionChoice, expression_materials
 from agent.app.skills.runtime import ENDING_FALLBACK, INTERVIEW_SKILL, SOCIAL_SKILL, GameSkills
 from agent.app.skills.validation import cases
 from agent.runtime_validation.integration_transport import (
@@ -382,6 +384,84 @@ def test_free_question_can_use_a_relevant_public_statement(fixtures, purpose):
     assert "statementCandidateId" not in result.value
     line = result.value["utterance"]
     assert (record["text"] if purpose == "answer" else "공식 진술") in line
+
+
+@pytest.mark.parametrize("intent", ["fact", "follow_up"])
+@pytest.mark.parametrize("scope", ["grounded", "unrelated", "ungrounded", "private"])
+def test_free_question_delivers_public_meaning_plan(fixtures, intent, scope):
+    case = fixtures["free-question"]
+    [record] = fixtures["final-reaction-published"].event_or_ending["visibleStatements"]
+    record = {
+        **record,
+        "statementId": "st-protection-test",
+        "speakerNpcId": case.principal.npc_id,
+    }
+    if scope == "private":
+        record["visibility"] = {"kind": "npc", "npcIds": [case.principal.npc_id]}
+        record["text"] = "PRIVATE_STATEMENT_CANARY"
+
+    def choose(prompt):
+        matches = [row for row in prompt["expression_materials"] if row["focus"] == "meaning"]
+        if scope == "grounded" or scope == "ungrounded":
+            [material] = matches
+            number = material["source"]
+        else:
+            assert not matches
+            number = next(
+                (row["number"] for row in prompt["sources"] if row["kind"] == "visible_statement"),
+                len(prompt["sources"]) + 1,
+            )
+        return conversation(
+            number if scope == "grounded" else None,
+            purpose="answer",
+            question_intent=intent,
+            expression_plan={"material": f"source-{number}", "focus": "meaning"},
+        )
+
+    skills, observed = scripted(choose)
+    focus = ({"type": "evidence", "id": "E04"},) if scope == "unrelated" else None
+    result = asyncio.run(
+        skills.interview(case.principal, case.context, public_statements=[record], focus_refs=focus)
+    )
+    assert result.requests == len(observed) == 2
+    assert "statementCandidateId" not in result.value
+    if scope == "grounded":
+        assert result.judgment == "answer"
+        assert record["text"] in result.value["utterance"]
+        assert result.value["basisRefs"] == [{"type": "statement", "id": record["statementId"]}]
+    else:
+        assert result.judgment == "defer"
+        assert record["text"] not in result.value["utterance"]
+        assert not result.value["basisRefs"]
+
+
+@pytest.mark.parametrize("purpose", ["answer", "cross_check"])
+def test_factual_verification_uses_grounded_evidence(fixtures, purpose):
+    case = fixtures["evidence-e04"]
+    evidence = case.context["interview"]["presentedEvidence"]
+    source = runtime._presented_source(evidence)
+    view = DecisionContext(case.context["profile"], [], 0, sources=[source])
+    choice = FreeQuestionChoice(
+        **conversation(
+            1,
+            purpose=purpose,
+            question_intent="fact",
+            expression_plan={"material": "source-1", "focus": "verification"},
+        )
+    )
+    result = runtime._conversation_proposal(
+        view,
+        choice,
+        lambda status, text, refs: {"status": status, "text": text, "basisRefs": refs},
+        "proposed",
+        materials=expression_materials(view, {"question"}),
+        question_turns=[],
+    )
+    assert result.judgment == purpose
+    assert result.value["basisRefs"] == [source.public_ref]
+    assert (source.public_excerpt if purpose == "answer" else evidence["title"]) in result.value[
+        "text"
+    ]
 
 
 @pytest.mark.parametrize(
