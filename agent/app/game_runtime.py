@@ -250,6 +250,7 @@ class GameNpcBridge:
         lock_started = loop.time()
         lock_acquired = return_started = None
         reply = None
+        reason = None
         try:
             async with asyncio.timeout_at(deadline), self._lock:
                 lock_acquired = loop.time()
@@ -315,7 +316,15 @@ class GameNpcBridge:
                     if loop.time() < deadline:
                         reply = judgment.value
         except TimeoutError:
-            pass
+            reason = "bridge_deadline"
+        except ContractError as exc:
+            logger.info(
+                "npc.interview_rejected interview_request=%s reason=%s lock_wait_seconds=%.3f",
+                inputs.interview["requestId"],
+                exc.code,
+                (lock_acquired if lock_acquired is not None else loop.time()) - lock_started,
+            )
+            raise
         if return_started is None:
             return_started = loop.time()
         if reply is None and self._active(principal.session_id):
@@ -332,12 +341,13 @@ class GameNpcBridge:
         finished = loop.time()
         logger.info(
             "npc.interview_response interview_request=%s status=%s lock_wait_seconds=%.3f "
-            "return_seconds=%.3f elapsed_seconds=%.3f",
+            "return_seconds=%.3f elapsed_seconds=%.3f reason=%s",
             inputs.interview["requestId"],
             reply["status"] if reply else "unavailable",
             (lock_acquired if lock_acquired is not None else return_started) - lock_started,
             finished - return_started,
             finished - started,
+            reason,
         )
         return reply
 
