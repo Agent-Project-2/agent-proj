@@ -691,6 +691,37 @@ main>:not(#art){display:none!important}
 #book .casefile{margin-bottom:22px}
 /* 인물 관계 보드의 사진 이름은 마우스를 올리거나 고른 상태에서도 검은 글씨로 둔다(수첩 공통 버튼 hover 색 덮어쓰기). */
 #book .photo,#book .photo:hover,#book .photo:focus-visible,#book .photo:disabled{color:#261b13}
+/* 시작 화면: 수첩 표지와 같은 재질(어두운 바인더·종이 띠·사진·도장)로 마을 장면 위에 띄운다. */
+#title{--red:#862e1b;--line:#665640;--paper:#dec59e;--dull:#b29c80;--ink:#251a13;--stock:var(--grain),linear-gradient(105deg,#b59971,#e4cca3 45%,#c6a77e);color:#e8dac4;font:16px/1.55 Galmuri,sans-serif;padding:0;border:0;background:none;max-width:none;max-height:none;width:100%;height:100%;height:100dvh;overflow:auto;transition:opacity .4s}
+#title[open]{display:grid;place-items:center}
+#title::backdrop{background:radial-gradient(ellipse at 50% 42%,#0d0a07b8,#080705f5 72%)}
+#title.leaving{opacity:0}
+#title *{box-sizing:border-box}
+#title .cover{position:relative;display:grid;grid-template-columns:1.15fr .85fr;grid-template-rows:1fr auto;gap:clamp(18px,3vw,56px) clamp(20px,4vw,72px);width:min(92%,1180px);padding:clamp(22px,4vw,64px) clamp(22px,4vw,64px) clamp(16px,2.4vw,34px);border:1px solid var(--line);box-shadow:0 6px 40px #000;background:linear-gradient(115deg,#1b1814,#100e0c 60%)}
+#title .cover:after{content:"";pointer-events:none;position:absolute;inset:0;background:var(--grain);opacity:.32;box-shadow:inset 0 0 55px #0007}
+#title .coverText{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-width:0}
+#title h1{font-family:Galmuri,sans-serif;font-size:clamp(44px,5.4vw,92px);letter-spacing:.08em;margin:4px 0 0;font-weight:400;color:var(--paper);line-height:1.15}
+#title .caseName{position:relative;background:var(--stock);color:var(--ink);font:clamp(18px,1.6vw,28px) Galmuri;margin:clamp(12px,2.4vh,26px) 0 0 4px;padding:7px 22px;box-shadow:2px 3px 6px #000;transform:rotate(-1deg)}
+#title .lede{margin:clamp(14px,2.6vh,30px) 0 0;max-width:30em;color:#d0bfa8;font-size:clamp(14px,1.05vw,18px)}
+#title #begin{position:relative;z-index:1;margin-top:clamp(18px,3.6vh,40px);border:0;border-radius:0;background:var(--red);color:#fff1d6;padding:13px 44px;box-shadow:inset 0 0 0 3px var(--red),inset 0 0 0 4px #e6bf8f91,0 2px 2px #50261169;font:20px Galmuri;letter-spacing:.12em;cursor:pointer;transition:filter .16s,transform .2s}
+#title #begin:hover{filter:brightness(1.22)}
+#title #begin:active{transform:translateY(2px)}
+#title #begin:focus-visible{outline:2px solid #edbc75;outline-offset:3px}
+#title .titleStatus{margin:10px 0 0;font:bold 13px 'Courier New',Galmuri,monospace;letter-spacing:.06em;color:var(--dull)}
+#title .snapshot{position:relative;align-self:center;justify-self:center;width:100%;max-width:440px;margin:0;font-size:13px}
+#title .snapshot div{aspect-ratio:1.2}
+#title .snapshot figcaption{padding-top:2px}
+#title .seal{margin:clamp(16px,3vh,30px) 0 0 6px;position:relative;z-index:1}
+#title .ledger{grid-column:1/-1;position:relative;z-index:1}
+@media(max-width:760px),(max-height:560px){
+ #title .cover{grid-template-columns:1fr;grid-template-rows:auto;width:96%;padding:20px 18px 14px}
+ #title .snapshot{max-width:260px;grid-row:1}
+ #title .seal{display:none}
+ #title .ledger span:last-child{display:none}
+}
+#title .identity{display:block}
+#title figure.snapshot{display:block}
+#title .ledger{display:flex}
 </style></head>
 <body><main>
 <div hidden inert><header>
@@ -832,6 +863,21 @@ main>:not(#art){display:none!important}
 
 <div id="liveNote" popover="manual" role="status" aria-live="polite"><small>연리마을　·　수사 연락</small><strong></strong><p></p><div class="noteActions"><button type="button" id="noteRetry" hidden>다시 시도</button><button type="button" id="noteMore" hidden></button><button type="button" id="noteClose">닫기</button></div></div>
 
+<dialog id="title" aria-label="연리마을 사건 01 시작 화면">
+ <div class="cover">
+  <section class="coverText">
+   <div class="identity"><small>YEONRI　/　CASE 01</small><h1>연리마을</h1></div>
+   <p class="caseName" id="titleCase">돌아오지 말았어야 할 사람</p>
+   <p class="lede">주민을 면담하고 현장에서 증거를 모아, 사건의 진실을 최종 수사 보고서로 남기세요.</p>
+   <button type="button" id="begin">조사 시작</button>
+   <p class="titleStatus" id="titleStatus" role="status">조사 서버에 연결하는 중…</p>
+   <div class="seal">수사과 <b>보관용</b></div>
+  </section>
+  <figure class="snapshot"><div></div><figcaption>연리마을　·　19XX년 X월 X일</figcaption></figure>
+  <div class="ledger"><span>연리마을 실종 사건</span><span>수사 기록부　 /　 19XX년 X월 X일</span></div>
+ </div>
+</dialog>
+
 <script>
 const $=id=>document.getElementById(id),screenGL=$('screenGL'),glyphs=new Image
 const roomButtons=[...document.querySelectorAll('.group button')],modes=[...document.querySelectorAll('.modes button')],steps=[...document.querySelectorAll('nav button')]
@@ -956,6 +1002,41 @@ function hudMission(){
 }
 document.addEventListener('live:state',()=>{hudClock();hudMission();syncScene()})
 document.addEventListener('live:records',hudMission)
+
+;(()=>{
+ // 시작 화면. 첫 화면에서 "조사 시작"을 눌러야 마을 화면으로 넘어간다. 조사 서버 연결은 뒤에서 미리 시작하고,
+ // 도착 안내는 시작 화면을 닫은 뒤에 보인다(live.entered). 시작 버튼 클릭은 배경음 재생의 첫 사용자 동작이 된다.
+ const title=$('title'),begin=$('begin'),status=$('titleStatus')
+ let enter
+ live.entered=new Promise(resolve=>enter=resolve)
+ // 수첩과 같은 종이 결을 만든다(book.js의 질감과 같은 방식).
+ let seed=31
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+ const tile=document.createElement('canvas');tile.width=tile.height=384
+ const ctx=tile.getContext('2d')
+ for(let i=0;i<99000;i++){
+  ctx.fillStyle=(rand()<.49?'rgba(18,8,1,':'rgba(255,229,178,')+rand()*.18+')'
+  ctx.fillRect(rand()*384,rand()*384,1,1)
+ }
+ title.style.setProperty('--grain','url('+tile.toDataURL()+')')
+ function update(){
+  if(live.state){
+   $('titleCase').textContent=live.state.caseTitle||$('titleCase').textContent
+   const fresh=live.state.events.length<=1&&live.state.stateVersion<=1
+   status.textContent=fresh?'조사 준비 완료':'이전 조사 기록이 있습니다 · 이어서 조사합니다'
+   begin.textContent=fresh?'조사 시작':'조사 이어하기'
+  }
+ }
+ document.addEventListener('live:state',update)
+ title.addEventListener('cancel',e=>e.preventDefault())
+ title.onkeydown=e=>{if(e.key!=='Tab'&&e.key!=='Enter'&&e.key!==' ')e.stopPropagation()}
+ begin.onclick=()=>{
+  title.classList.add('leaving')
+  setTimeout(()=>{title.close();title.classList.remove('leaving');enter()},420)
+ }
+ title.showModal()
+ begin.focus()
+})()
 
 const evidence=[
  [4,'전화 회신철','E04　19시 통화 기록 및 상대 진술'],
@@ -1365,8 +1446,8 @@ $('art').addEventListener('click',e=>{
   const layout=document.createElement('div'),entries=document.createElement('div')
   layout.className='transcript';entries.className='chronicle';entries.tabIndex=0
   sheet.querySelector('p')?.remove()
-  const frame=sheet.querySelector('.polaroid'),canvas=document.createElement('canvas')
-  canvas.width=canvas.height=96;drawPortrait(i,canvas);frame.replaceChildren(canvas,nameOf(i))
+  // 사진은 면담 기록 목록과 같은 초상화 이미지(portrait(i))를 그대로 쓴다.
+  const frame=sheet.querySelector('.polaroid')
   const transcript=document.createElement('div'),filters=document.createElement('div')
   transcript.className='transcriptBody';filters.className='transcriptTabs'
   filters.setAttribute('role','group');filters.setAttribute('aria-label','면담 기록 유형')
