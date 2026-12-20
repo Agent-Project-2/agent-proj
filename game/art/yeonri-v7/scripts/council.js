@@ -26,7 +26,6 @@ function council(){
   at(0,0,6.22,0,()=>wall(8.85))
   for(let s of sides)at(s*4.35,0,3.15,s*PI/2,()=>{wall(7);streetWindow(0,1.87,-.01+3.35,1.43,6,false)})
   greenDoor(-3.28,.017,6.02,1.41,false)
-  wallPlaque(-3.28,2.74,5.87,1.24,.24,5)
   survey(-1.38,1.91,5.96)
   mapChest(-1.44,5.53)
   stacks(3.17,5.66,1.71,0,true)
