@@ -19,7 +19,7 @@ from app.mcp.server import Grant
 from mcp import Client
 from pydantic_ai.models.function import FunctionModel
 
-from agent.app.access import AccessPassword
+from agent.app.access import AccessPassword, HealthCheck
 from agent.app.game_runtime import game_execution, interview_inputs, presented_scope
 from agent.app.npc.autonomy import Limits
 from agent.app.npc.contracts import ContractError, NpcPrincipal, meeting_target
@@ -254,6 +254,7 @@ async def run(args):
         async with product_app(args.game_db, args.npc_db, model, limits=limits) as (app, *_):
             if password:
                 app = AccessPassword(app, password)
+            app = HealthCheck(app)
             await uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port)).serve()
 
 
