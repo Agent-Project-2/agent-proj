@@ -38,8 +38,8 @@
   const layout=document.createElement('div'),entries=document.createElement('div')
   layout.className='transcript';entries.className='chronicle';entries.tabIndex=0
   sheet.querySelector('p')?.remove()
-  const frame=sheet.querySelector('.polaroid'),canvas=document.createElement('canvas')
-  canvas.width=canvas.height=96;drawPortrait(i,canvas);frame.replaceChildren(canvas,nameOf(i))
+  // 사진은 면담 기록 목록과 같은 초상화 이미지(portrait(i))를 그대로 쓴다.
+  const frame=sheet.querySelector('.polaroid')
   const transcript=document.createElement('div'),filters=document.createElement('div')
   transcript.className='transcriptBody';filters.className='transcriptTabs'
   filters.setAttribute('role','group');filters.setAttribute('aria-label','면담 기록 유형')
