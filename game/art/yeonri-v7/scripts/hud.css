@@ -12,6 +12,10 @@
 #tools button svg{width:54%;height:auto}
 #tools button:hover,#tools button:focus-visible{color:#fff}
 #tools button:active{color:#545454;transition:none}
+#hud #door{position:absolute;pointer-events:auto;left:1.25cqw;bottom:1.25cqw;display:flex;align-items:center;gap:.55em;background:black;color:#ccc;border:0;border-radius:0;min-height:0;font:clamp(11px,1.375cqw,28px)/1.2 Galmuri,sans-serif;white-space:nowrap;padding:.65em .95em;transition:color 80ms;outline-offset:-3px}
+#hud #door:hover,#hud #door:focus-visible{color:#fff}
+#hud #door:active{color:#545454;transition:none}
+#hud #door[hidden],body.zooming #hud #door{display:none}
 #art #back{top:auto;right:auto;bottom:2%;left:50%;transform:translateX(-50%)}
 @container(max-width:700px){
  #hud>div{padding:.4em .5em;gap:.3em}

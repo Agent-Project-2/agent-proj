@@ -188,6 +188,7 @@ $("atlas").dataset.scene=r
  $("hud").dataset.scene=r
  $("place").textContent=["연리의료원 외부","연리의료원 내부","의료원 골목","마을자료관 외부","마을자료관 내부","연리다방 외부","연리다방 내부","연리시장 외부","구 마을 사무소 외부","구 마을 사무소 내부"][r]
  roomButtons.forEach((el,i)=>active(el,i===r))
+ syncDoor(r)
  modes.forEach((el,i)=>active(el,i===l))
  $('res').textContent=sizes[l].join(' × ')+'　 /　 '+(l+2)+'×'
 }
@@ -204,7 +205,7 @@ function fallback(){
  let src=['data:image/png;base64,STILL0','data:image/png;base64,STILL1','data:image/png;base64,STILL2','data:image/png;base64,STILL3','data:image/png;base64,STILL4','data:image/png;base64,STILL5','data:image/png;base64,STILL6','data:image/png;base64,STILL7','data:image/png;base64,STILL8','data:image/png;base64,STILL9','data:image/png;base64,STILL10','data:image/png;base64,STILL11','data:image/png;base64,STILL12','data:image/png;base64,STILL13',$('poster').src,'data:image/png;base64,STILL15','data:image/png;base64,STILL16','data:image/png;base64,STILL17','data:image/png;base64,STILL18','data:image/png;base64,STILL19','data:image/png;base64,STILL20','data:image/png;base64,STILL21','data:image/png;base64,STILL22','data:image/png;base64,STILL23','data:image/png;base64,STILL24','data:image/png;base64,STILL25','data:image/png;base64,STILL26','data:image/png;base64,STILL27','data:image/png;base64,STILL28','data:image/png;base64,STILL29','data:image/png;base64,STILL30','data:image/png;base64,STILL31','data:image/png;base64,STILL32','data:image/png;base64,STILL33','data:image/png;base64,STILL34','data:image/png;base64,STILL35','data:image/png;base64,STILL36','data:image/png;base64,STILL37','data:image/png;base64,STILL38','data:image/png;base64,STILL39']
  document.body.classList.add('static')
  $('poster').hidden=false;$('notice').hidden=false
- @@static.js@@ function display(){refreshHalo();zoom.id=-1;zoom.amount=0;$("back").hidden=true;show(r);[points,bounds]=stills[10*l+r]||[{},{}];locate();mark(r,l);$('poster').src=(night?nightFrames:src)[10*l+r]}
+ @@static.js@@ function display(){refreshHalo();zoom.id=-1;zoom.amount=0;$("back").hidden=true;document.body.classList.remove('zooming');show(r);[points,bounds]=stills[10*l+r]||[{},{}];locate();mark(r,l);$('poster').src=(night?nightFrames:src)[10*l+r]}
  roomButtons.forEach((el,i)=>el.onclick=()=>{r=i;display()})
  modes.forEach((el,i)=>el.onclick=()=>{l=i;display()})
  $('save').onclick=()=>saveFile($('poster').src,r,zoom.id<0?l:1)

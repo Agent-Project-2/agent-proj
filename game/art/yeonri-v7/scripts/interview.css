@@ -42,7 +42,7 @@
 #mRight{align-items:center;justify-content:space-evenly;border-block:1px solid #917a53;gap:4%;padding-block:3%;background:repeating-linear-gradient(transparent 0 calc(1.75em - 1px),#836a4820 calc(1.75em - 1px) 1.75em)}
 #mRight figure{position:relative;margin:0;transform:rotate(5deg);height:72%;max-width:82%;aspect-ratio:.84;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3% 3% 0;background:var(--grain),#f8edd5;box-shadow:0 1px #c4b9a2,2px 6px 8px #38241399,-1px 1px 1px #38241344}
 #mRight figure:before{content:'';position:absolute;top:-4%;left:22%;width:55%;height:10%;transform:rotate(-10deg);background:var(--grain),#c5a267bf;clip-path:polygon(0 0,100% 0,98% 18%,100% 32%,98% 58%,100% 80%,99% 100%,1% 100%,2% 72%,0 44%,2% 30%)}
-#mPhoto{width:100%;min-height:0;flex:1;object-fit:cover;image-rendering:pixelated;filter:sepia(.16) saturate(.83)}
+#mPhoto{width:100%;min-height:0;flex:1;object-fit:contain;image-rendering:pixelated}
 #mCaption{padding:.6em 0;white-space:nowrap}
 .mStamp{position:absolute;top:7%;right:-1%;color:#963e2fb8;border:4px double;transform:rotate(12deg);padding:.18em .42em;z-index:1;font-size:1.1em;font-weight:bold;letter-spacing:.08em}
 #mQuote{color:#f7eacb;background:var(--grain),#4a4135;padding:.8em 1.2em;transform:rotate(-1deg);font-size:.94em;word-break:keep-all;clip-path:polygon(0 4%,8% 0,15% 3%,60% 0,73% 3%,100% 0,99% 20%,100% 45%,98% 80%,99% 99%,76% 96%,30% 100%,0 96%,1% 75%)}

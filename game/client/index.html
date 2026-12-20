@@ -192,6 +192,10 @@ body.zooming #art canvas{cursor:default}
 #tools button svg{width:54%;height:auto}
 #tools button:hover,#tools button:focus-visible{color:#fff}
 #tools button:active{color:#545454;transition:none}
+#hud #door{position:absolute;pointer-events:auto;left:1.25cqw;bottom:1.25cqw;display:flex;align-items:center;gap:.55em;background:black;color:#ccc;border:0;border-radius:0;min-height:0;font:clamp(11px,1.375cqw,28px)/1.2 Galmuri,sans-serif;white-space:nowrap;padding:.65em .95em;transition:color 80ms;outline-offset:-3px}
+#hud #door:hover,#hud #door:focus-visible{color:#fff}
+#hud #door:active{color:#545454;transition:none}
+#hud #door[hidden],body.zooming #hud #door{display:none}
 #art #back{top:auto;right:auto;bottom:2%;left:50%;transform:translateX(-50%)}
 @container(max-width:700px){
  #hud>div{padding:.4em .5em;gap:.3em}
@@ -404,7 +408,7 @@ body.zooming #art canvas{cursor:default}
 #mRight{align-items:center;justify-content:space-evenly;border-block:1px solid #917a53;gap:4%;padding-block:3%;background:repeating-linear-gradient(transparent 0 calc(1.75em - 1px),#836a4820 calc(1.75em - 1px) 1.75em)}
 #mRight figure{position:relative;margin:0;transform:rotate(5deg);height:72%;max-width:82%;aspect-ratio:.84;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3% 3% 0;background:var(--grain),#f8edd5;box-shadow:0 1px #c4b9a2,2px 6px 8px #38241399,-1px 1px 1px #38241344}
 #mRight figure:before{content:'';position:absolute;top:-4%;left:22%;width:55%;height:10%;transform:rotate(-10deg);background:var(--grain),#c5a267bf;clip-path:polygon(0 0,100% 0,98% 18%,100% 32%,98% 58%,100% 80%,99% 100%,1% 100%,2% 72%,0 44%,2% 30%)}
-#mPhoto{width:100%;min-height:0;flex:1;object-fit:cover;image-rendering:pixelated;filter:sepia(.16) saturate(.83)}
+#mPhoto{width:100%;min-height:0;flex:1;object-fit:contain;image-rendering:pixelated}
 #mCaption{padding:.6em 0;white-space:nowrap}
 .mStamp{position:absolute;top:7%;right:-1%;color:#963e2fb8;border:4px double;transform:rotate(12deg);padding:.18em .42em;z-index:1;font-size:1.1em;font-weight:bold;letter-spacing:.08em}
 #mQuote{color:#f7eacb;background:var(--grain),#4a4135;padding:.8em 1.2em;transform:rotate(-1deg);font-size:.94em;word-break:keep-all;clip-path:polygon(0 4%,8% 0,15% 3%,60% 0,73% 3%,100% 0,99% 20%,100% 45%,98% 80%,99% 99%,76% 96%,30% 100%,0 96%,1% 75%)}
@@ -749,6 +753,7 @@ main>:not(#art){display:none!important}
   <span><svg viewBox="0 0 16 16"><path fill-rule="evenodd" d="M5 1h6v1h2v2h1v5h-1v1h-1v1h-1v1h-1v2H9v1H7v-1H6v-2H5v-1H4v-1H3V9H2V4h1V2h2zM6 4v1H5v3h1v1h4V8h1V5h-1V4z"/></svg><span id="place">마을자료관 내부</span></span>
   <span><svg viewBox="0 0 16 16"><path fill-rule="evenodd" d="M5 1h6v1h2v1h1v2h1v6h-1v2h-1v1h-2v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h2zm0 2v1H4v1H3v6h1v1h1v1h6v-1h1v-1h1V5h-1V4h-1V3zM7 4h2v4h2v2H9V9H7z"/></svg><time>19XX년 X월 X일　16:30</time></span>
  </div>
+ <button id="door" hidden><svg viewBox="0 0 16 16"><path fill-rule="evenodd" d="M3 1h10v14h-2V3H5v12H3zm3 3h4v11H6zm2 5h1v2H8z"/></svg><span></span></button>
  <div id="tools" role="group" aria-label="수사 메뉴">
   <button aria-label="수사 수첩" title="수사 수첩"><svg viewBox="0 0 18 18"><path fill-rule="evenodd" d="M4 1h11v1h1v14h-1v1H4v-2H2v-2h2v-3H2V8h2V5H2V3h2zm0 2v2h2V3zm0 5v2h2V8zm0 5v2h2v-2zm6-9v1H9v3h1v1h3V8h1V5h-1V4zm-1 6v1H8v2h7v-2h-1v-1z"/></svg></button>
   <button aria-label="마을 지도" title="마을 지도"><svg viewBox="0 0 18 18"><path fill-rule="evenodd" d="M1 4h2V3h2V2h2v1h2v1h2v1h1V4h2V3h3v12h-2v1h-2v1h-2v-1H9v-1H7v-1H6v1H4v1H1zm5 0v9h1V4zm5 2v9h1V6zM2 10h1V9h2v1H4v1H2zm6-2h2v1H8zm5 1h1V8h1v1h1v1h-1v1h-1v-1h-1z"/></svg></button>
@@ -821,7 +826,7 @@ main>:not(#art){display:none!important}
    </section>
    <section id="mRight">
     <div class="mStamp">연리마을</div>
-    <figure><canvas width="96" height="96" id="mPhoto"></canvas><figcaption id="mCaption"></figcaption></figure>
+    <figure><img width="128" height="128" id="mPhoto" alt=""><figcaption id="mCaption"></figcaption></figure>
     <div id="mQuote"></div>
    </section>
   </div>
@@ -888,6 +893,7 @@ $("atlas").dataset.scene=r
  $("hud").dataset.scene=r
  $("place").textContent=["연리의료원 외부","연리의료원 내부","의료원 골목","마을자료관 외부","마을자료관 내부","연리다방 외부","연리다방 내부","연리시장 외부","구 마을 사무소 외부","구 마을 사무소 내부"][r]
  roomButtons.forEach((el,i)=>active(el,i===r))
+ syncDoor(r)
  modes.forEach((el,i)=>active(el,i===l))
  $('res').textContent=sizes[l].join(' × ')+'　 /　 '+(l+2)+'×'
 }
@@ -927,14 +933,16 @@ function fallback(){
  }
  focusOn=i=>{
   if(!details[i]||zoom.id===i)return
-  if(zoom.id<0)sounds.effect('inspectIn')
+  // 확대한 채 다른 조사 대상으로 넘어갈 때도 확대할 때와 같은 효과음을 낸다.
+  sounds.effect('inspectIn')
   halo.hidden=true;zoom.id=i;zoom.amount=1;locate()
   dissolve(()=>posterSwap(night?nightFrames[40+i]:details[i]))
-  $('back').hidden=false
+  // 실시간 모드와 같이 확대한 동안에는 출입 버튼을 숨긴다.
+  $('back').hidden=false;document.body.classList.add('zooming')
  }
  function posterSwap(src){$('poster').src=src}
  backOut=()=>{if(zoom.id>=0){sounds.effect('inspectOut');dissolve(display)}}
- function display(){refreshHalo();zoom.id=-1;zoom.amount=0;$("back").hidden=true;show(r);[points,bounds]=stills[10*l+r]||[{},{}];locate();mark(r,l);$('poster').src=(night?nightFrames:src)[10*l+r]}
+ function display(){refreshHalo();zoom.id=-1;zoom.amount=0;$("back").hidden=true;document.body.classList.remove('zooming');show(r);[points,bounds]=stills[10*l+r]||[{},{}];locate();mark(r,l);$('poster').src=(night?nightFrames:src)[10*l+r]}
  roomButtons.forEach((el,i)=>el.onclick=()=>{r=i;display()})
  modes.forEach((el,i)=>el.onclick=()=>{l=i;display()})
  $('save').onclick=()=>saveFile($('poster').src,r,zoom.id<0?l:1)
@@ -967,12 +975,6 @@ function portraitImage(i){
  if(!portraits[id]){portraits[id]=new Image();portraits[id].src=PORTRAIT_ROOT+id+'.png'}
  return portraits[id]
 }
-// 주민 초상화를 v7 사진 캔버스 크기에 맞춰 픽셀 그대로 옮긴다.
-function drawPortrait(i,canvas){
- const img=portraitImage(i),c=canvas.getContext('2d')
- const paint=()=>{c.imageSmoothingEnabled=false;c.clearRect(0,0,canvas.width,canvas.height);c.drawImage(img,0,0,canvas.width,canvas.height)}
- if(img.complete&&img.naturalWidth)paint();else img.addEventListener('load',paint,{once:true})
-}
 // 조사 위치 i가 지금 서버에서 열려 있는 조사 대상인지. 조사관이 있는 장소의 대상만 서버가 알려 준다.
 function pinOpen(i){
  const s=live.state,place=PLACE_OF_SCENE[evidence[i]?.[0]]
@@ -986,6 +988,16 @@ function syncScene(){
  if(!sceneReady||!live.state)return
  if(PLACE_OF_SCENE[currentScene()]!==live.state.locationId)roomButtons[ENTRY_SCENE[live.state.locationId]].click()
  else locate()
+}
+// 같은 장소의 외부·실내를 잇는 출입 버튼. 시장과 의료원 골목은 출입구가 없어 버튼을 숨긴다.
+function syncDoor(r){
+ const to={0:1,1:0,3:4,4:3,5:6,6:5,8:9,9:8}[r],door=$('door')
+ door.hidden=to===undefined
+ if(to===undefined){delete door.dataset.to;return}
+ const label={0:'연리의료원',3:'마을기록관',5:'연리다방',8:'구 마을 사무소'}[r]?.concat(' 들어가기')??'밖으로 나가기'
+ door.querySelector('span').textContent=label
+ door.setAttribute('aria-label',label)
+ door.dataset.to=to
 }
 // 장면 전환. 다른 장소면 먼저 서버에 이동을 요청하고, 승인되면 장면을 바꾼다.
 async function goScene(i){
@@ -1547,7 +1559,7 @@ $('art').addEventListener('click',e=>{
   $('mCaption').textContent=(npc?npc.name+'  ·  '+npc.occupation:'')+where(npc)
   const turns=turnsOf(person),last=turns.findLast(t=>t.text)
   $('mQuote').textContent=last?'“'+last.text+'”':npc?.attitude??''
-  drawPortrait(person,$('mPhoto'));history()
+  $('mPhoto').src=portraitImage(person).src;history()
  }
  // 면담을 마친 주민에게만 면담 종료를 알린다(이전 화면과 같은 규칙).
  function finish(i){
@@ -2606,6 +2618,8 @@ async function visit(code){
  }finally{sounds.stopWalk();veil.close();busy=false}
 }
 veil.oncancel=e=>e.preventDefault()
+// 출입 버튼도 지도 이동과 같은 디더링 전환과 발소리로 장면을 바꾼다.
+$('door').onclick=()=>{if($('door').dataset.to)visit(+$('door').dataset.to)}
 function destination(code){
  const current=+map.dataset.scene
  const rooms={0:[0,1,2],3:[3,4],5:[5,6],7:[7],8:[8,9]}[code]
@@ -4661,7 +4675,6 @@ function council(){
   at(0,0,6.22,0,()=>wall(8.85))
   for(let s of sides)at(s*4.35,0,3.15,s*PI/2,()=>{wall(7);streetWindow(0,1.87,-.01+3.35,1.43,6,false)})
   greenDoor(-3.28,.017,6.02,1.41,false)
-  wallPlaque(-3.27,2.56,5.96,1.52,.36,5)
   survey(-1.38,1.91,5.96)
   mapChest(-1.44,5.53)
   stacks(3.17,5.66,1.71,0,true)
@@ -7716,6 +7729,7 @@ focusOn=i=>{
  if(evidence[i][0]!==room)return
  if(zoom.id===i)return
  if(zoom.id>=0&&zoom.camera){
+  sounds.effect('inspectIn')
   zoom.slide={origin:zoom.camera,f:0}
   zoom.id=i
   tween={from:zoom.amount,end:1,start:performance.now(),duration:620}
