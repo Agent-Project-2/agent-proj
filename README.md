@@ -229,23 +229,41 @@ NPC의 관계와 행동 변화에 따라 새로운 증언이나 증거를 확보
 
 ## 5. 설치 및 실행 방법
 
+**평가·시연용 배포**
+
+별도의 설치나 API 키 설정 없이 PC 웹 브라우저에서 게임을 실행할 수 있다.
+
+| 항목         | 내용                           |
+| ------------ | ------------------------------ |
+| 접속 주소    |                                |
+| 접속 방법    |                                |
+| 운영 기간    | 2027년 1월 8일까지             |
+| 배포 환경    | Render (Docker, 무료 인스턴스) |
+| AI 호출 제한 | 세션별 40회, 서버 전체 200회   |
+
+**배포 이용 시 주의사항**
+
+- 15분간 요청이 없으면 서버가 유휴 상태로 전환되므로 첫 접속 시 약 1분이 소요될 수 있다.
+- 첫 접속 시 502 오류가 발생하면 약 1분 후 새로고침한다.
+- 서버 재기동 시 수사 진행 기록과 모델 호출량 누계가 초기화될 수 있다.
+- 모델 호출 한도에 도달하면 대체 응답을 제공하며, NPC의 자율 행동은 제한될 수 있다. 서버 전체 한도는 모든 이용자가 공유한다.
+- 2027년 1월 8일 운영 종료 이후에는 로컬 실행 방법을 이용한다.
+
 ### 5.1. 시스템 요구사항
 
-| 항목          | 요구사항                   |
-| ------------- | -------------------------- |
-| Python        | 3.12                       |
-| 패키지 관리   | uv                         |
-| Node.js       | 24.x (테스트 및 품질 검사) |
-| 브라우저      | PC 웹 브라우저             |
-| Gemini API 키 | 실제 AI 실행 시 필요       |
+로컬 실행에 필요한 환경은 다음과 같다.
 
-게임 서버와 AI 에이전트는 함께 실행되며, 별도의 프론트엔드 서버는 필요하지 않다.
+| 항목          | 요구사항                           |
+| ------------- | ---------------------------------- |
+| Python        | 3.12                               |
+| 패키지 관리   | uv                                 |
+| 브라우저      | PC 웹 브라우저                     |
+| Gemini API 키 | 실제 AI 연동 시 필요               |
+| Node.js       | 24.x (테스트 및 품질 검사 시 필요) |
 
 ### 5.2. 설치 방법
 
-저장소를 복제하고 프로젝트 루트에서 의존성을 설치한다.
-
-```sh
+```bash
 git clone https://github.com/Agent-Project-2/agent-proj.git
 cd agent-proj
 
@@ -253,33 +271,30 @@ uv sync --project agent --python 3.12 --locked
 uv sync --project game/server --python 3.12 --locked
 ```
 
-에이전트와 게임 서버는 각각의 `.venv`에서 독립적으로 관리한다. `UV_PROJECT_ENVIRONMENT`를 별도로 설정한 경우에는 해제한 뒤 설치한다.
+에이전트와 게임 서버는 각각 독립된 가상환경을 사용한다. `UV_PROJECT_ENVIRONMENT`를 별도로 설정한 경우 해제한 뒤 설치한다.
 
 ### 5.3. 환경 설정
-
-실제 AI 실행에 필요한 Gemini API 키와 게임 서버 모듈 경로를 설정한다.
 
 **Windows (PowerShell)**
 
 ```powershell
-$env:GEMINI_API_KEY = Read-Host "Gemini API Key"
 $env:PYTHONPATH = "$($PWD.Path)\game\server;$($PWD.Path)\game\server\.venv\Lib\site-packages"
+$env:GEMINI_API_KEY = Read-Host "Gemini API Key"
 ```
 
 **macOS / Linux (Bash)**
 
 ```bash
+export PYTHONPATH="$PWD/game/server:$PWD/game/server/.venv/lib/python3.12/site-packages"
+
 read -rsp "Gemini API Key: " GEMINI_API_KEY
 export GEMINI_API_KEY
 echo
-export PYTHONPATH="$PWD/game/server:$PWD/game/server/.venv/lib/python3.12/site-packages"
 ```
 
-실제 게임에서는 Gemini 3.5 Flash-Lite를 사용한다. API 키는 로컬 환경에서 관리하며, 실행 전에 사용 한도와 과금 조건을 확인한다.
+API 키 없이 실행하는 경우 `GEMINI_API_KEY` 설정을 생략한다.
 
 ### 5.4. 실행 방법
-
-#### 실제 AI 연동 게임
 
 **Windows (PowerShell)**
 
@@ -296,51 +311,17 @@ agent/.venv/bin/python -m agent.app.play \
   --live-gemini
 ```
 
-실행 후 브라우저에서 [http://127.0.0.1:3000](http://127.0.0.1:3000)에 접속한다.
+실행 후 [http://127.0.0.1:3000](http://127.0.0.1:3000)에 접속한다. 별도의 프론트엔드 서버는 필요하지 않다.
 
-마을 탐색부터 현장 조사, NPC 면담, 수사 수첩, 최종 추리까지 진행할 수 있다. NPC 판단과 Agent Skills 적용, MCP 도구 호출은 게임 실행 환경에서 처리한다.
-
-| 실행 옵션            | 설명                              |
-| -------------------- | --------------------------------- |
-| `--game-db`          | 게임 상태 저장 경로               |
-| `--npc-db`           | NPC 내부 상태 저장 경로           |
-| `--live-gemini`      | 실제 Gemini 모델 사용             |
-| `--session-requests` | 세션별 모델 요청 제한 (기본 40회) |
-| `--port`             | 서버 포트 (기본 3000)             |
-
-API 키 없이 실행하려면 `--live-gemini` 옵션을 제외한다. 이 경우 외부 모델을 호출하지 않으며, 안전 안내와 기본 대사를 통해 공식 조사 경로를 진행할 수 있다.
-
-#### 테스트 및 검증
-
-```sh
-# AI 에이전트
-uv run --project agent --locked python -m pytest agent/tests -q
-
-# 게임 서버
-uv run --directory game/server --locked python -m pytest -q
-
-# 클라이언트
-npm --prefix game/client test
-
-# 제품 통합 검증
-uv run --project agent --locked python scripts/check_npc_product.py
-
-# 공통 품질 검사
-npm --prefix scripts ci
-npm --prefix scripts run check
-```
-
-제품 통합 검증은 앞서 설정한 `PYTHONPATH`를 사용한다. 고정 모델을 이용하여 실제 게임 서버와 MCP, NPC 상태 및 엔딩 연동을 확인하며, 외부 모델은 호출하지 않는다.
+API 키 없이 실행하려면 `--live-gemini` 옵션을 제외한다. 이 경우 외부 모델을 호출하지 않으며 공식 조사 경로를 통해 게임을 진행할 수 있다.
 
 ### 5.5. 실행 시 주의사항
 
-- 실제 AI 실행 시 API 키가 없으면 서버가 시작되지 않는다.
-- 모델 호출 실패, 시간 초과 또는 호출 제한에 도달하면 안전 안내나 기본 대사를 사용하며, 자율 행동은 보류될 수 있다.
-- 게임 상태와 NPC 내부 상태는 각각 별도의 SQLite 파일에 저장한다. 브라우저를 새로고침하거나 서버를 재시작해도 기존 세션을 이어갈 수 있다.
-- 화면의 ‘새 조사’ 버튼으로 새로운 조사를 시작할 수 있다.
+- 실제 AI 연동 시 개인 API 키의 사용 한도와 과금 조건을 확인한다.
+- 로컬에서는 게임 및 NPC 상태를 별도의 SQLite 파일에 저장하며, 저장 파일이 유지되면 진행 기록을 복원할 수 있다.
 - 동일한 저장 파일을 사용하는 서버를 중복 실행하지 않는다.
-- 실제 AI 응답과 고정 모델의 검증 결과는 구분한다.
-- 평가·시연용 배포(Render 무료 인스턴스)는 15분 동안 요청이 없으면 잠든다. 다시 접속하면 서버가 깨어나는 동안 "서버를 깨우는 중" 안내가 표시되며 1분 정도 걸릴 수 있다. 서버가 다시 기동하면 진행 중이던 조사 기록이 초기화되므로, 시연 전에는 미리 한 번 접속해 서버를 깨워 둔다. 처음 주소를 열 때 브라우저에 502가 보이면 화면 안내가 뜨기 전 단계이므로 약 1분 뒤 새로고침한다.
+
+**관련 자료:** [실행 및 검증 절차](docs/ai-final-validation-prep.md) · [배포 환경 검증](docs/deploy-verification-b.md)
 
 ---
 
