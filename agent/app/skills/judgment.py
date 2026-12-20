@@ -376,9 +376,13 @@ def question_reply(
 ) -> tuple[InterviewChoice, Source | None, str | None]:
     """Check whether a factual reply can deliver the selected answer or next step."""
     plan = choice.expression_plan
+    public_grounds = [source for source in grounds if source.public_ref and source.public_label]
     if choice.question_intent == "exchange" or (
         choice.question_intent is None
-        and (choice.purpose != "answer" or plan is None or plan.focus != "exchange")
+        and (
+            choice.purpose != "answer"
+            or not (public_grounds or (plan is not None and plan.focus == "exchange"))
+        )
     ):
         return choice, next_check, None
 
@@ -422,6 +426,17 @@ def question_reply(
                 )
             if material.focus == "verification" and source.public_label:
                 next_check = source
+
+    # A grounding reference alone does not authorize quoting the whole record.
+    if (
+        choice.purpose == "answer"
+        and plan is None
+        and choice.expression_issue is None
+        and choice.public_excerpt is None
+        and next_check is None
+        and len(public_grounds) == 1
+    ):
+        next_check = public_grounds[0]
 
     if next_check is not None and next_check.public_ref is not None and next_check.public_label:
         if choice.purpose == "defer":
