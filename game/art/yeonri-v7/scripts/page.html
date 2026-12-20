@@ -188,6 +188,7 @@ $("atlas").dataset.scene=r
  $("hud").dataset.scene=r
  $("place").textContent=["연리의료원 외부","연리의료원 내부","의료원 골목","마을자료관 외부","마을자료관 내부","연리다방 외부","연리다방 내부","연리시장 외부","구 마을 사무소 외부","구 마을 사무소 내부"][r]
  roomButtons.forEach((el,i)=>active(el,i===r))
+ syncDoor(r)
  modes.forEach((el,i)=>active(el,i===l))
  $('res').textContent=sizes[l].join(' × ')+'　 /　 '+(l+2)+'×'
 }

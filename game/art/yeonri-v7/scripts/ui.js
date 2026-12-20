@@ -105,6 +105,7 @@ focusOn=i=>{
  if(evidence[i][0]!==room)return
  if(zoom.id===i)return
  if(zoom.id>=0&&zoom.camera){
+  sounds.effect('inspectIn')
   zoom.slide={origin:zoom.camera,f:0}
   zoom.id=i
   tween={from:zoom.amount,end:1,start:performance.now(),duration:620}

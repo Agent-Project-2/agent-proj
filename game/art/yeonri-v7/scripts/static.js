@@ -21,7 +21,8 @@
  }
  focusOn=i=>{
   if(!details[i]||zoom.id===i)return
-  if(zoom.id<0)sounds.effect('inspectIn')
+  // 확대한 채 다른 조사 대상으로 넘어갈 때도 확대할 때와 같은 효과음을 낸다.
+  sounds.effect('inspectIn')
   halo.hidden=true;zoom.id=i;zoom.amount=1;locate()
   dissolve(()=>posterSwap(night?nightFrames[40+i]:details[i]))
   $('back').hidden=false

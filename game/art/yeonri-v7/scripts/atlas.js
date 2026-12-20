@@ -235,6 +235,8 @@ async function visit(code){
  }finally{sounds.stopWalk();veil.close();busy=false}
 }
 veil.oncancel=e=>e.preventDefault()
+// 출입 버튼도 지도 이동과 같은 디더링 전환과 발소리로 장면을 바꾼다.
+$('door').onclick=()=>{if($('door').dataset.to)visit(+$('door').dataset.to)}
 function destination(code){
  const current=+map.dataset.scene
  const rooms={0:[0,1,2],3:[3,4],5:[5,6],7:[7],8:[8,9]}[code]

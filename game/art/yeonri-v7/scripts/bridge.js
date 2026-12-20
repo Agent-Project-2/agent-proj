@@ -24,12 +24,6 @@ function portraitImage(i){
  if(!portraits[id]){portraits[id]=new Image();portraits[id].src=PORTRAIT_ROOT+id+'.png'}
  return portraits[id]
 }
-// 주민 초상화를 v7 사진 캔버스 크기에 맞춰 픽셀 그대로 옮긴다.
-function drawPortrait(i,canvas){
- const img=portraitImage(i),c=canvas.getContext('2d')
- const paint=()=>{c.imageSmoothingEnabled=false;c.clearRect(0,0,canvas.width,canvas.height);c.drawImage(img,0,0,canvas.width,canvas.height)}
- if(img.complete&&img.naturalWidth)paint();else img.addEventListener('load',paint,{once:true})
-}
 // 조사 위치 i가 지금 서버에서 열려 있는 조사 대상인지. 조사관이 있는 장소의 대상만 서버가 알려 준다.
 function pinOpen(i){
  const s=live.state,place=PLACE_OF_SCENE[evidence[i]?.[0]]
@@ -43,6 +37,16 @@ function syncScene(){
  if(!sceneReady||!live.state)return
  if(PLACE_OF_SCENE[currentScene()]!==live.state.locationId)roomButtons[ENTRY_SCENE[live.state.locationId]].click()
  else locate()
+}
+// 같은 장소의 외부·실내를 잇는 출입 버튼. 시장과 의료원 골목은 출입구가 없어 버튼을 숨긴다.
+function syncDoor(r){
+ const to={0:1,1:0,3:4,4:3,5:6,6:5,8:9,9:8}[r],door=$('door')
+ door.hidden=to===undefined
+ if(to===undefined){delete door.dataset.to;return}
+ const label={0:'연리의료원',3:'마을기록관',5:'연리다방',8:'구 마을 사무소'}[r]?.concat(' 들어가기')??'밖으로 나가기'
+ door.querySelector('span').textContent=label
+ door.setAttribute('aria-label',label)
+ door.dataset.to=to
 }
 // 장면 전환. 다른 장소면 먼저 서버에 이동을 요청하고, 승인되면 장면을 바꾼다.
 async function goScene(i){

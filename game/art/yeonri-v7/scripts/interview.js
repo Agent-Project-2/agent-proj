@@ -139,7 +139,7 @@
   $('mCaption').textContent=(npc?npc.name+'  ·  '+npc.occupation:'')+where(npc)
   const turns=turnsOf(person),last=turns.findLast(t=>t.text)
   $('mQuote').textContent=last?'“'+last.text+'”':npc?.attitude??''
-  drawPortrait(person,$('mPhoto'));history()
+  $('mPhoto').src=portraitImage(person).src;history()
  }
  // 면담을 마친 주민에게만 면담 종료를 알린다(이전 화면과 같은 규칙).
  function finish(i){
