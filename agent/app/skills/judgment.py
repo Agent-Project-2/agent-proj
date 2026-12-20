@@ -293,7 +293,11 @@ class DecisionContext:
             and not any(
                 ground.relation != "context"
                 and source.kind not in {"transmitted", "inference"}
-                and (source.direct or source.kind in {"official_record", "presented_evidence"})
+                and (
+                    source.direct
+                    or source.kind
+                    in {"official_record", "presented_evidence", "previously_presented_evidence"}
+                )
                 for ground, source in zip(choice.grounds, grounds, strict=True)
             )
         ):
@@ -419,19 +423,22 @@ def question_reply(
             if material.focus == "verification" and source.public_label:
                 next_check = source
 
-    if (
-        choice.purpose in {"answer", "clarify", "cross_check", "reflect"}
-        and next_check is not None
-        and next_check.public_ref is not None
-        and next_check.public_label
-    ):
-        return (
-            choice.model_copy(
-                update={"purpose": "cross_check", "expression_plan": None, "public_excerpt": None}
-            ),
-            next_check,
-            None,
-        )
+    if next_check is not None and next_check.public_ref is not None and next_check.public_label:
+        if choice.purpose == "defer":
+            label = _check_label(next_check)
+            return choice, next_check, f"{defer} ‘{label}’부터 확인해 보시겠어요?"
+        if choice.purpose in {"answer", "clarify", "cross_check", "reflect"}:
+            return (
+                choice.model_copy(
+                    update={
+                        "purpose": "cross_check",
+                        "expression_plan": None,
+                        "public_excerpt": None,
+                    }
+                ),
+                next_check,
+                None,
+            )
 
     return choice.model_copy(update={"purpose": "defer"}), None, defer
 
@@ -443,7 +450,10 @@ def expression_materials(view: DecisionContext, actions: set[str]) -> dict[str, 
             continue
         if source.kind == "visible_statement" and source.public_excerpt:
             materials[f"source-{number}"] = ExpressionMaterial("meaning", source=source)
-        elif source.kind == "presented_evidence" and source.public_label:
+        elif (
+            source.kind in {"presented_evidence", "previously_presented_evidence"}
+            and source.public_label
+        ):
             materials[f"source-{number}"] = ExpressionMaterial("verification", source=source)
     for action in EXCHANGES:
         if action in actions:
@@ -503,6 +513,13 @@ def render_expression(
     return None
 
 
+def _check_label(source: Source | None) -> str | None:
+    label = source.public_label if source else None
+    if label and source.kind == "visible_statement":
+        return f"{label} 씨의 공식 진술"
+    return label
+
+
 def render_conversation(
     choice: ConversationChoice,
     view: DecisionContext,
@@ -511,9 +528,7 @@ def render_conversation(
     final_reaction: bool = False,
 ) -> str:
     # Only host-authorized text or labels are copied. Model output contains selectors.
-    label = next_check.public_label if next_check else None
-    if label and next_check.kind == "visible_statement":
-        label = f"{label} 씨의 공식 진술"
+    label = _check_label(next_check)
     lines = {
         "answer": "제가 확인한 범위에서 답하겠습니다.",
         "clarify": "어떤 기록을 말씀하시는지 조금 더 알려 주시겠어요?",

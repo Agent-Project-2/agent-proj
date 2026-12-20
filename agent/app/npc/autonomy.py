@@ -317,6 +317,7 @@ class NpcRuntime:
         focus_refs: tuple[Record, ...] | None = None,
         deadline: float | None = None,
         public_statements: Sequence[Record] = (),
+        shared_evidence: Sequence[Record] = (),
     ) -> Judgment | None:
         """Prepare a pre-approval interview response for the trusted game host."""
         session = principal.session_id
@@ -341,7 +342,11 @@ class NpcRuntime:
                 if skill_deadline <= loop.time():
                     raise TimeoutError
                 judgment = await self._skills(session, current, deadline=skill_deadline).interview(
-                    principal, context, focus_refs=focus_refs, public_statements=public_statements
+                    principal,
+                    context,
+                    focus_refs=focus_refs,
+                    public_statements=public_statements,
+                    shared_evidence=shared_evidence,
                 )
                 if not current():
                     return None
@@ -552,7 +557,7 @@ class NpcRuntime:
             "npc.judgment session=%s event=%s interview_request=%s npc=%s skill=%s version=%s selected=%s loaded=%s "
             "memories=%s relationships=%s actions=%s shares=%s judgment=%s source=%s fallback=%s "
             "requests=%s input_tokens=%s output_tokens=%s elapsed_seconds=%.3f "
-            "model_seconds=%.3f output_seconds=%.3f",
+            "model_seconds=%.3f output_seconds=%.3f question_trace=%s",
             principal.session_id,
             event["eventId"],
             event["requestId"],
@@ -561,7 +566,9 @@ class NpcRuntime:
             judgment.skill_version,
             judgment.selected,
             judgment.loaded,
-            tuple(row["memoryId"] for row in context["memories"]),
+            len(context["memories"])
+            if judgment.question_trace is not None
+            else tuple(row["memoryId"] for row in context["memories"]),
             tuple(row["toActorId"] for row in context["relationships"]),
             tuple(row["type"] for row in inputs.actions),
             tuple(
@@ -577,4 +584,5 @@ class NpcRuntime:
             judgment.latency_seconds,
             judgment.model_seconds,
             judgment.output_seconds,
+            judgment.question_trace,
         )
