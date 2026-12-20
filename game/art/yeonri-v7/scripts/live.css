@@ -91,3 +91,36 @@
 #book .casefile{margin-bottom:22px}
 /* 인물 관계 보드의 사진 이름은 마우스를 올리거나 고른 상태에서도 검은 글씨로 둔다(수첩 공통 버튼 hover 색 덮어쓰기). */
 #book .photo,#book .photo:hover,#book .photo:focus-visible,#book .photo:disabled{color:#261b13}
+/* 시작 화면: 수첩 표지와 같은 재질(어두운 바인더·종이 띠·사진·도장)로 마을 장면 위에 띄운다. */
+#title{--red:#862e1b;--line:#665640;--paper:#dec59e;--dull:#b29c80;--ink:#251a13;--stock:var(--grain),linear-gradient(105deg,#b59971,#e4cca3 45%,#c6a77e);color:#e8dac4;font:16px/1.55 Galmuri,sans-serif;padding:0;border:0;background:none;max-width:none;max-height:none;width:100%;height:100%;height:100dvh;overflow:auto;transition:opacity .4s}
+#title[open]{display:grid;place-items:center}
+#title::backdrop{background:radial-gradient(ellipse at 50% 42%,#0d0a07b8,#080705f5 72%)}
+#title.leaving{opacity:0}
+#title *{box-sizing:border-box}
+#title .cover{position:relative;display:grid;grid-template-columns:1.15fr .85fr;grid-template-rows:1fr auto;gap:clamp(18px,3vw,56px) clamp(20px,4vw,72px);width:min(92%,1180px);padding:clamp(22px,4vw,64px) clamp(22px,4vw,64px) clamp(16px,2.4vw,34px);border:1px solid var(--line);box-shadow:0 6px 40px #000;background:linear-gradient(115deg,#1b1814,#100e0c 60%)}
+#title .cover:after{content:"";pointer-events:none;position:absolute;inset:0;background:var(--grain);opacity:.32;box-shadow:inset 0 0 55px #0007}
+#title .coverText{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-width:0}
+#title h1{font-size:clamp(44px,5.4vw,92px);letter-spacing:.08em;margin:4px 0 0;font-weight:400;color:var(--paper);line-height:1.15}
+#title .caseName{position:relative;background:var(--stock);color:var(--ink);font:clamp(18px,1.6vw,28px) Galmuri;margin:clamp(12px,2.4vh,26px) 0 0 4px;padding:7px 22px;box-shadow:2px 3px 6px #000;transform:rotate(-1deg)}
+#title .lede{margin:clamp(14px,2.6vh,30px) 0 0;max-width:30em;color:#d0bfa8;font-size:clamp(14px,1.05vw,18px)}
+#title #begin{position:relative;z-index:1;margin-top:clamp(18px,3.6vh,40px);border:0;border-radius:0;background:var(--red);color:#fff1d6;padding:13px 44px;box-shadow:inset 0 0 0 3px var(--red),inset 0 0 0 4px #e6bf8f91,0 2px 2px #50261169;font:20px Galmuri;letter-spacing:.12em;cursor:pointer;transition:filter .16s,transform .2s}
+#title #begin:hover{filter:brightness(1.22)}
+#title #begin:active{transform:translateY(2px)}
+#title #begin:focus-visible{outline:2px solid #edbc75;outline-offset:3px}
+#title .titleStatus{margin:10px 0 0;font:bold 13px 'Courier New',Galmuri,monospace;letter-spacing:.06em;color:var(--dull)}
+#title .snapshot{position:relative;align-self:center;justify-self:center;width:100%;max-width:440px;margin:0;font-size:13px}
+#title .snapshot div{aspect-ratio:1.2}
+#title .snapshot figcaption{padding-top:2px}
+#title .seal{margin:clamp(16px,3vh,30px) 0 0 6px;position:relative;z-index:1}
+#title .ledger{grid-column:1/-1;position:relative;z-index:1}
+@media(max-width:760px),(max-height:560px){
+ #title .cover{grid-template-columns:1fr;grid-template-rows:auto;width:96%;padding:20px 18px 14px}
+ #title .snapshot{max-width:260px;grid-row:1}
+ #title .seal{display:none}
+ #title .ledger span:last-child{display:none}
+}
+#title .identity{display:block}
+#title figure.snapshot{display:block}
+#title .ledger{display:flex}
+/* 면담 사진: 이전 배포 화면과 같은 주민 초상화(128px 원본)를 자르거나 색을 바꾸지 않고 정수 배율 느낌 그대로 보인다. */
+#mPhoto{object-fit:contain;filter:none;background:#291b19}

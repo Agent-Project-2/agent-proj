@@ -192,7 +192,11 @@ async function start(fresh = false) {
     emit("records");
     emit("report");
     loadRecords();
-    if (!arrived) arrive();
+    if (!arrived) {
+      // 도착 안내는 시작 화면에서 "조사 시작"을 누른 뒤에 보인다.
+      arrived = true;
+      (live.entered ?? Promise.resolve()).then(arrive);
+    }
     return true;
   } catch {
     notice(
@@ -551,7 +555,6 @@ liveSync.start();
 start();
 
 function arrive() {
-  arrived = true;
   const fresh = live.state.events.length <= 1 && live.state.stateVersion <= 1;
   const arrival = live.state.events[0]?.text ?? "";
   notice(

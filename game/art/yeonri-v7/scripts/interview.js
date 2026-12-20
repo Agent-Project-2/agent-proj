@@ -39,7 +39,7 @@
   layout.className='transcript';entries.className='chronicle';entries.tabIndex=0
   sheet.querySelector('p')?.remove()
   const frame=sheet.querySelector('.polaroid'),canvas=document.createElement('canvas')
-  canvas.width=canvas.height=96;drawPortrait(i,canvas);frame.replaceChildren(canvas,nameOf(i))
+  canvas.width=canvas.height=128;drawPortrait(i,canvas);frame.replaceChildren(canvas,nameOf(i))
   const transcript=document.createElement('div'),filters=document.createElement('div')
   transcript.className='transcriptBody';filters.className='transcriptTabs'
   filters.setAttribute('role','group');filters.setAttribute('aria-label','면담 기록 유형')
