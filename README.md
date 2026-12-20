@@ -1325,11 +1325,13 @@ PRD의 완료 기준에 따라 개별 기능, 시스템 연동, 게임 플레이
 | 클라이언트  | 화면 구성, 요청 처리, 상태 동기화, 서버 깨우기·재시도, 최종 보고           |        68건 통과 |
 | **합계**    |                                                                            | **1,142건 통과** |
 
-| 대상        | 실행 명령                                   | 테스트 위치         |
-| ----------- | ------------------------------------------- | ------------------- |
-| AI 에이전트 | `python -m pytest agent/tests`              | `agent/tests`       |
-| 게임 서버   | `python -m pytest` (`game/server`에서 실행) | `game/server/tests` |
-| 클라이언트  | `node --test` (`game/client`에서 실행)      | `game/client/tests` |
+| 대상        | 실행 명령                                                             | 테스트 위치         |
+| ----------- | --------------------------------------------------------------------- | ------------------- |
+| AI 에이전트 | `agent/.venv/bin/python -m pytest agent/tests` (저장소 루트에서 실행) | `agent/tests`       |
+| 게임 서버   | `.venv/bin/python -m pytest` (`game/server`에서 실행)                 | `game/server/tests` |
+| 클라이언트  | `node --test` (`game/client`에서 실행)                                | `game/client/tests` |
+
+[5.2. 설치 방법](#52-설치-방법)으로 만든 각 가상환경의 Python으로 실행한다. Windows에서는 `.venv/bin/python` 대신 `.venv\Scripts\python.exe`를 사용한다.
 
 2026년 12월 20일 main 커밋 `82555f0`([PR #223](https://github.com/Agent-Project-2/agent-proj/pull/223) 병합 후)에서 세 묶음을 모두 다시 실행한 결과이며, 외부 LLM 호출은 없었다. 별도 집중 회귀 검사 건수는 합산하지 않았다. 이전 기준([PR #210](https://github.com/Agent-Project-2/agent-proj/pull/210), 1,105건) 이후 AI 에이전트 테스트가 37건 늘었다.
 
@@ -1656,11 +1658,13 @@ Gemini 3.5 Flash-Lite를 연결하여 실제 모델의 응답 생성, Skills 선
 
 ### 16.3. 외부 에셋 및 라이선스
 
-| 에셋                           | 출처·제작 방식                                                                                      | 위치·근거                                                                                                   |
-| ------------------------------ | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 장소 5곳 배경·외관·단서 레이어 | [PixelLab](https://pixellab.ai/)으로 후보를 만들고 B(윤청우)가 고른 뒤 Python 보정과 일부 직접 편집 | `game/client/assets/case-01/locations` · [PR #71](https://github.com/Agent-Project-2/agent-proj/pull/71)    |
-| 주민 4명 초상화·서 있는 그림   | 같은 방식                                                                                           | `game/client/assets/case-01/characters` · [PR #120](https://github.com/Agent-Project-2/agent-proj/pull/120) |
-| 글꼴                           | 사용자 PC에 설치된 시스템 글꼴만 사용하며 웹 글꼴을 내려받지 않는다                                 | 별도 배포 글꼴 없음                                                                                         |
-| README 화면                    | 직접 실행한 게임 화면 캡처                                                                          | `docs/images/readme`                                                                                        |
+| 에셋                           | 출처·제작 방식                                                                                                                                                               | 위치·근거                                                                                                   |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 장소 5곳 배경·외관·단서 레이어 | [PixelLab](https://pixellab.ai/)으로 후보를 만들고 B(윤청우)가 고른 뒤 Python 보정과 일부 직접 편집                                                                          | `game/client/assets/case-01/locations` · [PR #71](https://github.com/Agent-Project-2/agent-proj/pull/71)    |
+| 주민 4명 초상화·서 있는 그림   | 같은 방식                                                                                                                                                                    | `game/client/assets/case-01/characters` · [PR #120](https://github.com/Agent-Project-2/agent-proj/pull/120) |
+| 글꼴                           | [Galmuri](https://github.com/quiple/galmuri) 픽셀 글꼴(SIL Open Font License 1.1, © Lee Minseo). Galmuri11을 화면 HTML에 base64로 포함해 별도로 내려받지 않는다              | `game/art/yeonri-v7/scripts/Galmuri11.woff2` · 라이선스 전문 `game/art/yeonri-v7/scripts/Galmuri.txt`       |
+| README 화면                    | 직접 실행한 게임 화면 캡처                                                                                                                                                   | `docs/images/readme`                                                                                        |
+| Pixelcore Skill                | [xikhar/pixelcore](https://github.com/xikhar/pixelcore/tree/d6ed15e496217985402e6ef0f6c37bb6d35d7b42/skills/pixelcore) (MIT). 픽셀 크기·화면 깊이·팔레트·광원 표현 기법 참고 | 파일 미포함 · [10.4절](#104-외부-skill-및-mcp-활용)                                                         |
+| Codixel Skill                  | [mankidev/codixel](https://github.com/mankidev/codixel/tree/604a9dcbcc4e386bc48188b5f7f49099f5d04db7) (MIT). 참조 이미지 픽셀화와 단계별 검토 기법 참고                      | 파일 미포함 · [10.4절](#104-외부-skill-및-mcp-활용)                                                         |
 
-PixelLab 생성물의 이용 조건은 [PixelLab 이용약관](https://pixellab.ai/termsofservice)을 따른다.
+PixelLab 생성물의 이용 조건은 [PixelLab 이용약관](https://pixellab.ai/termsofservice)을 따른다. Pixelcore와 Codixel은 제작 기법만 참고했으며 저장소와 배포 화면에 두 Skill의 파일을 포함하지 않는다.
