@@ -1631,11 +1631,13 @@ Gemini 3.5 Flash-Lite를 연결하여 실제 모델의 응답 생성, Skills 선
 
 ### 16.3. 외부 에셋 및 라이선스
 
-| 에셋                           | 출처·제작 방식                                                                                      | 위치·근거                                                                                                   |
-| ------------------------------ | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 장소 5곳 배경·외관·단서 레이어 | [PixelLab](https://pixellab.ai/)으로 후보를 만들고 B(윤청우)가 고른 뒤 Python 보정과 일부 직접 편집 | `game/client/assets/case-01/locations` · [PR #71](https://github.com/Agent-Project-2/agent-proj/pull/71)    |
-| 주민 4명 초상화·서 있는 그림   | 같은 방식                                                                                           | `game/client/assets/case-01/characters` · [PR #120](https://github.com/Agent-Project-2/agent-proj/pull/120) |
-| 글꼴                           | 사용자 PC에 설치된 시스템 글꼴만 사용하며 웹 글꼴을 내려받지 않는다                                 | 별도 배포 글꼴 없음                                                                                         |
-| README 화면                    | 직접 실행한 게임 화면 캡처                                                                          | `docs/images/readme`                                                                                        |
+| 에셋                           | 출처·제작 방식                                                                                                                                                               | 위치·근거                                                                                                   |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 장소 5곳 배경·외관·단서 레이어 | [PixelLab](https://pixellab.ai/)으로 후보를 만들고 B(윤청우)가 고른 뒤 Python 보정과 일부 직접 편집                                                                          | `game/client/assets/case-01/locations` · [PR #71](https://github.com/Agent-Project-2/agent-proj/pull/71)    |
+| 주민 4명 초상화·서 있는 그림   | 같은 방식                                                                                                                                                                    | `game/client/assets/case-01/characters` · [PR #120](https://github.com/Agent-Project-2/agent-proj/pull/120) |
+| 글꼴                           | 사용자 PC에 설치된 시스템 글꼴만 사용하며 웹 글꼴을 내려받지 않는다                                                                                                          | 별도 배포 글꼴 없음                                                                                         |
+| README 화면                    | 직접 실행한 게임 화면 캡처                                                                                                                                                   | `docs/images/readme`                                                                                        |
+| Pixelcore Skill                | [xikhar/pixelcore](https://github.com/xikhar/pixelcore/tree/d6ed15e496217985402e6ef0f6c37bb6d35d7b42/skills/pixelcore) (MIT). 픽셀 크기·화면 깊이·팔레트·광원 표현 기법 참고 | 파일 미포함 · [10.4절](#104-외부-skill-및-mcp-활용)                                                         |
+| Codixel Skill                  | [mankidev/codixel](https://github.com/mankidev/codixel/tree/604a9dcbcc4e386bc48188b5f7f49099f5d04db7) (MIT). 참조 이미지 픽셀화와 단계별 검토 기법 참고                      | 파일 미포함 · [10.4절](#104-외부-skill-및-mcp-활용)                                                         |
 
-PixelLab 생성물의 이용 조건은 [PixelLab 이용약관](https://pixellab.ai/termsofservice)을 따른다.
+PixelLab 생성물의 이용 조건은 [PixelLab 이용약관](https://pixellab.ai/termsofservice)을 따른다. Pixelcore와 Codixel은 제작 기법만 참고했으며 저장소와 배포 화면에 두 Skill의 파일을 포함하지 않는다.
