@@ -973,5 +973,5 @@ def test_interview_statement_stays_in_same_turn_without_mcp_write(contracts, sto
     assert proposal.value["statementCandidateId"] == candidate["candidateId"]
     assert "utterance" not in proposal.value
     assert store.load(SESSION)["snapshot"]["entries"] == []
-    assert "skill=interview-judgment version=2.7" in caplog.text
+    assert "skill=interview-judgment version=2.8" in caplog.text
     assert "model_seconds=" in caplog.text and "output_seconds=" in caplog.text

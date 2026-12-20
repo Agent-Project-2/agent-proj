@@ -730,8 +730,144 @@ async def check_interview_deadline(root):
     print("product interview deadline: notice, unchanged game state, and end without model passed")
 
 
+async def check_free_question_public_evidence(root):
+    phase = "private"
+    day_question = "사건 당일 뭐하고 있었나요"
+    person_question = "한지우를 아시나요"
+
+    async def model(messages, info):
+        prompt = json.loads(
+            next(
+                part.content
+                for message in messages
+                for part in message.parts
+                if isinstance(part, UserPromptPart)
+            )
+        )
+        social = prompt["task"] == "npc_event_action"
+        loaded = any(entry.active for entry in info.model_request_parameters.deferred_capabilities)
+        if not loaded:
+            name = "load_capability"
+            args = {"id": "social-decision" if social else "interview-judgment"}
+        else:
+            name = "submit_judgment"
+            args = (
+                {"candidate": None, "grounds": []}
+                if social
+                else {"purpose": "defer", "grounds": []}
+            )
+            if not social and prompt["player_action"]["type"] == "question":
+                text = prompt["player_action"]["text"]
+                public = {
+                    row["origin"]["id"]: row["number"]
+                    for row in prompt["sources"]
+                    if row.get("publicExcerptAvailable")
+                    and row.get("origin", {}).get("type") == "evidence"
+                }
+                args["question_intent"] = "fact"
+                if phase != "shown":
+                    assert not public
+                    if text == day_question:
+                        args.update(
+                            purpose="answer",
+                            expression_plan={"material": "action-question", "focus": "exchange"},
+                        )
+                    else:
+                        args["next_check"] = next(
+                            row["number"] for row in prompt["sources"] if row["kind"] == "direct"
+                        )
+                elif text == day_question and "E05" in public:
+                    assert "E07" not in public
+                    number = public["E05"]
+                    args.update(
+                        question_intent="follow_up",
+                        purpose="answer",
+                        grounds=[{"source": number, "relation": "supports"}],
+                        public_excerpt=number,
+                    )
+                    assert any(turn["question"] == day_question for turn in prompt["recent_turns"])
+                elif text == person_question and "E07" in public:
+                    assert text == person_question
+                    args["next_check"] = public["E07"]
+                assert "E09" not in public
+        return ModelResponse(parts=[ToolCallPart(name, args)])
+
+    async with product_app(
+        root / "questions-game.db", root / "questions-npc.db", FunctionModel(model)
+    ) as (app, _, bridge, _):
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://game.test"
+        ) as http:
+            state = (await http.get("/api/session")).json()
+            session = state["sessionId"]
+            requests = 0
+
+            async def act(kind, **fields):
+                nonlocal requests
+                requests += 1
+                response = await http.post(
+                    "/api/actions",
+                    json={
+                        "sessionId": session,
+                        "requestId": f"question-path-{requests}",
+                        "action": {"type": kind, **fields},
+                    },
+                )
+                result = response.json()["result"]
+                assert result["status"] == "accepted", result
+                return result
+
+            async def find_taeseok():
+                game = bridge._reader.load(bridge.case, session)
+                await act("travel", locationId=game.npc_location("taeseok"))
+
+            async def ask(text):
+                before = bridge._store.model_requests_used()
+                with TestCase().assertLogs("agent.app.npc.autonomy", level="INFO") as logs:
+                    reply = await act("question", npcId="taeseok", text=text)
+                assert reply["displayKind"] == "dialogue" and "statementId" not in reply
+                assert bridge._store.model_requests_used() == before + 2
+                [trace] = [line for line in logs.output if "question_trace=" in line]
+                assert text not in trace and "initial-taeseok" not in trace
+                if phase != "shown" and text == day_question:
+                    assert "'model_purpose': 'answer'" in trace
+                    assert "'adjustment': 'no_usable_public_reply'" in trace
+                    assert "'final_purpose': 'defer'" in trace
+                if phase != "shown" and text == person_question:
+                    assert "'next_check': 'unavailable'" in trace
+                    assert "'final_public_refs': []" in trace
+                if phase == "shown":
+                    assert "'final_public_refs': [{'type': 'evidence', 'id':" in trace
+                return reply["message"]
+
+            await find_taeseok()
+            first = await ask(day_question)
+            assert first == await ask(person_question)
+            assert "말씀드리기 어렵" in first
+            await act("travel", locationId="clinic")
+            assert (await act("inspect", objectId="duty"))["evidenceId"] == "E05"
+            await act("travel", locationId="archive")
+            assert (await act("inspect", objectId="old-file"))["evidenceId"] == "E07"
+            assert (await act("inspect", objectId="death-inquiry"))["evidenceId"] == "E06"
+            assert (await act("inspect", objectId="protection-inquiry"))["evidenceId"] == "E09"
+            await find_taeseok()
+            phase = "acquired"
+            assert await ask(day_question) == first
+            await act("present_evidence", npcId="taeseok", evidenceId="E05")
+            phase = "shown"
+            assert "19:45~20:15" in await ask(day_question)
+            await act("present_evidence", npcId="taeseok", evidenceId="E07")
+            await act("present_evidence", npcId="taeseok", evidenceId="E09")
+            direction = await ask(person_question)
+            assert "말씀드리기 어렵" in direction and "과거 실종 수사 기록" in direction
+            assert "동일인" not in direction
+            assert not bridge._reader.load(bridge.case, session).official_statements()
+    print("product free questions: private, acquired, presented answer and safe next check passed")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
         asyncio.run(scenario(Path(directory)))
         asyncio.run(check_promise(Path(directory)))
         asyncio.run(check_interview_deadline(Path(directory)))
+        asyncio.run(check_free_question_public_evidence(Path(directory)))
