@@ -107,6 +107,17 @@ async def scenario(root):
             if text == "장애":
                 return ModelResponse(parts=[ToolCallPart("submit_judgment", {"invalid": True})])
             args = {"purpose": "answer", "grounds": []}
+            if text == "공개 진술에서 확인된 내용은 무엇인가요?":
+                source = next(
+                    row
+                    for row in reversed(prompt["sources"])
+                    if row["kind"] == "visible_statement" and row.get("publicExcerptAvailable")
+                )
+                args.update(
+                    question_intent="fact",
+                    grounds=[{"source": source["number"], "relation": "supports"}],
+                    public_excerpt=source["number"],
+                )
             if prompt["player_action"]["type"] == "present_evidence" or text == "정정":
                 args["statement_candidate"] = next(
                     row["number"]
@@ -302,6 +313,20 @@ async def scenario(root):
             assert (
                 game().official_statements()[-1]["correctsStatementId"] == presented["statementId"]
             )
+            await wait_for(quiet)
+
+            count = len(game().official_statements())
+            answer = await act(
+                "read-public-statement",
+                {
+                    "type": "question",
+                    "npcId": "haewon",
+                    "text": "공개 진술에서 확인된 내용은 무엇인가요?",
+                },
+            )
+            assert answer["displayKind"] == "dialogue", answer
+            assert game().official_statements()[-1]["text"] in answer["message"]
+            assert len(game().official_statements()) == count
             await wait_for(quiet)
 
             for index in range(2):

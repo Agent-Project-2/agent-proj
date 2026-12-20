@@ -104,6 +104,16 @@ class InterviewChoice(ConversationChoice):
     statement_utterance: StatementLine = None
 
 
+class FreeQuestionChoice(InterviewChoice):
+    additional_expression_fields = ConversationChoice.additional_expression_fields | {
+        "question_intent",
+        "clarify_target",
+    }
+
+    question_intent: Literal["fact", "follow_up", "exchange"] | None = None
+    clarify_target: Literal["person", "event", "time", "record"] | None = None
+
+
 class SocialChoice(ChoiceWithExpression):
     expression_field = "reason"
 
@@ -334,6 +344,97 @@ VOICES = {
 }
 DEFAULT_VOICE = ConversationVoice("조금 더 생각해 볼게요.", "다시 살펴보죠.", "잘 들었어요.")
 
+CLARIFICATION_TARGETS = {
+    "person": "어느 분을",
+    "event": "어떤 일을",
+    "time": "어느 시점을",
+    "record": "어떤 기록을",
+}
+
+QUESTION_TONE = {
+    "다정하고 눈치가 빠름": ("말씀하시는지 좀 짚어 주실래요?", "그건 지금 말씀드리기 어렵네요."),
+    "분석적": ("말씀하시는지 먼저 정확히 짚어 주시겠어요?", "그 부분은 지금 답하기 어렵습니다."),
+    "사교적이고 대담함": (
+        "말씀하시는 거예요? 거기부터 얘기해 봐요.",
+        "그 얘기는 지금 하기 어려워요.",
+    ),
+    "침착하고 정중함": ("말씀하시는지 여쭤봐도 될까요?", "그 부분은 지금 말씀드리기 어렵습니다."),
+}
+
+
+def question_reply(
+    choice: FreeQuestionChoice,
+    view: DecisionContext,
+    grounds: list[Source],
+    next_check: Source | None,
+    previous_turns: list[Record],
+    materials: dict[str, ExpressionMaterial],
+) -> tuple[InterviewChoice, Source | None, str | None]:
+    """Check whether a factual reply can deliver the selected answer or next step."""
+    plan = choice.expression_plan
+    if choice.question_intent == "exchange" or (
+        choice.question_intent is None
+        and (choice.purpose != "answer" or plan is None or plan.focus != "exchange")
+    ):
+        return choice, next_check, None
+
+    ask, defer = next(
+        (QUESTION_TONE[trait] for trait in view.profile["traits"] if trait in QUESTION_TONE),
+        ("말씀하시는지 알려 주시겠어요?", "그 부분은 지금 답하기 어렵습니다."),
+    )
+    if choice.purpose == "clarify" and choice.clarify_target is not None:
+        target = CLARIFICATION_TARGETS[choice.clarify_target]
+        line = f"{target} {ask}"
+        if not any(turn["text"] == line for turn in previous_turns):
+            return choice, None, line
+
+    if choice.public_excerpt is not None and choice.purpose in {"answer", "reflect", "reconsider"}:
+        source = view.get_source(choice.public_excerpt)
+        if source in grounds and source.public_ref is not None and source.public_excerpt:
+            return choice.model_copy(update={"expression_plan": None}), next_check, None
+
+    # A source chosen for a factual reply must also be among its validated grounds.
+    material = _planned_material(choice, materials)
+    if plan is not None and material is not None and material.source is not None:
+        number = next(
+            (
+                ground.source
+                for ground in choice.grounds
+                if plan.material == f"source-{ground.source}"
+            ),
+            None,
+        )
+        source = material.source
+        if (
+            number is not None
+            and view.get_source(number) is source
+            and source.public_ref is not None
+        ):
+            if source.public_excerpt and choice.purpose in {"answer", "reflect", "reconsider"}:
+                return (
+                    choice.model_copy(update={"expression_plan": None, "public_excerpt": number}),
+                    next_check,
+                    None,
+                )
+            if material.focus == "verification" and source.public_label:
+                next_check = source
+
+    if (
+        choice.purpose in {"answer", "clarify", "cross_check", "reflect"}
+        and next_check is not None
+        and next_check.public_ref is not None
+        and next_check.public_label
+    ):
+        return (
+            choice.model_copy(
+                update={"purpose": "cross_check", "expression_plan": None, "public_excerpt": None}
+            ),
+            next_check,
+            None,
+        )
+
+    return choice.model_copy(update={"purpose": "defer"}), None, defer
+
 
 def expression_materials(view: DecisionContext, actions: set[str]) -> dict[str, ExpressionMaterial]:
     materials = {}
@@ -350,13 +451,9 @@ def expression_materials(view: DecisionContext, actions: set[str]) -> dict[str, 
     return materials
 
 
-def render_expression(
-    choice: ConversationChoice,
-    view: DecisionContext,
-    materials: dict[str, ExpressionMaterial],
-    *,
-    final_reaction: bool = False,
-) -> tuple[str, Source | None] | None:
+def _planned_material(
+    choice: ConversationChoice, materials: dict[str, ExpressionMaterial]
+) -> ExpressionMaterial | None:
     plan = choice.expression_plan
     if plan is None:
         return None
@@ -373,7 +470,19 @@ def render_expression(
         or choice.public_excerpt is not None
     ):
         return None
+    return material
 
+
+def render_expression(
+    choice: ConversationChoice,
+    view: DecisionContext,
+    materials: dict[str, ExpressionMaterial],
+    *,
+    final_reaction: bool = False,
+) -> tuple[str, Source | None] | None:
+    material = _planned_material(choice, materials)
+    if material is None:
+        return None
     voice = next(
         (VOICES[trait] for trait in view.profile["traits"] if trait in VOICES), DEFAULT_VOICE
     )
