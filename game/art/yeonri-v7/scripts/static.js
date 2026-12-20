@@ -25,7 +25,8 @@
   sounds.effect('inspectIn')
   halo.hidden=true;zoom.id=i;zoom.amount=1;locate()
   dissolve(()=>posterSwap(night?nightFrames[40+i]:details[i]))
-  $('back').hidden=false
+  // 실시간 모드와 같이 확대한 동안에는 출입 버튼을 숨긴다.
+  $('back').hidden=false;document.body.classList.add('zooming')
  }
  function posterSwap(src){$('poster').src=src}
  backOut=()=>{if(zoom.id>=0){sounds.effect('inspectOut');dissolve(display)}}

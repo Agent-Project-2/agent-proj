@@ -241,7 +241,7 @@ NPC의 관계와 행동 변화에 따라 새로운 증언이나 증거를 확보
 - 수사 수첩을 활용한 근거 분석
 - 최종 보고 및 엔딩
 
-관련 자료: [게임 구현 및 시연 근거](docs/game-implementation-b.md) · [PR #219 v7 화면 데이터 연결](https://github.com/Agent-Project-2/agent-proj/pull/219) · [PR #221 시작 화면](https://github.com/Agent-Project-2/agent-proj/pull/221) · [PR #222 출입 버튼·효과음·면담 초상화](https://github.com/Agent-Project-2/agent-proj/pull/222) · [v7 화면 빌드 안내](game/art/yeonri-v7/README.md)
+관련 자료: [게임 구현 및 시연 근거](docs/game-implementation-b.md) · [PR #219 v7 화면 데이터 연결](https://github.com/Agent-Project-2/agent-proj/pull/219) · [PR #221 시작 화면](https://github.com/Agent-Project-2/agent-proj/pull/221) · [PR #223 출입 버튼·효과음·면담 초상화](https://github.com/Agent-Project-2/agent-proj/pull/223) · [v7 화면 빌드 안내](game/art/yeonri-v7/README.md)
 
 ---
 
@@ -1049,19 +1049,18 @@ AI 생성 결과를 검토하는 과정에서 프롬프트 개선만으로 해�
 
 ### 10.4. 외부 Skill 및 MCP 활용 (B)
 
-B는 게임 화면·아트·배포 작업에서 외부 Skill과 MCP를 개발 보조 도구로 활용하였다. 게임 안에서 NPC 판단에 쓰는 Agent Skills와 게임 MCP 서버는 [8.6. MCP](#86-mcp)·[8.7. Agent Skills](#87-agent-skills)에서 설명하며, 여기서는 화면·에셋 제작과 개발 과정에서 활용한 내용을 정리한다.
+B는 게임 화면·아트·배포 작업에서 외부 Skill과 MCP를 개발 보조 도구로 활용하였다. 게임 안에서 NPC 판단에 쓰는 Agent Skills와 게임 MCP 서버는 [8.6. MCP](#86-mcp)·[8.7. Agent Skills](#87-agent-skills)에서 설명하며, 여기서는 화면·에셋 제작과 개발 과정에서 활용한 개발 보조 도구만 정리한다. B가 공식 MCP SDK로 구현한 게임 MCP 서버와 게임 도구([PR #68](https://github.com/Agent-Project-2/agent-proj/pull/68) · [PR #123](https://github.com/Agent-Project-2/agent-proj/pull/123))는 게임 내부 기술이므로 8.6에서 다루며, 아래 도구들은 게임 실행 중에는 사용되지 않는다.
 
 **활용 요약**
 
-| 구분       | 도구                                                                                                                  | 활용 내용                                                                                                                                     | 근거                                                                                                                                |
-| ---------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| 외부 Skill | Yeonri Pixel Skill (v4 제공본, `SKILL.md`)                                                                            | v7 연리마을 화면의 장면 제작 규칙, 렌더러·모델·UI·빌드 코드의 기반                                                                            | [v7 화면 빌드 안내](game/art/yeonri-v7/README.md) · [PR #219](https://github.com/Agent-Project-2/agent-proj/pull/219)               |
-| 외부 Skill | [Pixelcore](https://github.com/xikhar/pixelcore/tree/d6ed15e496217985402e6ef0f6c37bb6d35d7b42/skills/pixelcore) (MIT) | 픽셀 크기·화면 깊이·팔레트·광원 표현 기법 참고                                                                                                | 아래 표                                                                                                                             |
-| 외부 Skill | [Codixel](https://github.com/mankidev/codixel/tree/604a9dcbcc4e386bc48188b5f7f49099f5d04db7) (MIT)                    | 참조 이미지 픽셀화와 단계별 검토 기법 참고                                                                                                    | 아래 표                                                                                                                             |
-| MCP        | PixelLab MCP                                                                                                          | 주민 4명의 초상화·서 있는 그림 후보 생성(`create_image_pro`), 방향 회전(`create_character_pro_flash`), 얼굴 재생성(`inpaint_image_pro_flash`) | [PR #66](https://github.com/Agent-Project-2/agent-proj/pull/66) · [게임 구현 및 시연 근거](docs/game-implementation-b.md)           |
-| MCP        | 공식 MCP SDK                                                                                                          | 게임 MCP 서버와 게임 도구 구현, NPC 도구 등록 경계                                                                                            | [PR #68](https://github.com/Agent-Project-2/agent-proj/pull/68) · [PR #123](https://github.com/Agent-Project-2/agent-proj/pull/123) |
-| 작업 지침  | `AGENTS.md` (`CLAUDE.md`에서 참조)                                                                                    | Claude Code 작업 시 담당 범위·브랜치·검사·기록 규칙 전달                                                                                      | [AGENTS.md](AGENTS.md)                                                                                                              |
-| 배포 연동  | Render API                                                                                                            | Claude Code가 B의 요청으로 Render 서비스 설정·수동 배포·로그 확인을 수행하고 B가 결과를 확인                                                  | [PR #199](https://github.com/Agent-Project-2/agent-proj/pull/199) · [배포 환경 검증](docs/deploy-verification-b.md)                 |
+| 구분       | 도구                                                                                                                  | 활용 내용                                                                                                                                     | 근거                                                                                                                      |
+| ---------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 외부 Skill | Yeonri Pixel Skill (v4 제공본, `SKILL.md`)                                                                            | v7 연리마을 화면의 장면 제작 규칙, 렌더러·모델·UI·빌드 코드의 기반                                                                            | [v7 화면 빌드 안내](game/art/yeonri-v7/README.md) · [PR #219](https://github.com/Agent-Project-2/agent-proj/pull/219)     |
+| 외부 Skill | [Pixelcore](https://github.com/xikhar/pixelcore/tree/d6ed15e496217985402e6ef0f6c37bb6d35d7b42/skills/pixelcore) (MIT) | 픽셀 크기·화면 깊이·팔레트·광원 표현 기법 참고                                                                                                | 아래 표                                                                                                                   |
+| 외부 Skill | [Codixel](https://github.com/mankidev/codixel/tree/604a9dcbcc4e386bc48188b5f7f49099f5d04db7) (MIT)                    | 참조 이미지 픽셀화와 단계별 검토 기법 참고                                                                                                    | 아래 표                                                                                                                   |
+| MCP        | PixelLab MCP                                                                                                          | 주민 4명의 초상화·서 있는 그림 후보 생성(`create_image_pro`), 방향 회전(`create_character_pro_flash`), 얼굴 재생성(`inpaint_image_pro_flash`) | [PR #66](https://github.com/Agent-Project-2/agent-proj/pull/66) · [게임 구현 및 시연 근거](docs/game-implementation-b.md) |
+| 작업 지침  | `AGENTS.md` (`CLAUDE.md`에서 참조)                                                                                    | Claude Code 작업 시 담당 범위·브랜치·검사·기록 규칙 전달                                                                                      | [AGENTS.md](AGENTS.md)                                                                                                    |
+| 배포 연동  | Render API                                                                                                            | Claude Code가 B의 요청으로 Render 서비스 설정·수동 배포·로그 확인을 수행하고 B가 결과를 확인                                                  | [PR #199](https://github.com/Agent-Project-2/agent-proj/pull/199) · [배포 환경 검증](docs/deploy-verification-b.md)       |
 
 **v7 화면 제작에 활용한 외부 Skill**
 
@@ -1094,7 +1093,6 @@ v7 빌드 경로에서 Pixelcore의 `assets/engine/pixelcore.js`나 Codixel의 `
 **MCP 활용 방식**
 
 - **PixelLab MCP:** Claude Code가 PixelLab MCP로 주민 그림 후보를 생성하고 Python(PIL)으로 피부 팔레트·눈·얼굴 음영을 픽셀 단위로 보정하였다. B는 화풍 방향과 참고 이미지를 정하고 후보를 고른 뒤, PixelLab 편집기에서 일부 초상화를 직접 수정하였다.
-- **게임 MCP 서버:** 공식 MCP SDK로 게임 서버의 도구를 제공하고, A가 구현한 NPC 도구 모듈을 같은 서버에 등록하는 경계를 구현하였다. NPC와 LLM은 서버 검증을 거쳐서만 게임 상태를 바꾼다.
 
 ---
 
