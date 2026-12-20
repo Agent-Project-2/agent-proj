@@ -722,8 +722,6 @@ main>:not(#art){display:none!important}
 #title .identity{display:block}
 #title figure.snapshot{display:block}
 #title .ledger{display:flex}
-/* 면담 사진: 이전 배포 화면과 같은 주민 초상화(128px 원본)를 자르거나 색을 바꾸지 않고 정수 배율 느낌 그대로 보인다. */
-#mPhoto{object-fit:contain;filter:none;background:#291b19}
 </style></head>
 <body><main>
 <div hidden inert><header>
@@ -823,7 +821,7 @@ main>:not(#art){display:none!important}
    </section>
    <section id="mRight">
     <div class="mStamp">연리마을</div>
-    <figure><canvas width="128" height="128" id="mPhoto"></canvas><figcaption id="mCaption"></figcaption></figure>
+    <figure><canvas width="96" height="96" id="mPhoto"></canvas><figcaption id="mCaption"></figcaption></figure>
     <div id="mQuote"></div>
    </section>
   </div>
@@ -1449,7 +1447,7 @@ $('art').addEventListener('click',e=>{
   layout.className='transcript';entries.className='chronicle';entries.tabIndex=0
   sheet.querySelector('p')?.remove()
   const frame=sheet.querySelector('.polaroid'),canvas=document.createElement('canvas')
-  canvas.width=canvas.height=128;drawPortrait(i,canvas);frame.replaceChildren(canvas,nameOf(i))
+  canvas.width=canvas.height=96;drawPortrait(i,canvas);frame.replaceChildren(canvas,nameOf(i))
   const transcript=document.createElement('div'),filters=document.createElement('div')
   transcript.className='transcriptBody';filters.className='transcriptTabs'
   filters.setAttribute('role','group');filters.setAttribute('aria-label','면담 기록 유형')

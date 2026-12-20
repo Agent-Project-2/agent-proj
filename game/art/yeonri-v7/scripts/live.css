@@ -122,5 +122,3 @@
 #title .identity{display:block}
 #title figure.snapshot{display:block}
 #title .ledger{display:flex}
-/* 면담 사진: 이전 배포 화면과 같은 주민 초상화(128px 원본)를 자르거나 색을 바꾸지 않고 정수 배율 느낌 그대로 보인다. */
-#mPhoto{object-fit:contain;filter:none;background:#291b19}
