@@ -1,0 +1,61 @@
+#report{--ink:#251b10;--red:#862e1b;--sepia:#624525;--gap:clamp(10px,1.7vh,18px);--side:clamp(20px,3.2vw,54px);color-scheme:light;color:var(--ink);padding:0;border:0;background:radial-gradient(ellipse at 50% 30%,#35281dcc,#090705ee);width:100%;height:100dvh;max-width:none;max-height:none;overflow:auto;font:16px/1.45 Galmuri,sans-serif;scrollbar-color:#966e41 #1c130b}
+#report::backdrop{background:#160e06ab;backdrop-filter:blur(6px)}
+#report[open]{display:flex}
+#report .folio{position:relative;isolation:isolate;width:min(1020px,90%);margin:auto;padding:clamp(19px,3vh,46px) 0;filter:drop-shadow(3px 12px 12px #000a)}
+.folio:before,.folio:after,.folio .edge{position:absolute;content:"";background:var(--fibers),linear-gradient(90deg,#9c612f,#d3a365 3%,#c49353 97%,#9e6839);inset:3% -9px 2% 0;box-shadow:inset 0 0 12px #542d18;border:1px solid #65411e;transform:rotate(.6deg);z-index:-1}
+.folio:after{inset:3% 0 2.5% -6px;background:var(--fibers),#cfa56c;transform:rotate(-.65deg)}
+.folio .edge{inset:10% -35px auto auto;writing-mode:vertical-rl;padding:22px 6px 22px 16px;letter-spacing:2px;font:bold 14px Galmuri;transform:none;clip-path:polygon(0 0,75% 0,100% 5%,100% 95%,75% 100%,0 100%);z-index:-2}
+.edge b{color:var(--red)}
+#reportForm{position:relative;padding:clamp(20px,3vh,36px) var(--side);background:var(--fibers),radial-gradient(ellipse at 86% 10%,#f8e7c8aa,transparent 48%),radial-gradient(ellipse at 9% 94%,#ac6a2533,transparent 36%),linear-gradient(107deg,#e2be86,#f2dab2 24%,#f3dfbb 69%,#e5c491);box-shadow:inset 0 0 12px #7c481f9c,inset 0 0 60px #a96a2640,1px 4px 8px #442912a1;border:1px solid #8b592e;clip-path:polygon(0 .35%,98.7% 0,100% 1.7%,99.9% 98.5%,98.6% 100%,.1% 99.8%,0 69%,.27% 68%,0 67%)}
+#reportForm:before{content:"";position:absolute;inset:10px;border:1px solid #76512757;pointer-events:none}
+#report .heading,#report .subject,#report .signoff{display:flex;align-items:center;justify-content:space-between;position:relative}
+#report .heading{justify-content:center;text-align:center}
+#report .classified{position:absolute;left:1.3%;top:24%;border:3px double currentColor;color:var(--red);font:bold clamp(18px,2vw,28px) Galmuri;letter-spacing:.2em;padding:3px 6px 4px 12px;transform:rotate(-12deg);mix-blend-mode:multiply;opacity:.9}
+.reportName small{font:14px Galmuri;letter-spacing:.05em}
+#reportTitle{font:700 clamp(28px,3vw,43px)/1.36 "Noto Serif CJK KR",Batang,serif;letter-spacing:.045em;margin:2px 0 0}
+#report button{border-radius:0;min-height:0}
+#report #exitReport{position:absolute;top:4px;right:0;height:37px;width:37px;border:1px solid var(--sepia);font:27px Arial}
+#report #exitReport:hover{background:var(--ink);color:#f6e4bb}
+#report .subject{font-size:14px;border-block:1px solid var(--sepia);padding:5px 0;margin:var(--gap) 0;letter-spacing:.08em}
+#reportFields{display:grid;grid-template-columns:1fr 1fr;gap:clamp(14px,2vw,28px)}
+#reportFields>div{min-width:0;display:flex;flex-direction:column;gap:var(--gap)}
+#reportFields section{display:flex;flex-direction:column;flex:auto;justify-content:space-between;align-items:start;padding:clamp(9px,1.4vh,17px) clamp(12px,1.4vw,22px);border:1px solid #543919;box-shadow:0 1px 0 #fffcde7a}
+#reportFields h2{background:#241d14;color:#f9e7c6;font:normal 16px/1.4 Galmuri;padding:3px 11px;margin:0}
+#reportFields label{display:block;width:100%;margin-top:clamp(6px,1vh,13px);font-size:clamp(14px,1.15vw,17px);word-break:keep-all}
+#report select{display:block;width:100%;margin-top:6px;appearance:none;border:1px solid #7b5938;border-radius:0;padding:7px 34px 7px 11px;cursor:pointer;color:var(--ink);font:16px/1.32 Galmuri;background:linear-gradient(45deg,transparent 50%,#382514 50%) right 17px center/6px 6px no-repeat,linear-gradient(-45deg,transparent 50%,#382514 50%) right 11px center/6px 6px no-repeat,#fffbdd57}
+#report select:invalid{color:#715638}
+#report select:hover{background-color:#fff3cfb0}
+#report select[aria-invalid=true]{border-color:#982a15;box-shadow:0 0 0 1px #982a15}
+#report :focus-visible{outline:2px solid var(--red);outline-offset:2px}
+#report .signoff{border-top:3px double var(--sepia);padding-top:var(--gap);margin-top:var(--gap)}
+#report .signoff button{background:var(--red);color:#fff1d6;padding:12px 36px;box-shadow:inset 0 0 0 3px var(--red),inset 0 0 0 4px #e6bf8f91,0 2px 2px #50261169;font:18px Galmuri;letter-spacing:.08em}
+#report .signoff button:hover{filter:brightness(1.22)}
+#report .signoff button:active{transform:translateY(2px)}
+#ticks{display:flex;gap:4px;margin-top:5px}
+#ticks i{width:19px;height:5px;border:1px solid #694724}
+#ticks .filled{background:var(--red)}
+#report.sent select{opacity:1;background:none;color:var(--ink);border:0;border-bottom:1px dashed;cursor:default}
+#report.sent .completion{color:var(--red);font-weight:bold}
+@media(max-width:800px){
+#report .folio{width:94%}.folio .edge{display:none}
+#reportFields{grid-template-columns:1fr;gap:var(--gap)}
+#reportFields label{font-size:16px}
+#report .classified{position:static;font-size:15px;margin-right:10px;letter-spacing:1px;padding:3px 6px}
+#report .heading{justify-content:flex-start;text-align:left}
+#reportTitle{font-size:24px}
+.reportName small{font-size:11px}
+#report .subject{font-size:12px;letter-spacing:0}
+#report .signoff button{font-size:16px;padding:12px 16px}
+.completion{font-size:13px;max-width:50%}
+#ticks i{width:14px}
+}
+@media(max-width:380px){#report .classified{display:none}#reportFields h2{font-size:14px}}
+@media(min-width:801px) and (max-height:810px){
+#report{--gap:10px}
+#reportForm{padding-block:18px}
+#reportTitle{font-size:32px}
+#reportFields section{padding-block:8px}
+#reportFields label{margin-top:6px}
+#report select{padding-block:5px}
+#report .signoff button{padding-block:10px}
+}

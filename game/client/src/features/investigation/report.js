@@ -13,8 +13,13 @@ const KIND_LABELS = {
   statement: "진술",
   ...Object.fromEntries(Object.entries(RECORD_KINDS).map(([id, kind]) => [id, kind.label])),
 };
-const ENDING_LABELS = { true: "True", normal: "Normal", bad: "Bad", incomplete: "Incomplete" };
-const STATUS_LABELS = { proven: "입증", unproven: "입증 부족", missing: "미제출" };
+export const ENDING_LABELS = {
+  true: "True",
+  normal: "Normal",
+  bad: "Bad",
+  incomplete: "Incomplete",
+};
+export const STATUS_LABELS = { proven: "입증", unproven: "입증 부족", missing: "미제출" };
 
 export const refKey = (ref) => `${ref.type}:${ref.id}`;
 export function parseRef(key) {
@@ -61,7 +66,7 @@ function allBasisItems(state, records = null) {
   return [...evidence, ...statements, ...official];
 }
 
-function refLabel(state, ref, records = null) {
+export function refLabel(state, ref, records = null) {
   const item = allBasisItems(state, records).find((entry) => entry.key === refKey(ref));
   return item ? item.label : ref.id;
 }
@@ -256,7 +261,7 @@ export function reportSummary(state, report, records = null) {
 
 // 입증 부족 주장의 안내. 정답이나 빠진 증거는 알려 주지 않고, 규칙상 확인할 수 있는 이유와
 // 필요한 근거의 종류(사건 데이터 basisHint)만 보인다(플레이 테스트 피드백).
-function unprovenNotes(claim, option, verdict) {
+export function unprovenNotes(claim, option, verdict) {
   const notes = [];
   if (!claim.basisRefs.length) notes.push("근거를 제출하지 않았습니다.");
   else if (claim.basisRefs.every(isPlainAnswer))
