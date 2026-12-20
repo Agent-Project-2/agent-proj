@@ -1325,11 +1325,13 @@ PRD의 완료 기준에 따라 개별 기능, 시스템 연동, 게임 플레이
 | 클라이언트  | 화면 구성, 요청 처리, 상태 동기화, 서버 깨우기·재시도, 최종 보고           |        68건 통과 |
 | **합계**    |                                                                            | **1,142건 통과** |
 
-| 대상        | 실행 명령                                   | 테스트 위치         |
-| ----------- | ------------------------------------------- | ------------------- |
-| AI 에이전트 | `python -m pytest agent/tests`              | `agent/tests`       |
-| 게임 서버   | `python -m pytest` (`game/server`에서 실행) | `game/server/tests` |
-| 클라이언트  | `node --test` (`game/client`에서 실행)      | `game/client/tests` |
+| 대상        | 실행 명령                                                             | 테스트 위치         |
+| ----------- | --------------------------------------------------------------------- | ------------------- |
+| AI 에이전트 | `agent/.venv/bin/python -m pytest agent/tests` (저장소 루트에서 실행) | `agent/tests`       |
+| 게임 서버   | `.venv/bin/python -m pytest` (`game/server`에서 실행)                 | `game/server/tests` |
+| 클라이언트  | `node --test` (`game/client`에서 실행)                                | `game/client/tests` |
+
+[5.2. 설치 방법](#52-설치-방법)으로 만든 각 가상환경의 Python으로 실행한다. Windows에서는 `.venv/bin/python` 대신 `.venv\Scripts\python.exe`를 사용한다.
 
 2026년 12월 20일 main 커밋 `82555f0`([PR #223](https://github.com/Agent-Project-2/agent-proj/pull/223) 병합 후)에서 세 묶음을 모두 다시 실행한 결과이며, 외부 LLM 호출은 없었다. 별도 집중 회귀 검사 건수는 합산하지 않았다. 이전 기준([PR #210](https://github.com/Agent-Project-2/agent-proj/pull/210), 1,105건) 이후 AI 에이전트 테스트가 37건 늘었다.
 
