@@ -43,9 +43,9 @@ GitHub는 PPTX를 화면에 표시하지 않으므로 같은 내용의 슬라이
 
 ![v3 7장 게임 시스템 구현](preview/v3/slide-7.png)
 
-### v3 8. UI 개선 전후 비교
+### v3 8. UI 구현 과정
 
-![v3 8장 UI 개선 전후 비교](preview/v3/slide-8.png)
+![v3 8장 UI 구현 과정](preview/v3/slide-8.png)
 
 ### v3 9. 문제점 및 해결방법
 
