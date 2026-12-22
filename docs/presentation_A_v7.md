@@ -188,7 +188,6 @@ style: |
 
 ---
 
-
 <h1>사회적 관계를 수사 전략으로</h1>
 <div class="concept" style="margin-top:54px">
 <div class="npc"><h2>NPC A</h2><p>직접 경험한 사건의 단서</p><small>자신의 이해관계에 따라 공개 여부 결정</small></div>
@@ -205,9 +204,7 @@ style: |
 [25초] 출처: README 2–3, 8.2–8.5. 개념도는 특정 플레이 세션의 실제 행동 순서가 아님.
 -->
 
-
 ---
-
 
 <div class="game-head"><h1>무연리 수사일지</h1><span class="case-label">CASE 01　돌아오지 말았어야 할 사람</span></div>
 <p class="sub" style="margin-top:15px">스무 해 전 실종된 아이의 이름으로 돌아온 남자의 죽음을 조사합니다.</p>
@@ -222,7 +219,6 @@ style: |
 -->
 
 ---
-
 
 <h1>AI NPC의 판단 구조</h1>
 <div class="decision-grid" style="margin-top:85px;align-items:stretch">
@@ -241,9 +237,7 @@ style: |
 질의응답용 검증 근거: 동일 초기 상태의 신뢰 경로에서 약속 이행 후 해원→조사관 신뢰 50→58, E04 전달 후 선우→해원 신뢰 61→65 및 수신 기억 1건 추가. 후속 진술을 포함한 공식 진술 3건과 E08 자발 제공, E11 없이 True 판정. 압박 경로에서는 관계·기억 유지, 사회적 판단 보류, 공식 진술 0건, E11·E03으로 True 판정. 고정 모델 브라우저 통합 검증, 외부 LLM 호출 0회. 실제 모델의 협조 빈도나 정확도를 의미하지 않음. 자율 판단은 승인 이벤트에 따라 제한된 조건과 예산 내에서 실행되며 모든 상태 갱신이 새로운 행동을 유발하지는 않음.
 -->
 
-
 ---
-
 
 <h1>AI의 판단과 게임 상태 변경을 분리</h1>
 <div class="s5-grid">
@@ -263,7 +257,6 @@ style: |
 -->
 
 ---
-
 
 <h1>Agent Skills로 상황별 판단을 구체화</h1>
 <div class="s6-method"><div><h2>상황별 판단 지침</h2><p>면담 판단 / 사회적 행동 판단</p></div><div class="s6-flow"><div class="node">1차 모델 요청<br>Skill 선택</div><span class="arr">›</span><div class="node">SKILL.md<br>로딩</div><span class="arr">›</span><div class="node em">2차 모델 요청<br>판단 제출</div></div></div>
