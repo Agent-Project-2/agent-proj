@@ -4,7 +4,7 @@ GitHub는 PPTX를 화면에 표시하지 않으므로 같은 내용의 슬라이
 
 | 버전 | 디자인                               | GitHub에서 보기                               | 내려받기                        |
 | ---- | ------------------------------------ | --------------------------------------------- | ------------------------------- |
-| v3   | A·B 합본 12장, v2와 같은 디자인      | [PDF](presentation_AB_v3.pdf) · [이미지](#v3) | [PPTX](presentation_AB_v3.pptx) |
+| v3   | A·B 합본 11장, v2와 같은 디자인      | [PDF](presentation_AB_v3.pdf) · [이미지](#v3) | [PPTX](presentation_AB_v3.pptx) |
 | v2   | B 담당 6장, Vercel 스타일            | [PDF](presentation_B_v2.pdf) · [이미지](#v2)  | [PPTX](presentation_B_v2.pptx)  |
 | v1   | B 담당 6장, 테마 변경 전 최초 디자인 | [PDF](presentation_B_v1.pdf) · [이미지](#v1)  | [PPTX](presentation_B_v1.pptx)  |
 
@@ -13,7 +13,7 @@ GitHub는 PPTX를 화면에 표시하지 않으므로 같은 내용의 슬라이
 
 ## v3
 
-1~6장은 [A 발표자료](../presentation_A_v7.md), 7~11장은 B 발표자료 v2에서 "문제점 및 해결 방안"을 뺀 5장이다. 표지는 새로 디자인하고 12장에 마무리를 추가했다.
+1~6장은 [A 발표자료](../presentation_A_v7.md), 7~11장은 B 발표자료 v2에서 "문제점 및 해결 방안"을 뺀 5장이다. 표지는 새로 디자인했다.
 
 ### v3 1. 표지
 
@@ -58,10 +58,6 @@ GitHub는 PPTX를 화면에 표시하지 않으므로 같은 내용의 슬라이
 ### v3 11. 플레이 시연
 
 ![v3 11장 플레이 시연](preview/v3/slide-11.png)
-
-### v3 12. 마무리
-
-![v3 12장 마무리](preview/v3/slide-12.png)
 
 ## v2
 
