@@ -13,7 +13,7 @@ GitHub는 PPTX를 화면에 표시하지 않으므로 같은 내용의 슬라이
 
 ## v3
 
-1~6장은 [A 발표자료](../presentation_A_v7.md), 7~11장은 B 발표자료 v2에서 "문제점 및 해결 방안"을 뺀 5장이다. 표지는 새로 디자인했다.
+1~6장은 [A 발표자료](../presentation_A_v7.md)를 옮겼고 표지는 새로 디자인했다. 7·8·11장은 B 발표자료 v2를 바탕으로 정리했으며, 9장과 10장에는 A와 B의 내용을 함께 담았다.
 
 ### v3 1. 표지
 
@@ -39,21 +39,21 @@ GitHub는 PPTX를 화면에 표시하지 않으므로 같은 내용의 슬라이
 
 ![v3 6장 Agent Skills로 상황별 판단을 구체화](preview/v3/slide-6.png)
 
-### v3 7. 게임 시스템 및 UI 소개
+### v3 7. 게임 시스템 구현
 
-![v3 7장 게임 시스템 및 UI 소개](preview/v3/slide-7.png)
+![v3 7장 게임 시스템 구현](preview/v3/slide-7.png)
 
-### v3 8. 게임 시스템 구현
+### v3 8. UI 개선 전후 비교
 
-![v3 8장 게임 시스템 구현](preview/v3/slide-8.png)
+![v3 8장 UI 개선 전후 비교](preview/v3/slide-8.png)
 
-### v3 9. 이전 UI의 문제점
+### v3 9. 문제점 및 해결방법
 
-![v3 9장 이전 UI의 문제점](preview/v3/slide-9.png)
+![v3 9장 문제점 및 해결방법](preview/v3/slide-9.png)
 
-### v3 10. 수정된 UI 구현
+### v3 10. 성과 및 한계
 
-![v3 10장 수정된 UI 구현](preview/v3/slide-10.png)
+![v3 10장 성과 및 한계](preview/v3/slide-10.png)
 
 ### v3 11. 플레이 시연
 
